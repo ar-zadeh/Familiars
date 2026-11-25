@@ -1,0 +1,338 @@
+/* Abyssal Garden (7th game): styles for components/AbyssalGardenGame.tsx.
+ * Candlelit Ink chrome (tokens.css) around a window into the original's blue-green water.
+ * The stage is 16:9, as wide as the modal and never taller than the space under the header. */
+
+.game-abyssal {
+  display: flex;
+  flex-direction: column;
+}
+.game-abyssal .game-head {
+  margin-bottom: 12px;
+}
+.abyssal-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  max-width: none;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.abyssal-keys span {
+  white-space: nowrap;
+}
+.abyssal-detail {
+  margin-right: 2px;
+  color: var(--brass);
+  font: 700 10.5px var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.abyssal-quality {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: 6px;
+}
+
+/* ---------- Stage ---------- */
+.abyssal-stage {
+  position: relative;
+  /* the modal's chrome (rooms strip, tabs, this header) takes about 330 px of the webview's height */
+  width: min(100%, max(320px, calc((100vh - 330px) * 16 / 9)));
+  aspect-ratio: 16 / 9;
+  max-height: calc(100vh - 330px);
+  min-height: 180px;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid #150f13;
+  border-radius: 8px;
+  background: radial-gradient(120% 120% at 50% 0%, #0b3a4d 0%, #03131c 70%);
+  box-shadow:
+    0 0 0 1px rgba(214, 178, 110, 0.16),
+    inset 0 1px 0 rgba(255, 236, 200, 0.05),
+    0 14px 30px rgba(0, 0, 0, 0.45);
+}
+.abyssal-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+}
+.abyssal-canvas:active {
+  cursor: grabbing;
+}
+.abyssal-canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px rgba(214, 178, 110, 0.55);
+}
+/* transparent (not hidden) while the world builds, so the canvas can hold keyboard focus */
+.abyssal-stage[data-phase='loading'] .abyssal-canvas,
+.abyssal-stage[data-phase='error'] .abyssal-canvas {
+  opacity: 0;
+}
+
+/* ---------- HUD ---------- */
+.abyssal-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 12px 7px;
+  border: 1px solid var(--hair);
+  border-radius: 4px;
+  background: rgba(12, 9, 14, 0.62);
+  backdrop-filter: blur(3px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.abyssal-hud-label {
+  color: var(--brass);
+  font: 700 10.5px var(--sans);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.abyssal-hud-count {
+  color: var(--bone);
+  /* Cormorant's zero reads as "()" at this size: counts use the UI face */
+  font: 700 17px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.abyssal-hud-note {
+  margin-left: 4px;
+  color: var(--muted);
+  font: 500 11.5px var(--sans);
+}
+
+/* ---------- Loading / error veil ---------- */
+.abyssal-veil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background:
+    radial-gradient(70% 60% at 50% 45%, rgba(20, 75, 92, 0.35) 0%, rgba(3, 19, 28, 0) 70%),
+    linear-gradient(180deg, rgba(7, 6, 10, 0.2) 0%, rgba(7, 6, 10, 0.55) 100%);
+}
+.abyssal-card {
+  width: min(380px, 100%);
+  padding: 18px 22px 20px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius);
+  background: var(--grain), linear-gradient(180deg, rgba(25, 18, 28, 0.94) 0%, rgba(18, 13, 20, 0.94) 100%);
+  background-blend-mode: soft-light, normal;
+  box-shadow: var(--shadow-panel);
+  text-align: center;
+}
+.abyssal-card-title {
+  font: 600 24px/1.15 var(--serif);
+  color: var(--bone);
+}
+.abyssal-card-stage {
+  margin-top: 6px;
+  color: var(--bone-2);
+  font: 500 13px/1.45 var(--sans);
+}
+.abyssal-card.is-error .abyssal-card-title {
+  color: var(--rose);
+}
+.abyssal-progress {
+  height: 6px;
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(214, 178, 110, 0.28);
+}
+.abyssal-progress span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--brass-deep), var(--candle));
+  box-shadow: 0 0 10px rgba(242, 180, 90, 0.45);
+  transform-origin: 0 50%;
+  transition: transform 0.25s ease-out;
+}
+
+/* ---------- Toast ---------- */
+.abyssal-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  max-width: calc(100% - 40px);
+  padding: 9px 16px 10px;
+  border: 1px solid var(--hair);
+  border-left: 3px solid var(--candle);
+  border-radius: 4px;
+  background: var(--grain), linear-gradient(180deg, rgba(26, 19, 29, 0.95) 0%, rgba(19, 14, 21, 0.95) 100%);
+  background-blend-mode: soft-light, normal;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  color: var(--bone);
+  font: 600 14px var(--sans);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: abyssal-toast 3.6s ease forwards;
+}
+@keyframes abyssal-toast {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  8%,
+  82% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* ---------- Tide ledger (scoreboard) ---------- */
+.abyssal-board {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: min(330px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  padding: 10px 16px 14px;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius);
+  background: var(--grain), linear-gradient(180deg, rgba(25, 18, 28, 0.93) 0%, rgba(18, 13, 20, 0.93) 100%);
+  background-blend-mode: soft-light, normal;
+  box-shadow: var(--shadow-panel);
+}
+.abyssal-board::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(214, 178, 110, 0.1);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.abyssal-board-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.abyssal-board-head .rule {
+  flex: 1;
+  margin: 2px 0;
+}
+.abyssal-board-head .close-x {
+  width: 26px;
+  height: 26px;
+  font-size: 16px;
+}
+.abyssal-board-sub {
+  margin: 4px 0 10px;
+  color: var(--muted);
+  font: italic 500 14px/1.3 var(--serif);
+}
+.abyssal-bars {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.abyssal-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.abyssal-bar-count {
+  height: 14px;
+  color: var(--bone-2);
+  font: 700 11.5px/14px var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.abyssal-bar.is-empty .abyssal-bar-count {
+  color: rgba(150, 138, 153, 0.6);
+}
+.abyssal-bar-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 16px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 3px 3px 2px 2px;
+  background: rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(214, 178, 110, 0.14);
+}
+.abyssal-bar-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #d6b26e 0%, #9c7636 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.35);
+}
+.abyssal-bar.is-today .abyssal-bar-fill {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 242, 196, 0.75) 0%, rgba(255, 242, 196, 0) 70%),
+    linear-gradient(180deg, #f7c977 0%, #e09b3d 100%);
+  box-shadow: 0 0 10px rgba(242, 165, 65, 0.5);
+}
+.abyssal-bar.is-today .abyssal-bar-track {
+  box-shadow: inset 0 0 0 1px rgba(242, 180, 90, 0.6);
+}
+.abyssal-bar-day {
+  color: var(--muted);
+  font: 500 10px/1 var(--mono);
+}
+.abyssal-bar.is-today .abyssal-bar-day,
+.abyssal-bar.is-today .abyssal-bar-count {
+  color: var(--candle);
+}
+.abyssal-board-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hair);
+  color: var(--bone-2);
+  font-size: 12.5px;
+}
+.abyssal-num {
+  color: var(--bone);
+  font: 700 15px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.abyssal-done {
+  margin: 10px 0 0;
+  padding: 8px 10px 9px;
+  border-left: 3px solid var(--done);
+  border-radius: 3px;
+  background: rgba(147, 226, 182, 0.08);
+  color: var(--bone);
+  font: 600 15px/1.35 var(--serif);
+}
+.abyssal-hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .abyssal-toast {
+    animation-duration: 0.01s;
+    animation-fill-mode: none;
+  }
+  .abyssal-progress span {
+    transition: none;
+  }
+}
