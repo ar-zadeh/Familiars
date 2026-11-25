@@ -3,7 +3,9 @@
 // TypeScript: no vscode, no DOM, no node: imports.
 
 import type { Adapter, RunnerHandle, RunnerHooks } from './studioCore';
-import type { Session } from './types';
+import type { MemberRunHandle, MemberRunHooks, MemberRunRequest } from './crewRun';
+import type { ToolKind } from './status';
+import type { Role, Session } from './types';
 
 export interface DemoContext {
   /** Count of demo agents started, counting this one from 1. Even counts ask for approval before the command. */
@@ -12,7 +14,7 @@ export interface DemoContext {
   setTimer: Adapter['setTimer'];
 }
 
-interface DemoFile {
+export interface DemoFile {
   path: string;
   added: number;
   removed: number;
@@ -26,7 +28,7 @@ const DEMO_FILES: readonly DemoFile[] = [LANTERN_FILE, NOTES_FILE];
 
 const COMMAND = 'npm test';
 const COMMAND_SECONDS = 4;
-const RISKY_PROMPT = /\b(deploy|delete|install|push)\b/i;
+export const RISKY_PROMPT = /\b(deploy|delete|install|push)\b/i;
 
 interface Beat {
   /** Seconds to wait after the previous beat. */
@@ -129,6 +131,138 @@ export function startDemo(session: Session, hooks: RunnerHooks, ctx: DemoContext
       awaitingApproval = false;
       cancelPending?.();
       cancelPending = undefined;
+    },
+  };
+}
+
+// ---- Demo crew members ----
+
+/** The canned hand-off note each Role finishes with. */
+export const DEMO_NOTES: Record<Role, string> = {
+  scout:
+    'Plan: the lantern flicker lives in src/lantern.ts. Change the glow in one place, keep the public names, and leave the tests alone until the change lands.',
+  builder:
+    'Built the change following the plan. The glow now settles in src/lantern.ts and no public name moved. The existing command still passes.',
+  tester:
+    'Added three focused tests for the lantern glow: the steady case, the flicker case and the unlit case. All three pass.',
+  reviewer:
+    'Reviewed the diff: no regressions found. One comment left on a long line in src/lantern.ts, nothing that blocks sign-off.',
+  scribe:
+    'Updated the README section on the lantern glow so it matches the new behaviour. No other docs needed a change.',
+};
+
+/** Fake diff counts per Role. The scout is told not to edit, so it has none. */
+export const DEMO_DIFFS: Record<Role, readonly DemoFile[]> = {
+  scout: [],
+  builder: [{ path: 'src/lantern.ts', added: 18, removed: 4 }],
+  tester: [{ path: 'tests/lantern.test.ts', added: 31, removed: 0 }],
+  reviewer: [{ path: 'src/lantern.ts', added: 3, removed: 1 }],
+  scribe: [{ path: 'README.md', added: 9, removed: 2 }],
+};
+
+/**
+ * The fake diff of a demo crew run: the counts of every member's Role, with a repeated path
+ * summed. A crew with no edits still reports one file, so a demo run always has a change.
+ */
+export function demoDiffs(roles: readonly Role[]): DemoFile[] {
+  const byPath = new Map<string, DemoFile>();
+  for (const role of roles) {
+    for (const file of DEMO_DIFFS[role]) {
+      const sum = byPath.get(file.path);
+      if (sum === undefined) {
+        byPath.set(file.path, { ...file });
+      } else {
+        sum.added += file.added;
+        sum.removed += file.removed;
+      }
+    }
+  }
+  return byPath.size === 0 ? [{ ...NOTES_FILE }] : [...byPath.values()];
+}
+
+const MEMBER_TOOL_KIND: Record<Role, ToolKind> = {
+  scout: 'reading',
+  builder: 'editing',
+  tester: 'running-command',
+  reviewer: 'reading',
+  scribe: 'editing',
+};
+
+/** The files a member touches, so the review sees them. */
+const MEMBER_TOUCHES: Record<Role, readonly string[]> = {
+  scout: ['src/lantern.ts'],
+  builder: ['src/lantern.ts'],
+  tester: ['tests/lantern.test.ts'],
+  reviewer: ['src/lantern.ts'],
+  scribe: ['README.md'],
+};
+
+/**
+ * Starts a demo run of one crew member. It takes 7 seconds. The first crow asks for approval
+ * before its command when the orders hold a risky word. The returned handle answers that
+ * approval and cancels the run.
+ */
+export function startDemoMember(
+  req: MemberRunRequest,
+  hooks: MemberRunHooks,
+  ctx: { setTimer: Adapter['setTimer'] },
+): MemberRunHandle {
+  const { role, name } = req.member;
+  const needsApproval = req.member.index === 0 && RISKY_PROMPT.test(req.orders);
+  let cancelled = false;
+  let awaitingApproval = false;
+  const cancels = new Set<() => void>();
+
+  const at = (ms: number, run: () => void): void => {
+    let cancel: () => void = () => undefined;
+    cancel = ctx.setTimer(() => {
+      cancels.delete(cancel);
+      if (!cancelled) {
+        run();
+      }
+    }, ms);
+    cancels.add(cancel);
+  };
+
+  /** The 3.5 s beat and what follows it: a log line at 5 s and the finish at 7 s. */
+  const rest = (): void => {
+    for (const file of MEMBER_TOUCHES[role]) {
+      hooks.touch(file);
+    }
+    hooks.log(`${name}: ${MEMBER_TOUCHES[role].join(', ')}`);
+    at(1500, () => hooks.log(`${name}: working through the brief`));
+    at(3500, () => hooks.finished({ finalText: DEMO_NOTES[role] }));
+  };
+
+  hooks.activity('thinking', `${name} is thinking`);
+  at(1500, () => hooks.activity(MEMBER_TOOL_KIND[role], `${name} is working`));
+  at(3500, () => {
+    if (needsApproval) {
+      awaitingApproval = true;
+      hooks.askApproval(COMMAND);
+      return;
+    }
+    rest();
+  });
+
+  return {
+    answer(allow: boolean): void {
+      if (cancelled || !awaitingApproval) {
+        return;
+      }
+      awaitingApproval = false;
+      if (!allow) {
+        hooks.log(`Skipped ${COMMAND}`);
+      }
+      rest();
+    },
+    cancel(): void {
+      cancelled = true;
+      awaitingApproval = false;
+      for (const cancel of [...cancels]) {
+        cancel();
+      }
+      cancels.clear();
     },
   };
 }

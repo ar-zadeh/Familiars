@@ -76,6 +76,10 @@ import { NavGrid } from './nav';
 import { Particles } from './particles';
 import { HANDOFF_PATIENCE, HANDOFF_SECONDS, drawGoldenNote, newHandoff, notePosition, type Handoff } from './handoff';
 import { contextFill, sessionsInRoom } from './placement';
+import { ROOKERY_ID } from '../../shared/crew';
+import { RookeryScene } from './rookery';
+import { ROOKERY_AREA, TABLE_STAND } from './rookeryGeometry';
+import type { Rect } from './geometry';
 import { THEME_STYLES } from './palette';
 import type { Ctx } from './primitives';
 
@@ -133,6 +137,9 @@ export class World {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly camera = new Camera();
   private readonly particles = new Particles();
+  /** The Rookery garden scene. Its crows are not bodies: they never touch the nav grid or the crowd. */
+  private readonly rookery = new RookeryScene();
+  private readonly viewRect: Rect = { x: 0, y: 0, w: 1, h: 1 };
 
   private layers: StaticLayers | null = null;
   private fontsReady = false;
@@ -163,6 +170,7 @@ export class World {
   /** True once the player has stood inside the focused room, so walking out can end the focus. */
   private playerInFocusRoom = false;
   private focusRoomSlot: Slot | null = null;
+  private inRookeryFocus = false;
   /** Slots whose room has lost its folder. They are drawn as closed wings with their own plaque. */
   private missingSlots: boolean[] = [false, false, false, false];
   /** False until the first snapshot has been applied, so a reload does not replay the arrivals. */
@@ -280,6 +288,12 @@ export class World {
 
   /** Frames the room of a familiar and walks the player to its table. */
   visit(sessionId: string): void {
+    const session = this.snapshot?.sessions.find((s) => s.id === sessionId);
+    if (session && (session.crew || session.roomId === ROOKERY_ID)) {
+      this.camera.focusRookery();
+      this.walkTo(TABLE_STAND, null);
+      return;
+    }
     const actor = this.actors.get(sessionId);
     if (!actor) {
       return;
@@ -288,18 +302,35 @@ export class World {
     this.walkTo(actor.standAt ?? actor.pos, null);
   }
 
-  /** Leaves room focus or the atrium for the overview. Returns false when there was nothing to leave. */
+  /** Frames the Rookery. */
+  focusRookery(): void {
+    this.camera.focusRookery();
+  }
+
+  /** The Rookery token: a second click on the framed Rookery returns to the overview. */
+  toggleRookery(): void {
+    if (this.camera.mode === 'rookery') this.camera.overview();
+    else this.camera.focusRookery();
+  }
+
+  /** Rings the Rookery's bell. */
+  rookeryBell(): void {
+    this.ringBell(ROOKERY_ID);
+  }
+
+  /** Leaves room focus, the atrium or the Rookery for the overview. Returns false when there was nothing to leave. */
   back(): boolean {
-    if (this.camera.mode === 'room' || this.camera.mode === 'atrium') {
+    if (this.isFocused()) {
       this.camera.overview();
       return true;
     }
     return false;
   }
 
-  /** True while the camera frames one room or the atrium. */
+  /** True while the camera frames one room, the atrium or the Rookery. */
   isFocused(): boolean {
-    return this.camera.mode === 'room' || this.camera.mode === 'atrium';
+    const mode = this.camera.mode;
+    return mode === 'room' || mode === 'atrium' || mode === 'rookery';
   }
 
   /** While a modal panel is open, the world ignores the keyboard. */
@@ -350,10 +381,17 @@ export class World {
     this.lectern = lecternView(snapshot.specs, activeSpecFolders(snapshot), undefined);
     this.applyRooms(snapshot.rooms);
     this.applySessions(snapshot);
+    this.rookery.sync(snapshot, this.reduced);
+  }
+
+  /** The bell rang for a room. Only the Rookery has a bell crow to send. */
+  ringBell(roomId: string): void {
+    if (roomId === ROOKERY_ID) this.rookery.ringBell();
   }
 
   dispose(): void {
     this.disposed = true;
+    this.rookery.dispose();
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
     this.intersectionObserver?.disconnect();
@@ -551,6 +589,9 @@ export class World {
       case '4':
         this.jumpToRoom((Number(key) - 1) as Slot);
         break;
+      case '5':
+        this.camera.focusRookery();
+        break;
       case 'h':
         this.camera.focusAtrium();
         break;
@@ -672,7 +713,7 @@ export class World {
   }
 
   private allInteractables(): Interactable[] {
-    const list = [...this.statics];
+    const list = [...this.statics, ...this.rookery.interactables()];
     for (const actor of this.actors.values()) {
       if (actor.phase === 'ghost' || actor.leaving || actor.fade < 0.4) continue;
       // A familiar who is celebrating or leaving cannot be inspected.
@@ -730,6 +771,7 @@ export class World {
       }
     }
     this.updateHandoffs(dt);
+    this.rookery.update(dt, this.particles);
     this.playerGhosting = Math.max(0, this.playerGhosting - dt);
     this.updatePlayer(dt);
     separate(this.collectBodies(), this.navWorld);
@@ -759,13 +801,30 @@ export class World {
   /** Walking out of the focused room into the atrium returns the camera to the overview. */
   private endFocusWhenPlayerLeaves(): void {
     const cam = this.camera;
+    if (cam.mode === 'rookery') {
+      if (!this.inRookeryFocus) {
+        this.inRookeryFocus = true;
+        this.playerInFocusRoom = false;
+      }
+      this.focusRoomSlot = null;
+      const inside = rectContains(ROOKERY_AREA, this.player.pos.x, this.player.pos.y);
+      if (inside) {
+        this.playerInFocusRoom = true;
+      } else if (this.playerInFocusRoom) {
+        this.playerInFocusRoom = false;
+        cam.overview();
+      }
+      return;
+    }
     if (cam.mode !== 'room' || cam.roomSlot === null) {
       this.focusRoomSlot = null;
+      this.inRookeryFocus = false;
       this.playerInFocusRoom = false;
       return;
     }
     if (this.focusRoomSlot !== cam.roomSlot) {
       this.focusRoomSlot = cam.roomSlot;
+      this.inRookeryFocus = false;
       this.playerInFocusRoom = false;
     }
     const inside = rectContains(roomRect(cam.roomSlot), this.player.pos.x, this.player.pos.y);
@@ -968,6 +1027,14 @@ export class World {
     drawables.length = 0;
     for (const d of this.staticDrawables) drawables.push(d);
     this.addMovingDrawables(drawables);
+    const view = this.viewRect;
+    const halfW = this.viewW / cam.zoom / 2;
+    const halfH = this.viewH / cam.zoom / 2;
+    view.x = cam.x - halfW;
+    view.y = cam.y - halfH;
+    view.w = halfW * 2;
+    view.h = halfH * 2;
+    this.rookery.drawables(drawables, view);
     drawables.sort((a, b) => a.y - b.y);
     for (const d of drawables) {
       d.draw(ctx);
@@ -1131,6 +1198,7 @@ export class World {
     const pool = this.lightPool;
     pool.reset();
     const still = this.reduced;
+    this.rookery.gatherLights(pool, still);
 
     for (const actor of this.actors.values()) {
       if (actor.fade <= 0.02) continue;

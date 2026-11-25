@@ -3,6 +3,7 @@
 
 import { Crest, FlameIcon, FocusCandle, BookIcon, LedgerIcon, RainIcon, SilenceIcon, SoundIcon } from './glyphs';
 import { RoomMenu } from './RoomMenu';
+import { RookeryToken } from './RookeryToken';
 import { RoomSlot } from './RoomSlot';
 import { workingCount } from '../../shared/roomText';
 import { send } from '../bridge';
@@ -17,9 +18,11 @@ interface TopBarProps {
   onSpecs: () => void;
   onLedger: () => void;
   onNewRoomFolder: () => void;
+  onRookery?: () => void;
+  onCrews?: () => void;
 }
 
-export function TopBar({ snapshot, onFocusRoom, onSpecs, onLedger, onNewRoomFolder }: TopBarProps) {
+export function TopBar({ snapshot, onFocusRoom, onSpecs, onLedger, onNewRoomFolder, onRookery, onCrews }: TopBarProps) {
   const rooms = snapshot?.rooms ?? [];
   const max = snapshot?.config.maxFocusSlots ?? 4;
   const working = snapshot ? workingCount(snapshot) : 0;
@@ -51,6 +54,7 @@ export function TopBar({ snapshot, onFocusRoom, onSpecs, onLedger, onNewRoomFold
             />
           ) : null,
         )}
+        {snapshot && onRookery ? <RookeryToken snapshot={snapshot} onFocus={onRookery} /> : null}
       </nav>
 
       <div className="topbar-right">
@@ -92,7 +96,7 @@ export function TopBar({ snapshot, onFocusRoom, onSpecs, onLedger, onNewRoomFold
           <SoundIcon on={sound} />
           <span>{sound ? 'sound on' : 'sound off'}</span>
         </button>
-        {snapshot ? <RoomMenu snapshot={snapshot} onNewRoomFolder={onNewRoomFolder} /> : null}
+        {snapshot ? <RoomMenu snapshot={snapshot} onNewRoomFolder={onNewRoomFolder} onCrews={onCrews} /> : null}
       </div>
     </header>
   );

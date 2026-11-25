@@ -2,7 +2,8 @@
 // show, newest on top. They never hide on their own. Later dismisses a card.
 
 import { send } from '../bridge';
-import { nameOf, plainText } from '../../shared/roomText';
+import { ROOKERY_ID } from '../../shared/crew';
+import { plainText } from '../../shared/roomText';
 import type { Notification, PendingApproval, Snapshot } from '../../shared/types';
 import { Seal } from './glyphs';
 import { formatAgo, useNow } from './hooks';
@@ -35,11 +36,11 @@ export function CallingCards({ snapshot, onVisit }: CallingCardsProps) {
             <Seal kind={card.kind} />
             <div className="card-body">
               <p className="card-kicker">
-                {room ? room.name : 'a room'}/ &middot; {formatAgo(card.at, now)}
+                {card.roomId === ROOKERY_ID ? 'the Rookery' : room ? room.name : 'a room'}/ &middot; {formatAgo(card.at, now)}
               </p>
               <p className="card-text">
                 {card.kind === 'approval'
-                  ? `${nameOf(card.sessionId)} asks to ${approvalText(session?.pendingApproval, card)}`
+                  ? `${card.name} asks to ${approvalText(session?.pendingApproval, card)}`
                   : card.text}
               </p>
               <div className="card-actions">

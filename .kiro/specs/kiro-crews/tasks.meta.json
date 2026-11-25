@@ -1,0 +1,571 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Add the crew types to `src/shared/types.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851045
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633856351
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633885090
+      }
+    ],
+    "1.2 Create `src/shared/crew.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851053
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633889859
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633981258
+      }
+    ],
+    "2.1 Add the crew messages to `src/shared/protocol.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851061
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633986629
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634214275
+      }
+    ],
+    "2.2 Add crew state and the save and retire handlers to `src/shared/studioCore.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851068
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634276793
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634715899
+      }
+    ],
+    "3. Persistence and starter crew in `src/shared/studioCore.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851074
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634815780
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634868607
+      }
+    ],
+    "4.1 Create `src/shared/crewRun.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851096
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633986638
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634214627
+      }
+    ],
+    "4.2 Add `startKiroMemberRun` to `src/extension/kiroCliRunner.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851102
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634276800
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634715208
+      }
+    ],
+    "4.3 Add `startMemberRun` to `src/extension/hostAdapter.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851109
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634816436
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634868696
+      }
+    ],
+    "4.4 Implement sending a crew in `src/shared/studioCore.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851116
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634870671
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635044179
+      }
+    ],
+    "5. Demo path in `src/shared/demoRunner.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851122
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634276875
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634717207
+      }
+    ],
+    "6.1 Create `src/webview/engine/rookeryGeometry.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851127
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633890565
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633981275
+      }
+    ],
+    "6.2 Add the Rookery walkable rects and blockers to `buildNavWorld` in `src/webview/engine/geometry.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851134
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633986647
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634215275
+      }
+    ],
+    "6.3 Paint the Rookery ground and prop sprites": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851141
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633986654
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634215625
+      }
+    ],
+    "6.4 Add the Roster_Board interaction in `src/webview/engine/interactables.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851147
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633986662
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634216627
+      }
+    ],
+    "7.1 Create `src/webview/engine/crow.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851154
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633890584
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633981289
+      }
+    ],
+    "7.2 Create `src/webview/engine/rookery.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851161
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634277172
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634717550
+      }
+    ],
+    "7.3 Connect the scene to `src/webview/engine/world.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851167
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634816675
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634868876
+      }
+    ],
+    "8. Status lights and agent names in `src/shared/roomText.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851173
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634217037
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634271460
+      }
+    ],
+    "9.1 Create `src/webview/ui/crowGlyph.tsx` and `src/webview/ui/StageLine.tsx`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851179
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634217685
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634270459
+      }
+    ],
+    "9.2 Create `src/webview/ui/CrewsPanel.tsx` and `src/webview/ui/CrewEditor.tsx`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851186
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634718609
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634813737
+      }
+    ],
+    "9.3 Add the Rookery token and the Crews menu item": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851193
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634718960
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634813747
+      }
+    ],
+    "9.4 Show crew runs in `src/webview/ui/Dossier.tsx` and `src/webview/ui/CallingCards.tsx`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851199
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634719445
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634814057
+      }
+    ],
+    "9.5 Add `src/webview/styles/crews.css` and import it in `src/webview/main.tsx`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851206
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634218336
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634271115
+      }
+    ],
+    "9.6 Wire the panel into `src/webview/ui/App.tsx` and `src/webview/interactions.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851211
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635046380
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635079738
+      }
+    ],
+    "10.1 Add the `'rookery'` mode to `src/webview/engine/camera.ts`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851219
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634277537
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634716547
+      }
+    ],
+    "10.2 Add key 5, back and leave detection to `src/webview/engine/world.ts` and `src/webview/ui/WorldView.tsx`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851225
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634870980
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635044542
+      }
+    ],
+    "11.1 Add the caw and the Rookery bell pitch": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851231
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634218590
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634271912
+      }
+    ],
+    "11.2 Play the crew sounds from `src/webview/ui/App.tsx`": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851237
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635081536
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635105157
+      }
+    ],
+    "12. Browser preview and Pages build": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851243
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635046578
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635079729
+      }
+    ],
+    "13. Docs": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633851252
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635081698
+      },
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635105723
+      }
+    ],
+    "1. Shared types and crew logic": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795633981265
+      }
+    ],
+    "6. Rookery placement and navigation": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634216634
+      }
+    ],
+    "2. Protocol and core handlers": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634715906
+      }
+    ],
+    "7. Crow renderer and scene choreography": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795634868884
+      }
+    ],
+    "4. Run orchestrator and kiro-cli runner": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635044186
+      }
+    ],
+    "10. Camera and key 5": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635044547
+      }
+    ],
+    "9. UI panel and top bar": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635079744
+      }
+    ],
+    "11. Sounds": [
+      {
+        "executionId": "d189493b-5974-4d09-ad10-998e3157bec9",
+        "chatSessionId": "sess_38cd2418-e8eb-4f00-aa0d-3965449db9b0",
+        "timestamp": 1795635105164
+      }
+    ]
+  }
+}

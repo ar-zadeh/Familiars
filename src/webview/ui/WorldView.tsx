@@ -10,6 +10,12 @@ import type { Interaction } from '../engine/interactables';
 export interface WorldHandle {
   focusRoom(slot: Slot): void;
   toggleRoom(slot: Slot): void;
+  /** Frames the Rookery. */
+  focusRookery(): void;
+  /** A second click on the framed Rookery returns to the overview. */
+  toggleRookery(): void;
+  /** Sends a crow to ring the Rookery's bell. */
+  rookeryBell(): void;
   visit(sessionId: string): void;
   /** Leaves room focus. Returns false when the camera was not framing a room. */
   back(): boolean;
@@ -53,6 +59,9 @@ export const WorldView = memo(function WorldView({ snapshot, toast, onInteract, 
     handle.current = {
       focusRoom: (slot) => world.focusRoom(slot),
       toggleRoom: (slot) => world.toggleRoom(slot),
+      focusRookery: () => world.focusRookery(),
+      toggleRookery: () => world.toggleRookery(),
+      rookeryBell: () => world.rookeryBell(),
       visit: (sessionId) => world.visit(sessionId),
       back: () => world.back(),
       setModal: (open) => world.setModal(open),
@@ -82,7 +91,7 @@ export const WorldView = memo(function WorldView({ snapshot, toast, onInteract, 
     <div className="world">
       <canvas ref={canvasRef} className="world-canvas" aria-label="The Kiro Familiars house" />
       <p className="world-keys">
-        WASD move &middot; E use &middot; 1-4 rooms &middot; H atrium &middot; V follow &middot; G grimoire &middot; Tab ready &middot; Esc back
+        WASD move &middot; E use &middot; 1-5 rooms &middot; H atrium &middot; V follow &middot; G grimoire &middot; Tab ready &middot; Esc back
       </p>
     </div>
   );

@@ -15,6 +15,7 @@ import {
 import { lampPostPositions, pumpkinPositions } from './lightSpots';
 import { FLAGSTONE, GRASS, GRASS_DARK, GRASS_LIGHT, GRAVEL, STONE_CAP } from './palette';
 import { INK, contactShadow, ellipseInk, fillInk, line, polyInk, rectInk, rrPath, type Ctx } from './primitives';
+import { drawRookeryGround } from './rookeryLayer';
 
 const IRON = '#2a2530';
 const IRON_LIGHT = '#4a4150';
@@ -60,6 +61,7 @@ export function drawGarden(ctx: Ctx): void {
 
   drawCourtyard(ctx, rng);
   drawForeyardAndPath(ctx, rng);
+  drawRookeryGround(ctx);
 
   // Trees along the margins.
   for (const [x, y] of [
@@ -198,7 +200,7 @@ function drawTombstone(ctx: Ctx, x: number, y: number, kind: 'arch' | 'cross' | 
 }
 
 /** A bare tree. (x, y) is the base of the trunk. */
-function drawDeadTree(ctx: Ctx, x: number, y: number, scale: number): void {
+export function drawDeadTree(ctx: Ctx, x: number, y: number, scale: number): void {
   contactShadow(ctx, x, y + 2, 16 * scale, 5 * scale, 0.4);
   const bark = '#3b2c27';
   const limb = (x1: number, y1: number, x2: number, y2: number, w: number): void => {

@@ -28,12 +28,15 @@ export type SoundName =
   | 'chime'
   | 'brass-click'
   | 'brass-click-high'
-  | 'sand-hush';
+  | 'sand-hush'
+  | 'caw';
 
 /** Master level for everything, so each sound can stay quiet on its own. */
 const MASTER = 0.8;
-/** One bell pitch per room slot: E5, G5, A5 and C6. */
-const BELL_HZ = [659.25, 783.99, 880, 1046.5] as const;
+/** One bell pitch per room slot: E5, G5, A5 and C6, then C5 for the Rookery. */
+const BELL_HZ = [659.25, 783.99, 880, 1046.5, 523.25] as const;
+/** The bell slot of the Rookery, the fifth pitch. */
+export const ROOKERY_BELL_SLOT = 4;
 /** Brew bubbles: an offset in seconds, and the starting pitch in hertz. */
 const BREW_BUBBLES: ReadonlyArray<readonly [number, number]> = [
   [0, 280],
@@ -241,6 +244,11 @@ function voice(name: SoundName, s: Stage, out: AudioNode, t: number): void {
       tone(s, out, t, { hz: 523.25, length: 0.9, gain: 0.07, wave: 'sine' });
       tone(s, out, t + 0.12, { hz: 659.25, length: 0.9, gain: 0.06, wave: 'sine' });
       tone(s, out, t + 0.26, { hz: 783.99, length: 1.2, gain: 0.05, wave: 'sine' });
+      return;
+    case 'caw':
+      tone(s, out, t, { hz: 780, endHz: 520, length: 0.16, gain: 0.03, wave: 'triangle' });
+      tone(s, out, t + 0.18, { hz: 700, endHz: 440, length: 0.2, gain: 0.026, wave: 'triangle' });
+      hiss(s, out, t, { filter: 'bandpass', hz: 1500, endHz: 900, q: 2.5, length: 0.38, gain: 0.025, attack: 0.02 });
       return;
     case 'sand-open':
       tone(s, out, t, { hz: 196, length: 1.1, gain: 0.07, wave: 'triangle' });

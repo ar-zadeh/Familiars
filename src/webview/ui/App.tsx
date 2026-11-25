@@ -9,13 +9,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HostToWebview } from '../../shared/protocol';
 import type { Notification, Room, Slot, Snapshot } from '../../shared/types';
 import { onMessage, send } from '../bridge';
-import { playBell, playSound, setAmbience, setSoundEnabled } from '../audio/sounds';
+import { ROOKERY_ID } from '../../shared/crew';
+import { ROOKERY_BELL_SLOT, playBell, playSound, setAmbience, setSoundEnabled } from '../audio/sounds';
+import { crewCues } from './crewSounds';
 import { TOP_BAR_HEIGHT, DRAWER_WIDTH } from '../engine/camera';
 import type { Interaction } from '../engine/interactables';
 import { openInteraction } from '../interactions';
 import { Book } from './Book';
 import { CallingCards } from './CallingCards';
 import { DebugView } from './DebugView';
+import { CrewsPanel } from './CrewsPanel';
 import { Dossier } from './Dossier';
 import { Ledger } from './Ledger';
 import { GameOverlay, MINIGAMES_SLICE, readCurtain, type CurtainInfo } from './GameOverlay';
@@ -41,6 +44,7 @@ type Layer =
   | { kind: 'board'; roomId: string }
   | { kind: 'book' }
   | { kind: 'ledger' }
+  | { kind: 'crews' }
   | { kind: 'dossier'; sessionId: string }
   | { kind: 'game'; gameId: string };
 
@@ -62,10 +66,11 @@ function withOsMotion(state: Snapshot): Snapshot {
 const LAYER_RANK: Record<Layer['kind'], number> = {
   board: 1,
   book: 2,
-  ledger: 3,
-  dossier: 4,
-  'new-room': 5,
-  game: 6,
+  crews: 3,
+  ledger: 4,
+  dossier: 5,
+  'new-room': 6,
+  game: 7,
 };
 
 /** Adds a layer to the stack, replacing one of the same kind. The stack stays sorted by rank, top last. */
@@ -116,6 +121,10 @@ export function App() {
   );
   const openLedger = useCallback(
     () => setLayers((stack) => pushLayer(stack.filter((item) => item.kind !== 'board' && item.kind !== 'dossier'), { kind: 'ledger' })),
+    [],
+  );
+  const openCrews = useCallback(
+    () => setLayers((stack) => pushLayer(stack.filter((item) => item.kind !== 'board' && item.kind !== 'dossier'), { kind: 'crews' })),
     [],
   );
   const openDossier = useCallback(
@@ -172,6 +181,10 @@ export function App() {
         return;
       }
       if (message.type === 'effect:bell') {
+        if (message.roomId === ROOKERY_ID) {
+          playBell(ROOKERY_BELL_SLOT);
+          world.current?.rookeryBell();
+        }
         // Each room rings its own pitch. The room is found in the last snapshot the webview holds.
         const room = snapshotRef.current?.rooms.find((candidate) => candidate.id === message.roomId);
         if (room) playBell(room.slot);
@@ -260,10 +273,19 @@ export function App() {
     if (arrived) playSound('hood-shimmer');
   }, [snapshot]);
 
+  // The crows caw when a crew session arrives or a stage starts. The first snapshot plays nothing.
+  const lastCrewSnapshot = useRef<Snapshot | null>(null);
+  useEffect(() => {
+    if (!snapshot) return;
+    const previous = lastCrewSnapshot.current;
+    lastCrewSnapshot.current = snapshot;
+    for (const cue of crewCues(previous, snapshot)) playSound(cue);
+  }, [snapshot]);
+
   // While the board, the Book or the new-room dialog is open, the world ignores the keyboard.
   const gameLayer = layers.find((layer) => layer.kind === 'game');
   const gameOpen = gameLayer !== undefined;
-  const modalOpen = gameOpen || layers.some((layer) => layer.kind === 'board' || layer.kind === 'book' || layer.kind === 'ledger' || layer.kind === 'new-room');
+  const modalOpen = gameOpen || layers.some((layer) => layer.kind === 'board' || layer.kind === 'book' || layer.kind === 'ledger' || layer.kind === 'crews' || layer.kind === 'new-room');
   useEffect(() => {
     world.current?.setModal(modalOpen);
   }, [modalOpen]);
@@ -338,8 +360,8 @@ export function App() {
   }, [snapshot, closeKind]);
 
   const onInteract = useCallback(
-    (target: Interaction) => openInteraction(target, { toast, openBoard, openWing, openDossier, openBook, openLedger, openGame }),
-    [toast, openBoard, openWing, openDossier, openBook, openLedger, openGame],
+    (target: Interaction) => openInteraction(target, { toast, openBoard, openWing, openDossier, openBook, openLedger, openCrews, openGame }),
+    [toast, openBoard, openWing, openDossier, openBook, openLedger, openCrews, openGame],
   );
 
   const visitCard = useCallback(
@@ -396,6 +418,8 @@ export function App() {
         onFocusRoom={focusRoom}
         onSpecs={openBook}
         onLedger={openLedger}
+        onRookery={() => world.current?.toggleRookery()}
+        onCrews={openCrews}
         onNewRoomFolder={() => openLayer({ kind: 'new-room' })}
       />
 
@@ -419,6 +443,21 @@ export function App() {
       {snapshot && topLayer?.kind === 'book' ? <Book snapshot={snapshot} onClose={() => closeKind('book')} toast={toast} /> : null}
 
       {snapshot && topLayer?.kind === 'ledger' ? <Ledger snapshot={snapshot} onClose={() => closeKind('ledger')} /> : null}
+
+      {snapshot && topLayer?.kind === 'crews' ? (
+        <CrewsPanel
+          snapshot={snapshot}
+          onClose={() => closeKind('crews')}
+          onOpenDossier={(sessionId) => {
+            closeKind('crews');
+            openDossier(sessionId);
+          }}
+          onSent={() => {
+            closeKind('crews');
+            world.current?.focusRookery();
+          }}
+        />
+      ) : null}
 
       {newRoom ? <NewRoomDialog workspaceName={snapshot?.workspaceName ?? ''} onClose={() => closeKind('new-room')} /> : null}
 

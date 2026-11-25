@@ -5,6 +5,7 @@
 // the wings on the right. Seats are listed nearest the door first.
 
 import type { Slot } from '../../shared/types';
+import { ROOKERY_BLOCKERS, ROOKERY_WALKABLE } from './rookeryGeometry';
 
 export const WORLD_W = 1400;
 export const WORLD_H = 860;
@@ -328,8 +329,15 @@ export function buildNavWorld(): NavWorld {
     { x: 640, y: 470, w: 120, h: 40 },
     { x: 560, y: 500, w: 280, h: 90 },
     { x: 650, y: 580, w: 100, h: 220 },
+    // The Rookery lawn and the lane that joins it to the foreyard's south-west corner.
+    ...ROOKERY_WALKABLE,
   ];
-  const blockers: Rect[] = [LECTERN_BLOCK, LEDGER_BLOCK, ...STATION_SLOTS.map(stationBlock)];
+  const blockers: Rect[] = [
+    LECTERN_BLOCK,
+    LEDGER_BLOCK,
+    ...STATION_SLOTS.map(stationBlock),
+    ...ROOKERY_BLOCKERS,
+  ];
   for (const slot of SLOTS) {
     const layout = roomLayout(slot);
     walkable.push(layout.floor, layout.doorGap);

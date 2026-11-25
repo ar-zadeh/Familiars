@@ -3,9 +3,10 @@
 // Plain TypeScript: no DOM.
 
 import { ATRIUM_BOX, WORLD_H, WORLD_W, roomRect, type Rect, type Vec } from './geometry';
+import { ROOKERY_VIEW } from './rookeryGeometry';
 import type { Slot } from '../../shared/types';
 
-export type CameraMode = 'overview' | 'room' | 'atrium' | 'follow';
+export type CameraMode = 'overview' | 'room' | 'atrium' | 'follow' | 'rookery';
 
 /** Screen pixels the UI covers on each side of the canvas. */
 export interface Insets {
@@ -65,6 +66,11 @@ export class Camera {
     this.roomSlot = null;
   }
 
+  focusRookery(): void {
+    this.mode = 'rookery';
+    this.roomSlot = null;
+  }
+
   follow(): void {
     this.mode = 'follow';
     this.roomSlot = null;
@@ -105,6 +111,9 @@ export class Camera {
         break;
       case 'atrium':
         this.fit(ATRIUM_BOX, ROOM_PADDING * 2);
+        break;
+      case 'rookery':
+        this.fit(ROOKERY_VIEW, ROOM_PADDING);
         break;
       case 'follow':
         this.centreOn(player.x, player.y - 12, FOLLOW_ZOOM);

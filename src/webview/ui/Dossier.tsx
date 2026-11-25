@@ -10,7 +10,9 @@ import { contextFill } from '../engine/placement';
 import { BurningCandle, CloseIcon, Lamp } from './glyphs';
 import { Portrait } from './Portrait';
 import { personaOf, tagName } from '../../shared/costumes';
-import { nameOf, plainText, sessionLabel } from '../../shared/roomText';
+import { agentName, nameOf, plainText, sessionLabel } from '../../shared/roomText';
+import { StageLine } from './StageLine';
+import { CrowBadge } from './crowGlyph';
 import type { ChangedFile } from '../../shared/review';
 import type { CSSProperties } from 'react';
 
@@ -42,7 +44,9 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
   if (!session) return null;
 
   const { persona, reviewer } = personaOf(snapshot.notes, session.id);
-  const name = tagName(nameOf(session.id), reviewer);
+  const crew = session.crew;
+  const name = crew ? crew.crewName : tagName(nameOf(session.id), reviewer);
+  const askerName = agentName(session);
   const room = snapshot.rooms.find((candidate) => candidate.id === session.roomId);
   const note = snapshot.notes.find((candidate) => candidate.sessionId === session.id);
   const status = roomStatus([session]);
@@ -64,16 +68,28 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
   const added = review ? counted.reduce((sum, file) => sum + file.added, 0) : Object.values(session.diff).reduce((sum, d) => sum + d.added, 0);
   const removed = review ? counted.reduce((sum, file) => sum + file.removed, 0) : Object.values(session.diff).reduce((sum, d) => sum + d.removed, 0);
   const collecting = review?.collecting === true;
-  const report = plainText(session.log.length > 0 ? session.log[session.log.length - 1] : session.statusLine);
+  const crewReport = crew ? plainText(crew.report) : '';
+  const report = crew ? crewReport : plainText(session.log.length > 0 ? session.log[session.log.length - 1] : session.statusLine);
   return (
     <aside className="dossier ui-layer" role="complementary" aria-label={`Dossier of ${name}`}>
       <header className="dossier-head">
         <Portrait sessionId={session.id} persona={persona} />
         <div className="dossier-who">
           <h2 className="dossier-name">{name}</h2>
+          {crew ? (
+            <p className="dossier-role">Crew &middot; {plainText(crew.scopeLabel)} &middot; {RUNNER_LABEL[session.runner]}</p>
+          ) : (
           <p className="dossier-role">
             {reviewer ? 'Reviewer' : 'Builder'}{persona ? <> &middot; {persona}</> : null} &middot; {room ? room.name : 'no room'}/ &middot; {RUNNER_LABEL[session.runner]}
           </p>
+          )}
+          {crew ? (
+            <div className="crew-badges" aria-hidden="true">
+              {crew.stages.map((stage, i) => (
+                <CrowBadge key={i} role={stage.role} size={18} />
+              ))}
+            </div>
+          ) : null}
           <span className="pill" style={{ '--lamp': STATUS_COLOURS[status] } as CSSProperties}>
             <Lamp status={status} size={10} />
             {sessionLabel(status)}
@@ -85,6 +101,13 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
       </header>
 
       <div className="dossier-body">
+        {crew ? (
+          <section className="dossier-section">
+            <h3 className="section-label">The crew</h3>
+            <StageLine stages={crew.stages} />
+          </section>
+        ) : null}
+
         <section className="dossier-section">
           <h3 className="section-label">The task</h3>
           <p className="dossier-task">{note?.title ?? session.task}</p>
@@ -170,8 +193,8 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
           </section>
         ) : null}
         <section className="dossier-section">
-          <h3 className="section-label">The agent&rsquo;s report</h3>
-          <p className="dossier-report">{report || 'Nothing to report yet.'}</p>
+          <h3 className="section-label">{crew ? <>The crew&rsquo;s report</> : <>The agent&rsquo;s report</>}</h3>
+          <p className="dossier-report" style={crew ? { whiteSpace: 'pre-wrap' } : undefined}>{report || 'Nothing to report yet.'}</p>
         </section>
 
         <section className="dossier-section">
@@ -192,7 +215,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
         {waiting ? (
           <div className="dossier-ask">
             <p className="dossier-ask-text">
-              {name} asks to {approvalText(session.pendingApproval)}
+              {askerName} asks to {approvalText(session.pendingApproval)}
             </p>
             <div className="dossier-buttons">
               <button type="button" className="button-candle" onClick={() => send({ type: 'approval:answer', sessionId: session.id, allow: true })}>
@@ -218,6 +241,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
                 Approve &amp; sign off
               </button>
             )}
+            {crew ? null : (
             <button
               type="button"
               className="button-outline"
@@ -226,6 +250,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
             >
               {session.handedOff === true ? 'Handed to reviewer' : 'Hand to reviewer'}
             </button>
+            )}
             {session.state !== 'in-review' && !errored ? (
               <button type="button" className="button-ghost" onClick={() => { send({ type: 'session:keep', sessionId: session.id }); onClose(); }}>
                 Keep {name} at the table

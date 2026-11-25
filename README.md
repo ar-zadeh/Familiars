@@ -35,6 +35,7 @@ When an agent finishes, a parchment calling card appears. Open the dossier to se
 | W A S D, arrow keys, or click | Walk |
 | E or Space | Use the nearest thing (task board, agent, lectern, game station) |
 | 1 to 4 | Go to that room |
+| 5 | Go to the Rookery |
 | H | Go to the atrium |
 | V | Switch between following your character and the overview |
 | G | Open the Spec Grimoire |
@@ -48,6 +49,12 @@ The atrium has seven calm games: Greenhouse, Sand Tray, Lantern Nonogram, Lanter
 ## Spec Grimoire
 
 The Grimoire (press G) is your workspace's `.kiro/specs` as a book on a lectern. It lists each spec with a coverage lamp for every acceptance criterion. You can pin an unchecked task as a note. Signing off a task that came from a spec ticks it in `tasks.md`.
+
+## Kiro crews
+
+A crew is a named team of one to four crows, each with a role. You send the crew one task, and it runs as a single session in the Rookery, a garden outside the house. The members run one after another as fresh `kiro-cli` runs, and each passes a hand-off note to the next. Press 5 to walk to the Rookery, then use the roster board to open the Crews panel, where you create, edit and send crews. The finished run shows up in the dossier like any other agent, with one diff and one Undo for the whole crew. A crew counts as one agent for the Rule of 4.
+
+If `kiro-cli` isn't available, a crew runs as a demo with simulated members and shows a warning. The browser demo always runs crews this way.
 
 ## Focus Ledger
 

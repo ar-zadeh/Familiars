@@ -21,6 +21,7 @@ export type Interaction =
   | { kind: 'agent'; sessionId: string; name: string }
   | { kind: 'grimoire' }
   | { kind: 'ledger' }
+  | { kind: 'roster-board' }
   | { kind: 'game'; gameId: string; label: string };
 
 export interface Interactable {
@@ -78,6 +79,15 @@ export function staticInteractables(rooms: readonly Room[]): Interactable[] {
     stand: LEDGER_STAND,
     anchor: { x: LEDGER.x, y: LEDGER.y - 32 },
     hit: { x: LEDGER.x - 26, y: LEDGER.y - 28, w: 52, h: 36 },
+  });
+  // The Roster board in the Rookery. Its position matches ROSTER_AT and ROSTER_STAND in rookeryGeometry.ts.
+  list.push({
+    target: { kind: 'roster-board' },
+    label: 'Roster board',
+    at: { x: 440, y: 654 },
+    stand: { x: 440, y: 690 },
+    anchor: { x: 440, y: 634 },
+    hit: { x: 418, y: 638, w: 44, h: 40 },
   });
   for (const station of STATIONS) {
     const slot = STATION_SLOTS[station.slot];

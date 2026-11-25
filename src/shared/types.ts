@@ -117,6 +117,61 @@ export interface Session {
   handedOff?: boolean;
   /** True once a brewed mug was left by this agent's laptop. It stays until the agent leaves. */
   mug?: boolean;
+  /** Set on the one Session that stands for a crew run. */
+  crew?: CrewRunInfo;
+}
+
+export type Role = 'scout' | 'builder' | 'tester' | 'reviewer' | 'scribe';
+
+export type CrewScope = { kind: 'workspace' } | { kind: 'room'; path: string };
+
+export interface CrewMember {
+  /** Crow_Name, at most 18 characters, unique in the crew. */
+  name: string;
+  role: Role;
+  /** '' for the default agent; passed with --agent otherwise. */
+  persona: string;
+  /** Standing_Orders, at most 400 characters. */
+  orders: string;
+}
+
+export interface Crew {
+  /** 'crew-<n>' */
+  id: string;
+  /** At most 40 characters. */
+  name: string;
+  /** 1 to 4. */
+  members: CrewMember[];
+  scope: CrewScope;
+  lastOrders: string;
+  /** Completed runs. */
+  runs: number;
+}
+
+export type StageStatus = 'waiting' | 'working' | 'done' | 'snag' | 'skipped';
+
+export interface CrewStage {
+  name: string;
+  role: Role;
+  status: StageStatus;
+  /** The Hand_Off_Note; '' until the member finishes. */
+  note: string;
+}
+
+/** Set on the one Session that stands for a crew run. */
+export interface CrewRunInfo {
+  crewId: string;
+  crewName: string;
+  /** "the whole workspace", "docs/", or the absolute folder of an outside room. */
+  scopeLabel: string;
+  /** The id of the room the Scope names, or null for the whole workspace. Used by the Undo warning. */
+  scopeRoomId: string | null;
+  stages: CrewStage[];
+  /** Index of the stage at work, or -1 while none is. */
+  current: number;
+  /** The Crew_Report. '' until the run finishes. */
+  report: string;
+  startedAt: number;
 }
 
 export interface FocusStats {
@@ -201,6 +256,8 @@ export interface Snapshot {
   workspaceName: string;
   /** Every spec folder under .kiro/specs, sorted by folder name. */
   specs: SpecModel[];
+  /** The saved crews. */
+  crews: Crew[];
   /** Set while the quill animates on the Lectern. */
   specsQuill?: { spec: string; file: SpecFileKind; until: number };
 }

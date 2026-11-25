@@ -1,6 +1,7 @@
 // Typed messages between the webview and the studio core. Both hosts use these unions.
 // Plain TypeScript: no vscode, no DOM, no node: imports.
 
+import type { CrewDraft } from './crew';
 import type { Ambience, Engine, NoteMode, Slot, Snapshot } from './types';
 
 /** Messages the webview sends to the host. The only way the webview asks for a change. */
@@ -59,7 +60,13 @@ export type WebviewToHost =
   /** Adds seconds of wait time spent in a game while an agent worked. The core keeps at most 30 per message. */
   | { type: 'focus:protect'; seconds: number }
   /** A brewed mug was left by an agent's laptop. Adds a line to its timeline and counts a mug. */
-  | { type: 'mug:deliver'; sessionId: string; flavour: string };
+  | { type: 'mug:deliver'; sessionId: string; flavour: string }
+  /** Defines a crew, or edits the one named by draft.id. The core normalises and validates the draft. */
+  | { type: 'crew:save'; draft: CrewDraft }
+  /** Removes a crew. A run in progress finishes. */
+  | { type: 'crew:retire'; crewId: string }
+  /** Sends one task to a crew. */
+  | { type: 'crew:send'; crewId: string; orders: string; engine?: Engine; overdrive?: boolean };
 
 /** Messages the host sends to the webview. */
 export type HostToWebview =
@@ -107,6 +114,9 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   'minigame:patch': true,
   'focus:protect': true,
   'mug:deliver': true,
+  'crew:save': true,
+  'crew:retire': true,
+  'crew:send': true,
 };
 
 /**

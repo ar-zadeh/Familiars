@@ -10,9 +10,10 @@ type View = { name: 'main' } | { name: 'pin'; folder: string } | { name: 'assign
 interface RoomMenuProps {
   snapshot: Snapshot;
   onNewRoomFolder: () => void;
+  onCrews?: () => void;
 }
 
-export function RoomMenu({ snapshot, onNewRoomFolder }: RoomMenuProps) {
+export function RoomMenu({ snapshot, onNewRoomFolder, onCrews }: RoomMenuProps) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>({ name: 'main' });
   const wrap = useRef<HTMLDivElement>(null);
@@ -86,6 +87,19 @@ export function RoomMenu({ snapshot, onNewRoomFolder }: RoomMenuProps) {
               >
                 New room folder
               </button>
+              {onCrews ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="menu-item"
+                  onClick={() => {
+                    close();
+                    onCrews();
+                  }}
+                >
+                  Crews
+                </button>
+              ) : null}
               <button type="button" role="menuitem" className="menu-item" onClick={() => setView({ name: 'demo' })}>
                 Demo agent
               </button>

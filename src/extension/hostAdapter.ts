@@ -14,7 +14,8 @@ import { runtimeFolder } from '../shared/runtimeKey';
 import { findRuntime } from '../shared/runtimeLookup';
 import { isInsidePath, normalizePath } from '../shared/rooms';
 import { MAX_FILE_BYTES } from './baseline';
-import { listPersonas, probeKiroCli, startKiroCliRunner } from './kiroCliRunner';
+import type { MemberRunHandle, MemberRunHooks, MemberRunRequest } from '../shared/crewRun';
+import { listPersonas, probeKiroCli, startKiroCliRunner, startKiroMemberRun } from './kiroCliRunner';
 import * as approvalGate from './approvalGate';
 import * as installer from './hooks/installer';
 import type { HookRuntime } from './hooks/runtime';
@@ -446,6 +447,22 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
         trustAllTools: config.trustAllTools ?? true,
         notify: (text) => panelPost?.({ type: 'effect:toast', text }),
         prepare,
+      });
+    },
+
+    startMemberRun(req: MemberRunRequest, hooks: MemberRunHooks): MemberRunHandle {
+      requireTrust('launch kiro-cli');
+      const config = readConfig();
+      return startKiroMemberRun(req, hooks, {
+        cliPath: config.kiroCliPath?.trim() || 'kiro-cli',
+        // Same launch rule as startRunner: the workspace root for the whole workspace and for a
+        // folder inside it, the folder itself when it is outside the workspace.
+        cwd:
+          req.scope.kind === 'folder' && !req.scope.inWorkspace
+            ? path.resolve(req.scope.path)
+            : firstWorkspaceFolder().uri.fsPath,
+        trustAllTools: config.trustAllTools ?? true,
+        notify: (text) => panelPost?.({ type: 'effect:toast', text }),
       });
     },
 

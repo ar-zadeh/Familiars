@@ -6,6 +6,7 @@ import { execFile, spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as path from 'node:path';
+import type { MemberRunHandle, MemberRunHooks, MemberRunRequest } from '../shared/crewRun';
 import { UserError } from '../shared/studioCore';
 import type { RunnerHandle, RunnerHooks } from '../shared/studioCore';
 import type { EngineInfo, Note, Room, Session, SessionState } from '../shared/types';
@@ -548,6 +549,218 @@ export function startKiroCliRunner(
           prepareAndLaunch(args, false);
         }
       });
+    },
+  };
+}
+
+// ---- Crew members ----------------------------------------------------------------------------
+
+export interface MemberRunOptions {
+  cliPath: string;
+  /** The folder kiro-cli runs in: the workspace root, or the room folder when it is outside the workspace. */
+  cwd: string;
+  trustAllTools: boolean;
+  /** Shows a warning toast. */
+  notify(text: string): void;
+}
+
+/**
+ * Starts one kiro-cli run for a crew member. Exactly one of `hooks.finished` and `hooks.failed`
+ * is called, unless the run is cancelled, which reports nothing more.
+ */
+export function startKiroMemberRun(
+  req: MemberRunRequest,
+  hooks: MemberRunHooks,
+  options: MemberRunOptions,
+): MemberRunHandle {
+  let stopped = false;
+  let ended = false;
+  let sawFinish = false;
+  let kiroSessionId: string | undefined;
+  let answer = '';
+  let buffer = '';
+  let deniedLogged = false;
+  let proc: ChildProcess | undefined;
+  const seenTools = new Set<string>();
+  const touched = new Set<string>();
+  const live = (): boolean => !stopped && !ended;
+
+  /** The run is over. A process that lingers is ended after a grace period. */
+  const over = (): void => {
+    ended = true;
+    const lingering = proc;
+    if (lingering) {
+      setTimeout(() => {
+        if (lingering.exitCode === null && lingering.signalCode === null) {
+          killTree(lingering);
+        }
+      }, 10000).unref();
+    }
+  };
+  const succeed = (text: string): void => {
+    if (!live()) return;
+    over();
+    hooks.finished({ finalText: text, ...(kiroSessionId !== undefined ? { kiroSessionId } : {}) });
+  };
+  const fail = (message: string): void => {
+    if (!live()) return;
+    over();
+    hooks.failed(message);
+  };
+
+  const parser = createStreamParser();
+  const handle = (event: StreamEvent): void => {
+    if (!live()) return;
+    switch (event.type) {
+      case 'session':
+        kiroSessionId = event.sessionId;
+        return;
+      case 'text':
+        answer += event.text;
+        hooks.activity('thinking', 'Writing it up');
+        return;
+      case 'thought':
+        hooks.activity('thinking', toolStatusLine('thinking'));
+        return;
+      case 'context':
+        hooks.context(event.percent);
+        return;
+      case 'error':
+        hooks.log(`Kiro CLI: ${event.message}`);
+        return;
+      case 'tool': {
+        const files = event.files.map((file) => displayPath(options.cwd, file));
+        const line = toolStatusLine(event.kind, { file: files[0], command: event.command });
+        if (event.status === 'failed') {
+          hooks.log(`Failed: ${line}`);
+          return;
+        }
+        if (event.status === 'completed') {
+          if (event.kind === 'editing') {
+            for (const file of files) {
+              if (!touched.has(file)) {
+                touched.add(file);
+                hooks.touch(file);
+              }
+            }
+          }
+          return;
+        }
+        if (!seenTools.has(event.id)) {
+          seenTools.add(event.id);
+          hooks.log(line);
+        }
+        hooks.activity(event.kind, line);
+        return;
+      }
+      case 'finished':
+        sawFinish = true;
+        if (event.sessionId) {
+          kiroSessionId = event.sessionId;
+        }
+        if (event.success) {
+          succeed(event.finalText || answer);
+        } else {
+          fail(event.error ?? (event.finalText ? summaryOf(event.finalText) : `Kiro CLI run ${event.status || 'failed'}`));
+        }
+        return;
+      default:
+        return;
+    }
+  };
+
+  const onLine = (line: string): void => {
+    for (const event of parser.parse(line)) {
+      handle(event);
+    }
+  };
+
+  if (req.member.index === 0 && !options.trustAllTools && !isApprovalGateInstalled(options.cwd)) {
+    options.notify(
+      'Trust all tools is off and the approval gate is not installed, so tools that need permission will be denied.',
+    );
+  }
+
+  const args = buildArgs({
+    trustAllTools: options.trustAllTools,
+    mode: 'default',
+    persona: req.persona,
+    resumeId: req.resumeId,
+    prompt: req.prompt,
+  });
+
+  let child: ChildProcess;
+  try {
+    child = spawn(options.cliPath, args, {
+      cwd: options.cwd,
+      env: {
+        ...process.env,
+        KIRO_FAMILIARS_SESSION: req.sessionId,
+        KIRO_FAMILIARS_TRUST_ALL: options.trustAllTools ? '1' : '0',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      detached: process.platform !== 'win32',
+    });
+  } catch (error) {
+    fail(`Could not start kiro-cli: ${error instanceof Error ? error.message : String(error)}`);
+    return { cancel(): void { stopped = true; } };
+  }
+  proc = child;
+  running.add(child);
+
+  child.stdout?.setEncoding('utf8');
+  child.stdout?.on('data', (chunk: string) => {
+    buffer += chunk;
+    let newline = buffer.indexOf('\n');
+    while (newline >= 0) {
+      onLine(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+      newline = buffer.indexOf('\n');
+    }
+  });
+  // stderr must be read, or a full pipe would stop the process. Denied tools are reported there.
+  child.stderr?.setEncoding('utf8');
+  child.stderr?.on('data', (chunk: string) => {
+    if (live() && !deniedLogged && /\[denied\]/.test(chunk)) {
+      deniedLogged = true;
+      hooks.log('A tool needed permission and was denied.');
+    }
+  });
+  child.on('error', (error) => {
+    running.delete(child);
+    fail(`Could not start kiro-cli: ${error.message}`);
+  });
+  child.on('close', (code, signal) => {
+    running.delete(child);
+    if (proc === child) {
+      proc = undefined;
+    }
+    if (stopped) return;
+    if (buffer.trim() !== '') {
+      const rest = buffer;
+      buffer = '';
+      onLine(rest);
+    }
+    if (sawFinish || ended) return;
+    if (code === 0) {
+      succeed(answer);
+    } else if (code === EXIT_NO_MODE) {
+      fail("This agent doesn't offer that mode.");
+    } else {
+      fail(`Kiro CLI exited with code ${code ?? signal ?? 'unknown'}`);
+    }
+  });
+
+  return {
+    cancel(): void {
+      if (stopped) return;
+      stopped = true;
+      if (proc) {
+        running.delete(proc);
+        killTree(proc);
+        proc = undefined;
+      }
     },
   };
 }

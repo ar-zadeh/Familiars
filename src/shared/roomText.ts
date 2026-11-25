@@ -2,12 +2,47 @@
 // status.ts. This file only turns them into short lines. Plain TypeScript: no vscode, no DOM.
 
 import { generateCharacter } from './characterGen';
+import { ROOKERY_ID } from './crew';
 import { isStillWorking, roomStatus } from './status';
 import type { Room, RoomStatus, Session, Snapshot } from './types';
 
 /** The first name of the familiar for a session. */
 export function nameOf(sessionId: string): string {
   return generateCharacter(sessionId).firstName;
+}
+
+/** The name of the agent behind a session: the working crow for a crew run, else the familiar's first name. */
+export function agentName(session: Session): string {
+  const crew = session.crew;
+  if (crew) {
+    return crew.stages[crew.current]?.name ?? crew.crewName;
+  }
+  return nameOf(session.id);
+}
+
+/** The status and token line of the Rookery, from roomStatus over the Rookery sessions. */
+export function rookeryLine(snapshot: Snapshot): { status: RoomStatus; line: string } {
+  const sessions = sessionsOf(snapshot, ROOKERY_ID);
+  const status = roomStatus(sessions);
+  const crewName = (session: Session): string => session.crew?.crewName ?? 'The crew';
+  switch (status) {
+    case 'approval':
+      return { status, line: 'needs your nod' };
+    case 'ready': {
+      const ready = sessions.filter((session) => roomStatus([session]) === 'ready');
+      return { status, line: ready.length === 1 ? `${crewName(ready[0])} is ready` : `${ready.length} are ready` };
+    }
+    case 'error':
+      return { status, line: 'hit a snag' };
+    case 'working': {
+      const working = sessions.filter((session) => isStillWorking(session.state));
+      return { status, line: working.length === 1 ? `${crewName(working[0])} at work` : `${working.length} crews at work` };
+    }
+    case 'summoning':
+      return { status, line: 'summoning\u2026' };
+    case 'idle':
+      return { status, line: 'quiet' };
+  }
 }
 
 /** The sessions seated in a room. */

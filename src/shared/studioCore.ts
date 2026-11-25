@@ -2,12 +2,25 @@
 // browser preview. Hosts pass an Adapter for every effect: posting, storage, folders, runners,
 // config and time. Plain TypeScript: no vscode, no DOM, no node: imports.
 
-import { startDemo } from './demoRunner';
+import { startDemo, startDemoMember } from './demoRunner';
+import { startCrewRun } from './crewRun';
+import type { CrewHooks, CrewRunScope, MemberLauncher, MemberRunHandle, MemberRunHooks, MemberRunRequest } from './crewRun';
 import { approvalAction } from './hookEvents';
 import type { ApprovalNeededLine, BridgeEvent, HookLine } from './hookEvents';
 import { isWebviewMessage } from './protocol';
 import type { HostToWebview, WebviewToHost } from './protocol';
 import { generateCharacter } from './characterGen';
+import {
+  ORDERS_MAX,
+  ROOKERY_ID,
+  STARTER_CREW,
+  crewFromDraft,
+  hydrateCrews,
+  normaliseDraft,
+  taskTitle,
+  validateDraft,
+} from './crew';
+import type { CrewDraft } from './crew';
 import {
   SKIPPED,
   cleanRoomName,
@@ -29,6 +42,7 @@ import { hookToolKind, isStillWorking, toolStatusLine } from './status';
 import type {
   Ambience,
   Config,
+  Crew,
   EngineInfo,
   Engine,
   FocusStats,
@@ -123,6 +137,11 @@ export interface Adapter {
    * runner calls `prepare` before each launch and each follow-up, and starts when it resolves.
    */
   startRunner(session: Session, note: Note, hooks: RunnerHooks, room: Room, prepare: () => Promise<void>): RunnerHandle;
+  /**
+   * Starts one crew member as a kiro-cli run. Hosts without kiro-cli, such as the browser
+   * preview, leave it out, and every crew run then uses the demo launcher.
+   */
+  startMemberRun?(req: MemberRunRequest, hooks: MemberRunHooks): MemberRunHandle;
   /**
    * Reads and writes the real files behind the dossier's review buttons. Hosts without a file
    * system, such as the browser preview, leave it out, and demo agents pretend.
@@ -317,6 +336,7 @@ export const KEYS = {
   stats: 'kiroFamiliars.v1.stats',
   prefs: 'kiroFamiliars.v1.prefs',
   rooms: 'kiroFamiliars.v1.rooms',
+  crews: 'kiroFamiliars.v1.crews',
 } as const;
 
 /** Saved room assignments: whether the user has chosen, and the absolute folder of each slot ('' for an empty slot). */
@@ -465,6 +485,11 @@ export class StudioCore {
   private prefOverrides: Partial<Preferences> = {};
   private sessionCount = 0;
   private noteCount = 0;
+  /** The defined crews. Loaded and seeded by loadSaved. */
+  private crews: Crew[] = [];
+  private crewIdCount = 0;
+  /** Session id -> the ReviewScope of a crew run, so scopeOf and the host see the Scope, not a room. */
+  private readonly crewScopes = new Map<string, ReviewScope>();
   /** Demo agents started so far. The next demo is numbered demoCount + 1. */
   private demoCount = 0;
   /** Runner handles by session id, so answers and cancels reach the right runner. */
@@ -548,6 +573,7 @@ export class StudioCore {
       ),
       workspaceName: this.rootName,
       specs: this.currentSpecs(),
+      crews: this.crews,
       specsQuill: this.specsQuill,
     };
     const copy = structuredClone(state);
@@ -1008,6 +1034,15 @@ export class StudioCore {
         }
         this.runAsync(() => this.adapter.openFile(this.openPathOf(message.path, message.sessionId), message.line));
         return;
+      case 'crew:save':
+        this.saveCrew(message.draft);
+        return;
+      case 'crew:retire':
+        this.retireCrew(message.crewId);
+        return;
+      case 'crew:send':
+        this.sendCrew(message);
+        return;
       case 'hooks:connect':
         this.runHookAction('connectHooks');
         return;
@@ -1338,12 +1373,14 @@ export class StudioCore {
   /** The path to open for a file the webview named: relative to the workspace, or to the room of the session when that room is outside it. */
   private openPathOf(path: string, sessionId: string | undefined): string {
     const session = sessionId === undefined ? undefined : this.sessions.find((candidate) => candidate.id === sessionId);
+    const crewRoot = session === undefined ? undefined : this.crewScopes.get(session.id)?.root;
     const room = session === undefined ? undefined : this.rooms.find((candidate) => candidate.id === session.roomId);
-    if (room === undefined || !room.external) {
+    const outside = crewRoot ?? (room?.external === true ? room.path : undefined);
+    if (outside === undefined) {
       return path;
     }
     if (isAbsolutePath(path)) {
-      if (!isInsidePath(room.path, path)) {
+      if (!isInsidePath(outside, path)) {
         throw new UserError('That file is outside the room.');
       }
       return normalizePath(path);
@@ -1351,7 +1388,7 @@ export class StudioCore {
     if (normalizePath(path).split('/').includes('..')) {
       throw new UserError('That file is outside the room.');
     }
-    return joinPath(room.path, normalizePath(path));
+    return joinPath(outside, normalizePath(path));
   }
   /** Adds a Note to a Room. It starts at once when startNow is set, and otherwise waits in the queue. */
   private createNote(message: Extract<WebviewToHost, { type: 'note:create' }>): void {
@@ -1663,6 +1700,7 @@ export class StudioCore {
     this.reviewRuns.delete(sessionId);
     this.leaving.delete(sessionId);
     this.pendingHandoff.delete(sessionId);
+    this.crewScopes.delete(sessionId);
     this.adapter.review?.release(sessionId);
   }
 
@@ -1882,6 +1920,18 @@ export class StudioCore {
       ...mergeDefaults(emptyStats(this.adapter.now()), rawStats),
       completedByRoom: countsOf(isPlainObject(rawStats) ? rawStats.completedByRoom : undefined),
     };
+    const loadedCrews = hydrateCrews(this.adapter.load(KEYS.crews));
+    this.crews = loadedCrews ?? [];
+    this.crewIdCount = 0;
+    for (const crew of this.crews) {
+      const match = /^crew-(\d+)$/.exec(crew.id);
+      if (match) this.crewIdCount = Math.max(this.crewIdCount, Number(match[1]));
+    }
+    if (loadedCrews === undefined) {
+      this.crewIdCount += 1;
+      this.crews = [{ ...STARTER_CREW, id: `crew-${this.crewIdCount}` }];
+      this.saveCrews();
+    }
   }
 
   private saveGames(): void {
@@ -1890,6 +1940,218 @@ export class StudioCore {
 
   private saveStats(): void {
     this.adapter.save(KEYS.stats, this.stats);
+  }
+
+  private saveCrews(): void {
+    this.adapter.save(KEYS.crews, { seeded: true, crews: this.crews });
+  }
+
+  /** True when a message value has the shape of a CrewDraft. Limits are enforced by normaliseDraft and validateDraft. */
+  private isCrewDraft(value: unknown): value is CrewDraft {
+    if (!isPlainObject(value) || typeof value.name !== 'string' || !Array.isArray(value.members)) {
+      return false;
+    }
+    if (value.id !== undefined && typeof value.id !== 'string') {
+      return false;
+    }
+    const scope = value.scope;
+    if (!isPlainObject(scope) || (scope.kind !== 'workspace' && scope.kind !== 'room')) {
+      return false;
+    }
+    if (scope.kind === 'room' && typeof scope.path !== 'string') {
+      return false;
+    }
+    return value.members.every(
+      (m) =>
+        isPlainObject(m) &&
+        typeof m.name === 'string' &&
+        typeof m.role === 'string' &&
+        typeof m.persona === 'string' &&
+        typeof m.orders === 'string',
+    );
+  }
+
+  /** Defines a crew, or edits the one named by draft.id. An edit keeps id, lastOrders and runs. */
+  private saveCrew(rawDraft: unknown): void {
+    if (!this.isCrewDraft(rawDraft)) {
+      throw new UserError('That crew is not valid.');
+    }
+    const draft = normaliseDraft(rawDraft);
+    const previous = draft.id === undefined ? undefined : this.crews.find((c) => c.id === draft.id);
+    if (draft.id !== undefined && previous === undefined) {
+      throw new UserError('That crew is gone.');
+    }
+    const problem = validateDraft(draft, { crewCount: this.crews.length, isNew: previous === undefined });
+    if (problem !== undefined) {
+      throw new UserError(problem);
+    }
+    if (previous !== undefined) {
+      const crew = crewFromDraft(draft, previous.id, previous);
+      this.crews = this.crews.map((c) => (c.id === previous.id ? crew : c));
+    } else {
+      this.crewIdCount += 1;
+      this.crews = [...this.crews, crewFromDraft(draft, `crew-${this.crewIdCount}`)];
+    }
+    this.saveCrews();
+  }
+
+  /** Removes a crew. A running session holds its own copy, so it finishes. */
+  private retireCrew(crewId: string): void {
+    if (!this.crews.some((c) => c.id === crewId)) {
+      throw new UserError('That crew is gone.');
+    }
+    this.crews = this.crews.filter((c) => c.id !== crewId);
+    this.saveCrews();
+  }
+
+  /**
+   * Sends one task to a crew. Order: find the crew, check the orders, resolve the Scope, apply the
+   * Rule of 4, choose the engine, create the session and start the run. Nothing changes until the
+   * checks pass, and a run that fails to start leaves no session behind.
+   */
+  private sendCrew(message: Extract<WebviewToHost, { type: 'crew:send' }>): void {
+    const crew = this.crews.find((candidate) => candidate.id === message.crewId);
+    if (crew === undefined) {
+      throw new UserError('That crew is gone.');
+    }
+    const orders = typeof message.orders === 'string' ? message.orders.trim() : '';
+    if (orders === '') {
+      throw new UserError(`Tell ${crew.name} what to do first.`);
+    }
+    if (orders.length > ORDERS_MAX) {
+      throw new UserError(`Those orders are too long. Keep them under ${ORDERS_MAX} characters.`);
+    }
+
+    // The Scope: where the crew works, what the host reviews, and how the prompt and dossier name it.
+    let runScope: CrewRunScope;
+    let reviewScope: ReviewScope;
+    let scopeLabel: string;
+    let scopeText: string;
+    let scopeRoomId: string | null;
+    if (crew.scope.kind === 'workspace') {
+      runScope = { kind: 'workspace' };
+      reviewScope = { folder: '', otherFolders: [] };
+      scopeLabel = 'the whole workspace';
+      scopeText = 'the whole workspace';
+      scopeRoomId = null;
+    } else {
+      const room = roomAtPath(this.rooms, crew.scope.path);
+      if (room === undefined || room.missing) {
+        throw new UserError(`${crew.name} cannot go out: its folder ${normalizePath(crew.scope.path)} is not available.`);
+      }
+      reviewScope = this.scopeOfRoom(room);
+      scopeRoomId = room.id;
+      if (room.isRoot) {
+        runScope = { kind: 'workspace' };
+        scopeLabel = 'the whole workspace';
+        scopeText = 'the whole workspace';
+      } else if (room.external) {
+        runScope = { kind: 'folder', path: room.path, inWorkspace: false };
+        scopeLabel = room.path;
+        scopeText = `the folder ${room.path}`;
+      } else {
+        runScope = { kind: 'folder', path: room.path, inWorkspace: true };
+        scopeLabel = `${room.folder}/`;
+        scopeText = `the folder ${room.folder}/`;
+      }
+    }
+
+    // Rule of 4: a crew counts as one agent. Overdrive skips the check.
+    if (message.overdrive !== true) {
+      const working = this.sessions.filter((session) => session.roomId !== null && isStillWorking(session.state)).length;
+      if (working + 1 > this.config().maxFocusSlots) {
+        throw new UserError('The studio is full. Wait for a seat to free, or send the crew with overdrive.');
+      }
+    }
+
+    // Engine: Kiro CLI unless the user chose the demo, the host cannot start members, or Kiro CLI is not ready.
+    let demo = message.engine === 'demo';
+    if (!demo && (!this.kiroCli.available || this.adapter.startMemberRun === undefined)) {
+      demo = true;
+      this.toast(`Kiro CLI is not ready (${this.kiroCli.note}), so ${crew.name} runs as a demo.`);
+    }
+
+    const session = this.createSession(ROOKERY_ID, orders, demo ? 'demo' : 'kiro-cli');
+    session.crew = {
+      crewId: crew.id,
+      crewName: crew.name,
+      scopeLabel,
+      scopeRoomId,
+      stages: crew.members.map((member) => ({ name: member.name, role: member.role, status: 'waiting', note: '' })),
+      current: -1,
+      report: '',
+      startedAt: this.adapter.now(),
+    };
+    this.crewScopes.set(session.id, reviewScope);
+
+    const launch: MemberLauncher = demo
+      ? (req, hooks) => startDemoMember(req, hooks, { setTimer: (fn, ms) => this.adapter.setTimer(fn, ms) })
+      : (req, hooks) => (this.adapter.startMemberRun as NonNullable<Adapter['startMemberRun']>)(req, hooks);
+
+    let handle: RunnerHandle;
+    try {
+      handle = startCrewRun({
+        sessionId: session.id,
+        crew: structuredClone(crew),
+        orders,
+        scope: runScope,
+        scopeText,
+        demo,
+        hooks: this.crewHooksFor(session.id),
+        launch,
+        prepare: () => this.prepareReview(session, 'memory'),
+        setTimer: (fn, ms) => this.adapter.setTimer(fn, ms),
+        refuse: (text) => {
+          throw new UserError(text);
+        },
+      });
+    } catch (error) {
+      this.removeSession(session.id);
+      throw error;
+    }
+    this.handles.set(session.id, handle);
+    this.crews = this.crews.map((candidate) => (candidate.id === crew.id ? { ...candidate, lastOrders: orders } : candidate));
+    this.saveCrews();
+  }
+
+  /** The hooks of a crew run: the runner hooks, plus the stage, current member, report and run count. */
+  private crewHooksFor(sessionId: string): CrewHooks {
+    const change = (apply: (session: Session) => void): void => this.changeSession(sessionId, apply);
+    return {
+      ...this.hooksFor(sessionId),
+      stage: (index, status, note) =>
+        change((session) => {
+          const stage = session.crew?.stages[index];
+          if (stage !== undefined) {
+            stage.status = status;
+            if (note !== undefined) {
+              stage.note = note;
+            }
+          }
+        }),
+      current: (index) =>
+        change((session) => {
+          if (session.crew !== undefined) {
+            session.crew.current = index;
+          }
+        }),
+      report: (text) =>
+        change((session) => {
+          if (session.crew !== undefined) {
+            session.crew.report = text;
+          }
+        }),
+      completed: () =>
+        change((session) => {
+          const crewId = session.crew?.crewId;
+          if (crewId !== undefined && this.crews.some((candidate) => candidate.id === crewId)) {
+            this.crews = this.crews.map((candidate) =>
+              candidate.id === crewId ? { ...candidate, runs: candidate.runs + 1 } : candidate,
+            );
+            this.saveCrews();
+          }
+        }),
+    };
   }
 
   private savePrefs(): void {
@@ -2089,18 +2351,34 @@ export class StudioCore {
     if (session.roomId === null) {
       return;
     }
-    const name = generateCharacter(session.id).firstName;
+    const crew = session.crew;
+    const crowIndex = crew === undefined ? -1 : crew.stages.findIndex((stage) => stage.status === 'snag');
+    const crow =
+      crew === undefined
+        ? undefined
+        : (crowIndex >= 0 ? crew.stages[crowIndex] : crew.stages[Math.max(0, crew.current)])?.name;
+    const name = crow ?? generateCharacter(session.id).firstName;
     const note = this.notes.find((candidate) => candidate.sessionId === session.id);
-    const raw = note?.title ?? session.task;
+    const raw = crew === undefined ? (note?.title ?? session.task) : taskTitle(session.task);
     const task = raw.length > 60 ? `${raw.slice(0, 59)}\u2026` : raw;
     const action =
       approval === undefined ? undefined : plainText(approval.action ?? `run ${approval.command}`);
-    const text =
-      kind === 'done'
-        ? `${name} has finished '${task}'`
-        : kind === 'error'
-          ? `${name} hit a snag on '${task}'`
-          : `${name} asks to ${action ?? 'continue'}`;
+    let text: string;
+    if (crew !== undefined) {
+      text =
+        kind === 'done'
+          ? `${crew.crewName} finished "${task}"`
+          : kind === 'error'
+            ? `${name} hit a snag on "${task}"`
+            : `${name} asks to ${action ?? 'continue'}`;
+    } else {
+      text =
+        kind === 'done'
+          ? `${name} has finished '${task}'`
+          : kind === 'error'
+            ? `${name} hit a snag on '${task}'`
+            : `${name} asks to ${action ?? 'continue'}`;
+    }
     this.notificationCount += 1;
     const card: Notification = {
       id: `card-${this.notificationCount}`,
@@ -2213,7 +2491,16 @@ export class StudioCore {
 
   /** The room a session works in, as the host needs to know it. A session with no room counts as (root). */
   private scopeOf(session: Session): ReviewScope {
-    const room = this.rooms.find((candidate) => candidate.id === session.roomId);
+    // A crew run has the Scope it was sent with, not a room.
+    const crewScope = this.crewScopes.get(session.id);
+    if (crewScope !== undefined) {
+      return { ...crewScope, otherFolders: [...crewScope.otherFolders] };
+    }
+    return this.scopeOfRoom(this.rooms.find((candidate) => candidate.id === session.roomId));
+  }
+
+  /** The ReviewScope of a room. No room counts as (root). */
+  private scopeOfRoom(room: Room | undefined): ReviewScope {
     if (room !== undefined && room.external) {
       // An outside room is its own root: its files are named relative to it.
       return { root: room.path, folder: '', otherFolders: [] };
@@ -2448,6 +2735,9 @@ export class StudioCore {
         throw new UserError(message);
       }
     };
+    if (session.crew !== undefined) {
+      return refuse('A crew has its own reviewers.');
+    }
     if (session.handedOff === true) {
       return refuse('A reviewer already has this one.');
     }
@@ -2703,6 +2993,11 @@ export class StudioCore {
  */
 function markOtherChanged(sessions: Session[]): void {
   const key = (value: string): string => value.replace(/\\/g, '/').toLowerCase();
+  // A crew run has the room of its Scope (null for the whole workspace), not the Rookery.
+  const scopeKey = (s: Session): string | null => (s.crew !== undefined ? s.crew.scopeRoomId : s.roomId);
+  const wholeWorkspace = (s: Session): boolean => s.crew !== undefined && s.crew.scopeRoomId === null;
+  const sharesScope = (a: Session, b: Session): boolean =>
+    wholeWorkspace(a) || wholeWorkspace(b) || scopeKey(a) === scopeKey(b);
   for (const session of sessions) {
     const review = session.review;
     if (review === undefined || session.roomId === null || session.runner === 'demo' || review.files.length === 0) {
@@ -2710,7 +3005,7 @@ function markOtherChanged(sessions: Session[]): void {
     }
     const others: string[] = [];
     for (const other of sessions) {
-      if (other === session || other.roomId !== session.roomId || other.runner === 'demo' || other.review?.undone === true) {
+      if (other === session || other.roomId === null || !sharesScope(session, other) || other.runner === 'demo' || other.review?.undone === true) {
         continue;
       }
       others.push(...(other.review !== undefined && other.review.files.length > 0 ? other.review.files.map((f) => f.path) : other.touched));
