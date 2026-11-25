@@ -382,11 +382,6 @@ textarea:focus-visible {
   color: var(--candle);
 }
 
-@media (max-width: 900px) {
-  .room-token-empty .room-token-add {
-    display: none;
-  }
-}
 
 .topbar-right {
   flex: none;
@@ -485,7 +480,7 @@ textarea:focus-visible {
   justify-content: center;
 }
 
-@media (max-width: 1240px) {
+@media (max-width: 1400px) {
   .bar-button:not(.bar-button-icon) span {
     display: none;
   }
@@ -1728,4 +1723,111 @@ select.input option {
   border: 0;
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* ---- The room strip: five tokens that shrink in steps and never overlap ------------------ */
+/* The strip is a size container. Wide: empty slots read "closed wing / + add a room". Tight:
+   an empty slot becomes a compact token (lamp, "+ Room", key). Tighter: filled tokens drop their
+   second line, and the Rookery shows only its name. Text is clipped before it reaches a key chip. */
+
+.topbar-rooms {
+  container: rooms / inline-size;
+  gap: 6px;
+}
+
+.room-slot {
+  min-width: 112px;
+}
+
+.room-slot-empty {
+  min-width: 0;
+}
+
+.room-token-text {
+  overflow: hidden;
+}
+
+.room-token .key-chip,
+.room-token .lamp,
+.room-token .rookery-token__crow {
+  flex: none;
+}
+
+.room-token-add .add-short {
+  display: none;
+}
+
+.rookery-token {
+  min-width: 140px;
+}
+
+@container rooms (max-width: 700px) {
+  .room-slot-empty {
+    flex: 0 0 auto;
+    max-width: none;
+  }
+  .room-slot-empty .room-token {
+    flex: 0 0 auto;
+    gap: 5px;
+    padding: 0 22px 0 8px;
+  }
+  .room-slot-empty .room-token-name,
+  .room-slot-empty .add-long {
+    display: none;
+  }
+  .room-slot-empty .add-short {
+    display: inline;
+  }
+  .room-slot-empty .room-token-text {
+    min-width: 0;
+  }
+  .room-slot-empty .room-token-line {
+    font-size: 13px;
+  }
+}
+
+@container rooms (max-width: 560px) {
+  .room-slot {
+    min-width: 100px;
+  }
+  .room-slot:not(.room-slot-empty) .room-token-line,
+  .rookery-token .room-token-line {
+    display: none;
+  }
+  .room-slot .room-token-name {
+    font-size: 15px;
+  }
+}
+/* Tight strip: the small menu button shows only on hover or focus (right-click still opens it),
+   so the key chip keeps its room. */
+@container rooms (max-width: 760px) {
+  .room-slot .room-token,
+  .room-slot-empty .room-token {
+    padding-right: 8px;
+  }
+  .room-slot .room-slot-more {
+    top: -6px;
+    right: -3px;
+    width: 16px;
+    height: 12px;
+    opacity: 0;
+    background: var(--ink-2);
+    border: 1px solid var(--hair-strong);
+    z-index: 2;
+  }
+  .room-slot .room-slot-more svg {
+    width: 10px;
+    height: 10px;
+  }
+  .room-slot:hover .room-slot-more,
+  .room-slot-more:focus-visible,
+  .room-slot-more[aria-expanded='true'] {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 1160px) {
+  .topbar-title {
+    display: none;
+  }
 }

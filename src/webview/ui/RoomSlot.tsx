@@ -58,7 +58,10 @@ export function RoomSlot({ slot, room, snapshot, onFocusRoom, onNewRoomFolder }:
           <Lamp status="idle" size={13} />
           <span className="room-token-text">
             <span className="room-token-name">closed wing</span>
-            <span className="room-token-line room-token-add">+ add a room</span>
+            <span className="room-token-line room-token-add">
+              <span className="add-long">+ add a room</span>
+              <span className="add-short">+ Room</span>
+            </span>
           </span>
           <kbd className="key-chip">{slot + 1}</kbd>
         </button>
@@ -85,7 +88,7 @@ export function RoomSlot({ slot, room, snapshot, onFocusRoom, onNewRoomFolder }:
   })();
 
   return (
-    <div className="room-slot ui-layer" ref={wrap} onContextMenu={openMenu}>
+    <div className={`room-slot ui-layer${room ? '' : ' room-slot-empty'}`} ref={wrap} onContextMenu={openMenu}>
       {token}
       <button
         type="button"

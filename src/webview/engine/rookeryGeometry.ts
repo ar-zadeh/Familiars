@@ -17,7 +17,7 @@ export const ROOKERY_LANE: Rect = { x: 520, y: 560, w: 50, h: 86 };
 /** Used to detect the player leaving the Rookery. */
 export const ROOKERY_AREA: Rect = { x: 130, y: 556, w: 470, h: 196 };
 /** What the camera frames. */
-export const ROOKERY_VIEW: Rect = { x: 136, y: 572, w: 458, h: 180 };
+export const ROOKERY_VIEW: Rect = { x: 142, y: 612, w: 348, h: 124 };
 
 export const ROOKERY_WALKABLE: readonly Rect[] = [ROOKERY_FLOOR, ROOKERY_LANE];
 
