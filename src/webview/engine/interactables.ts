@@ -1,11 +1,12 @@
 // Things the player can use: each room's task board, each familiar, the Spec Grimoire and the
 // game stations. Plain TypeScript: no DOM.
 
-import type { Room } from '../../shared/types';
+import type { Room, Slot } from '../../shared/types';
 import {
   LECTERN,
   LECTERN_STAND,
   STATIONS,
+  SLOTS,
   STATION_SLOTS,
   roomLayout,
   type Rect,
@@ -14,6 +15,7 @@ import {
 
 export type Interaction =
   | { kind: 'task-board'; roomId: string; roomName: string }
+  | { kind: 'open-wing'; slot: Slot }
   | { kind: 'agent'; sessionId: string; name: string }
   | { kind: 'grimoire' }
   | { kind: 'game'; gameId: string; label: string };
@@ -35,7 +37,7 @@ export interface Interactable {
 /** How near the player must be, in world units. */
 export const INTERACT_RANGE = 52;
 
-/** Boards, the grimoire and the stations. They do not move. */
+/** Boards, the doors of closed wings, the grimoire and the stations. They do not move. */
 export function staticInteractables(rooms: readonly Room[]): Interactable[] {
   const list: Interactable[] = [];
   for (const room of rooms) {
@@ -49,6 +51,11 @@ export function staticInteractables(rooms: readonly Room[]): Interactable[] {
       anchor: { x: b.x + b.w / 2, y: b.y - 4 },
       hit: { x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 },
     });
+  }
+  for (const slot of SLOTS) {
+    if (!rooms.some((room) => room.slot === slot)) {
+      list.push(...closedWingInteractables(slot));
+    }
   }
   list.push({
     target: { kind: 'grimoire' },
@@ -70,6 +77,38 @@ export function staticInteractables(rooms: readonly Room[]): Interactable[] {
     });
   }
   return list;
+}
+
+/**
+ * What a closed wing offers: its doorway and its bare task board both open the wing, and a click
+ * anywhere in the room does too. The room-wide click target comes first, so the board and the
+ * doorway win where they overlap it.
+ */
+function closedWingInteractables(slot: Slot): Interactable[] {
+  const layout = roomLayout(slot);
+  const target: Interaction = { kind: 'open-wing', slot };
+  const label = 'Open this wing';
+  const b = layout.board;
+  const d = layout.doorWall;
+  const room = layout.rect;
+  return [
+    {
+      target,
+      label,
+      at: layout.doorway,
+      stand: layout.doorway,
+      anchor: { x: layout.doorway.x, y: d.y - 4 },
+      hit: { x: room.x, y: room.y, w: room.w, h: room.h },
+    },
+    {
+      target,
+      label,
+      at: { x: b.x + b.w / 2, y: b.y + b.h / 2 },
+      stand: layout.boardStand,
+      anchor: { x: b.x + b.w / 2, y: b.y - 4 },
+      hit: { x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 },
+    },
+  ];
 }
 
 /** The nearest interactable within range of `from`, or null. */

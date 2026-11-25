@@ -8,7 +8,7 @@ import type { SpecFileKind, SpecSourceFiles } from '../shared/specModel';
 import { StudioCore, UserError } from '../shared/studioCore';
 import type { Adapter } from '../shared/studioCore';
 
-/** Sample top-level folders. Four folders fill every slot, so no (root) room is added. */
+/** Sample top-level folders. They are only offered in the menu: every room starts empty, and the fake assign dialog fills it. */
 const SAMPLE_FOLDERS = ['docs', 'frontend', 'backend', 'tests'] as const;
 const SAMPLE_ROOT_NAME = 'studio';
 /** The sample workspace's fake location. Any folder you type in the preview is faked relative to its parent. */

@@ -10,7 +10,6 @@ import type { HostToWebview, WebviewToHost } from './protocol';
 import { generateCharacter } from './characterGen';
 import {
   SKIPPED,
-  buildRooms,
   cleanRoomName,
   isAbsolutePath,
   isInsidePath,
@@ -995,9 +994,9 @@ export class StudioCore {
     this.folders = folders.filter(
       (folder) => !folder.startsWith('.') && !(SKIPPED as readonly string[]).includes(folder),
     );
-    // Saved assignments win. With none saved, the workspace's top-level folders are the rooms.
+    // Rooms start empty (closed wings). Only the folders the user assigned are restored.
     const saved = mergeDefaults(DEFAULT_SAVED_ROOMS, this.adapter.load(KEYS.rooms));
-    this.rooms = saved.assigned ? this.roomsFromSaved(saved.slots) : buildRooms(rootName, this.rootPath, folders);
+    this.rooms = saved.assigned ? this.roomsFromSaved(saved.slots) : [];
     await this.checkRoomFolders();
     this.adapter.syncRoomFolders?.(this.outsidePaths());
   }

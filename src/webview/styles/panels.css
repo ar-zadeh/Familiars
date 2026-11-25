@@ -341,15 +341,27 @@ textarea:focus-visible {
 }
 
 .room-token-empty {
-  justify-content: space-between;
   border-style: dashed;
   color: var(--muted);
 }
 
-.room-token-add {
-  font-family: var(--serif);
+.room-token-empty {
+  gap: 7px;
+  padding: 0 7px 0 9px;
+}
+
+.room-token-empty .room-token-line {
+  font-size: 11.5px;
+}
+
+.room-token-empty .room-token-name {
+  font-size: 15px;
   font-weight: 600;
-  font-size: 16px;
+  font-style: italic;
+}
+
+.room-token-empty:hover .room-token-add {
+  color: var(--candle);
 }
 
 .topbar-right {

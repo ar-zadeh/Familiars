@@ -43,6 +43,7 @@ import {
   drawPrompt,
   drawQuill,
   drawReadyTag,
+  drawClosedPlaque,
   drawRoomPlaque,
   drawSpeechTag,
   drawTrinket,
@@ -56,7 +57,6 @@ import {
   WORLD_H,
   WORLD_W,
   buildNavWorld,
-  openMask,
   rectContains,
   roomLayout,
   roomRect,
@@ -92,7 +92,8 @@ const LAYER_SCALE = 1.5;
 const PLAYER_SPEED = 118;
 /** How far a familiar on the north side of the table sinks toward it, so the table edge hides its lower half. */
 const SEAT_DROP = 10;
-const CLOSED_WING_MESSAGE = 'This wing is closed \u2014 create a folder to open it.';
+/** Rooms restored when the webview loads appear at once. Only a folder assigned after this long opens its wing with a fade. */
+const SETTLE_SECONDS = 2;
 
 const FONT_LOADS = [
   '600 14px "Cormorant Garamond"',
@@ -140,10 +141,8 @@ export class World {
   private lectern: LecternView = CLOSED_LECTERN;
   private open: boolean[] = [false, false, false, false];
   private rooms: Room[] = [];
-  private nav: NavGrid | null = null;
-  private navWorld: NavWorld = buildNavWorld([false, false, false, false]);
-  private navMask = -1;
-  private readonly navCache = new Map<number, { world: NavWorld; grid: NavGrid }>();
+  private readonly navWorld: NavWorld = buildNavWorld();
+  private readonly nav: NavGrid = new NavGrid(this.navWorld);
 
   private statics: Interactable[] = [];
   private lights: LightSpot[] = [];
@@ -260,7 +259,7 @@ export class World {
     this.camera.setInsets(insets);
   }
 
-  /** Frames one room, or toasts when its wing is closed. */
+  /** Frames one room. */
   focusRoom(slot: Slot): void {
     this.jumpToRoom(slot);
   }
@@ -359,7 +358,6 @@ export class World {
     this.cleanups.length = 0;
     this.layers?.dispose();
     this.layers = null;
-    this.navCache.clear();
     this.particles.clear();
     disposeDynamic();
     disposeLighting();
@@ -399,7 +397,8 @@ export class World {
     if (!this.layers) {
       this.layers = new StaticLayers(LAYER_SCALE);
     }
-    this.layers.update(this.specs, this.lectern);
+    // A wing that opens after the first moments fades its dust sheets away, unless motion is reduced.
+    this.layers.update(this.specs, this.lectern, this.time, !this.reduced && this.time > SETTLE_SECONDS);
   }
 
   private resize(): void {
@@ -436,27 +435,9 @@ export class World {
     this.open = SLOTS.map((slot) => this.specs[slot] !== null);
     this.ensureLayers();
 
-    const mask = openMask(this.open);
-    if (mask !== this.navMask) {
-      this.navMask = mask;
-      let entry = this.navCache.get(mask);
-      if (!entry) {
-        const world = buildNavWorld(this.open);
-        entry = { world, grid: new NavGrid(world) };
-        this.navCache.set(mask, entry);
-      }
-      this.navWorld = entry.world;
-      this.nav = entry.grid;
-      // Plans made on the old map may cross a wall that just closed. Make everyone plan again.
-      for (const actor of this.actors.values()) {
-        actor.planKey = '';
-      }
-      this.player.path = [];
-      this.player.pending = null;
-    }
     this.statics = staticInteractables(rooms);
     this.lights = lightSpots(this.open, this.lectern.doneFraction);
-    this.shafts = moonShafts(this.open);
+    this.shafts = moonShafts();
     this.staticDrawables = this.buildStaticDrawables();
   }
 
@@ -590,10 +571,15 @@ export class World {
     const world = this.camera.screenToWorld(this.canvasPoint(e));
     const hit = hitTest(this.allInteractables(), world);
     if (hit) {
+      if (hit.target.kind === 'open-wing') {
+        // A click on a closed wing opens the folder picker at once. The keeper need not walk there.
+        this.hooks.onInteract(hit.target);
+        return;
+      }
       this.walkTo(hit.stand, hit);
       return;
     }
-    const goal = this.nav?.nearestWalkable(world);
+    const goal = this.nav.nearestWalkable(world);
     if (goal && Math.hypot(goal.x - world.x, goal.y - world.y) < 36) {
       this.walkTo(goal, null);
       this.particles.ring(goal.x, goal.y);
@@ -607,10 +593,6 @@ export class World {
   }
 
   private jumpToRoom(slot: Slot): void {
-    if (!this.open[slot]) {
-      this.hooks.onToast(CLOSED_WING_MESSAGE);
-      return;
-    }
     this.camera.focusRoom(slot);
   }
 
@@ -646,7 +628,7 @@ export class World {
       this.hooks.onInteract(then.target);
       return;
     }
-    const path = this.nav?.findPath(player.pos, goal) ?? null;
+    const path = this.nav.findPath(player.pos, goal);
     player.path = path ?? [];
     player.pending = path ? then : null;
   }
@@ -947,6 +929,7 @@ export class World {
       d.draw(ctx);
     }
     this.drawHandoffs(ctx);
+    layers.drawFades(ctx, t);
 
     // 5. Mist, flames and particles.
     drawMist(ctx, t, this.mist, still);
@@ -977,15 +960,14 @@ export class World {
   }
 
   private drawDoorLanterns(ctx: Ctx, t: number): void {
+    // A closed wing's lantern is unlit: its status stays idle.
     for (const slot of SLOTS) {
-      if (this.specs[slot]) {
-        drawDoorLantern(ctx, slot, this.roomInfo[slot].status, t);
-      }
+      drawDoorLantern(ctx, slot, this.roomInfo[slot].status, t);
     }
   }
 
   /**
-   * Streaks of rain on each north window of each open room. Each streak is a short slanted line
+   * Streaks of rain on each north window of each room. Each streak is a short slanted line
    * that falls and starts again at the top of its window. Clipped to the window. Off under reduced motion.
    */
   private drawRain(ctx: Ctx, t: number, still: boolean): void {
@@ -995,7 +977,6 @@ export class World {
     ctx.lineWidth = 0.9;
     ctx.lineCap = 'round';
     for (const slot of SLOTS) {
-      if (!this.specs[slot]) continue;
       for (const win of roomLayout(slot).windows) {
         ctx.save();
         ctx.beginPath();
@@ -1016,11 +997,12 @@ export class World {
     ctx.restore();
   }
 
-  /** Brass plaques with their status text, and the notice on a closed wing. */
+  /** Brass plaques with their status text. A closed wing has a faded plaque and its notice instead. */
   private drawRoomLabels(ctx: Ctx, t: number): void {
     for (const slot of SLOTS) {
       const spec = this.specs[slot];
       if (!spec) {
+        drawClosedPlaque(ctx, slot);
         drawClosedNotice(ctx, roomLayout(slot));
         continue;
       }

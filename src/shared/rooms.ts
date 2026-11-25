@@ -1,6 +1,4 @@
-// Rooms: which workspace folders become rooms by default, how many fit around the atrium, their
-// themes, how a name is cleaned, how a room moves between slots, and the path helpers that let a
-// room be any folder on disk. Plain TypeScript: no vscode, no DOM, no node: imports, so paths are
+// Rooms: the folders that never become rooms, their themes, how a name is cleaned, how a room\n// moves between slots, and the path helpers that let a room be any folder on disk. Plain TypeScript: no vscode, no DOM, no node: imports, so paths are
 // handled as text with '/' separators.
 
 import type { Room, Slot, Theme } from './types';
@@ -17,7 +15,6 @@ export const SKIPPED = [
   'venv',
 ] as const;
 
-const MAX_ROOMS = 4;
 const ROOT_ROOM_NAME = '(root)';
 const ROOT_ROOM_ID = 'root';
 
@@ -33,30 +30,6 @@ const THEME_ORDER: ReadonlyArray<readonly [Theme, string]> = [
   ['frontend', 'frontend'],
   ['backend', 'backend'],
 ];
-
-/**
- * Builds the rooms for a workspace. Folders starting with a dot and the names in SKIPPED are
- * dropped. The first four remaining folders become rooms in slot order. When fewer than four
- * remain, the workspace root is added as a "(root)" room. With no folders left, the root is
- * the only room. With no workspace open (an empty `rootPath`) there are no rooms.
- */
-export function buildRooms(rootName: string, rootPath: string, folders: readonly string[]): Room[] {
-  if (rootPath === '') {
-    return [];
-  }
-  const kept = folders
-    .filter((folder) => !folder.startsWith('.'))
-    .filter((folder) => !(SKIPPED as readonly string[]).includes(folder))
-    .slice(0, MAX_ROOMS);
-
-  const rooms: Room[] = kept.map((folder, index) => roomFor(rootName, rootPath, joinPath(rootPath, folder), index as Slot));
-
-  if (rooms.length < MAX_ROOMS) {
-    rooms.push(roomFor(rootName, rootPath, rootPath, rooms.length as Slot));
-  }
-
-  return rooms;
-}
 
 // ---- Paths as text ---------------------------------------------------------------------------
 

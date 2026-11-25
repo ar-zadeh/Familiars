@@ -312,13 +312,11 @@ export interface NavWorld {
   blockers: Rect[];
 }
 
-/** Which of the four slots hold a room, as a 4-bit number. */
-export function openMask(open: readonly boolean[]): number {
-  return SLOTS.reduce<number>((mask, slot) => (open[slot] ? mask | (1 << slot) : mask), 0);
-}
-
-/** Walkable rects and blockers for the slots that hold a room. A closed wing's rooms are shut. */
-export function buildNavWorld(open: readonly boolean[]): NavWorld {
+/**
+ * Walkable rects and blockers for the whole house. Closed wings are walkable too: the keeper can
+ * step into a dusty room, and its furniture under the sheets blocks the way as it does when open.
+ */
+export function buildNavWorld(): NavWorld {
   const walkable: Rect[] = [
     ATRIUM_FLOOR,
     { x: 640, y: 470, w: 120, h: 40 },
@@ -327,16 +325,12 @@ export function buildNavWorld(open: readonly boolean[]): NavWorld {
   ];
   const blockers: Rect[] = [LECTERN_BLOCK, ...STATION_SLOTS.map(stationBlock)];
   for (const slot of SLOTS) {
-    if (!open[slot]) {
-      continue;
-    }
     const layout = roomLayout(slot);
     walkable.push(layout.floor, layout.doorGap);
     blockers.push(...layout.blockers);
   }
   return { walkable, blockers };
 }
-
 const FOOT_RX = 7;
 const FOOT_RY = 4;
 

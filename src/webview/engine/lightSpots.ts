@@ -52,13 +52,10 @@ export interface MoonShaft {
 export const SHAFT_DROP = 96;
 export const SHAFT_SLANT = 56;
 
-/** One shaft for each window of each room that exists. */
-export function moonShafts(open: readonly boolean[]): MoonShaft[] {
+/** One shaft for each window of each room. A closed wing has its windows too, and its only light. */
+export function moonShafts(): MoonShaft[] {
   const shafts: MoonShaft[] = [];
   for (const slot of SLOTS) {
-    if (!open[slot]) {
-      continue;
-    }
     const layout = roomLayout(slot);
     for (const w of layout.windows) {
       shafts.push({ x: w.x, y: layout.rect.y + WALL_FACE, w: w.w });

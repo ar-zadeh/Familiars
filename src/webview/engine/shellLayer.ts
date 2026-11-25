@@ -17,7 +17,7 @@ import {
   type Rect,
   type RoomLayout,
 } from './geometry';
-import { BRASS_DARK, STONE_CAP, THEME_STYLES, WALL_SIDE, type FloorKind, type ThemeStyle } from './palette';
+import { BRASS_DARK, CLOSED_STYLE, STONE_CAP, THEME_STYLES, WALL_SIDE, type FloorKind, type ThemeStyle } from './palette';
 import { BRASS, INK, ellipseInk, fillInk, line, polyInk, rectInk, rrPath, type Ctx } from './primitives';
 import type { RoomSpec } from './layers';
 import { bevel, crack, speckle, toneWash, weave, woodGrain } from './materials';
@@ -35,7 +35,7 @@ export function drawShell(ctx: Ctx, rooms: ReadonlyArray<RoomSpec | null>): void
 // ---------------------------------------------------------------------------------------------
 
 function drawRoomShell(ctx: Ctx, layout: RoomLayout, spec: RoomSpec | null): void {
-  const style = THEME_STYLES[spec?.theme ?? 'general'];
+  const style = spec ? THEME_STYLES[spec.theme] : CLOSED_STYLE;
   const rng = mulberry32(7000 + layout.slot * 31);
   const r = layout.rect;
   const f = layout.floor;
@@ -48,21 +48,45 @@ function drawRoomShell(ctx: Ctx, layout: RoomLayout, spec: RoomSpec | null): voi
   paintFloor(ctx, style.floor, { x: f.x, y: r.y + WALL_FACE - 2, w: f.w, h: f.h + 2 }, style.floorA, style.floorB, rng);
   ctx.restore();
 
-  if (spec) {
-    drawRug(ctx, layout, style);
-    drawMoonPatches(ctx, layout);
+  if (!spec) {
+    wearFloor(ctx, layout, rng);
   }
+  drawRug(ctx, layout, style);
+  drawMoonPatches(ctx, layout);
 
   drawWalls(ctx, layout, style);
-  if (spec) {
-    drawWindows(ctx, layout);
-  }
-  drawRoomDoor(ctx, layout, spec !== null);
+  drawWindows(ctx, layout);
+  drawRoomDoor(ctx, layout, spec === null);
 
   if (!spec) {
-    // A closed wing sleeps under a dark veil.
-    ctx.fillStyle = 'rgba(7,6,10,0.5)';
+    // A closed wing sits under years of dust: a grey haze over the whole room.
+    ctx.fillStyle = 'rgba(70,64,76,0.16)';
     ctx.fillRect(r.x, r.y, r.w, r.h);
+  }
+}
+
+/** Scuffs, stains and a film of dust on the floor of a closed wing. */
+function wearFloor(ctx: Ctx, layout: RoomLayout, rng: () => number): void {
+  const f = layout.floor;
+  ctx.fillStyle = 'rgba(128,118,108,0.1)';
+  ctx.fillRect(f.x, f.y, f.w, f.h);
+  for (let i = 0; i < 14; i += 1) {
+    const x = f.x + 10 + rng() * (f.w - 20);
+    const y = f.y + 10 + rng() * (f.h - 20);
+    ctx.strokeStyle = rng() < 0.5 ? 'rgba(21,15,19,0.18)' : 'rgba(190,180,168,0.1)';
+    ctx.lineWidth = 1 + rng();
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + 10 + rng() * 14, y + (rng() - 0.5) * 8, x + 20 + rng() * 26, y + (rng() - 0.5) * 6);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 3; i += 1) {
+    const x = f.x + 40 + rng() * (f.w - 80);
+    const y = f.y + 30 + rng() * (f.h - 60);
+    ctx.fillStyle = 'rgba(21,15,19,0.12)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 8 + rng() * 12, 4 + rng() * 5, rng() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
@@ -333,32 +357,19 @@ function drawWindows(ctx: Ctx, layout: RoomLayout): void {
   }
 }
 
-function drawRoomDoor(ctx: Ctx, layout: RoomLayout, open: boolean): void {
+function drawRoomDoor(ctx: Ctx, layout: RoomLayout, dusty: boolean): void {
   const g = layout.doorWall;
-  // The opening: a threshold of worn wood.
-  ctx.fillStyle = open ? '#4a3a2a' : '#3a2f2a';
+  // The opening: a threshold of worn wood, greyer in a closed wing.
+  ctx.fillStyle = dusty ? '#3a322f' : '#4a3a2a';
   ctx.fillRect(g.x, g.y, g.w, g.h);
   line(ctx, g.x - 1, g.y, g.x + g.w + 1, g.y, INK, 2);
   line(ctx, g.x - 1, g.y + g.h, g.x + g.w + 1, g.y + g.h, INK, 2);
-
-  if (!open) {
-    // A closed wing: the doorway is boarded shut.
-    ctx.fillStyle = '#5a3d2a';
-    ctx.fillRect(g.x, g.y, g.w, g.h);
-    for (const offset of [12, 28, 44]) {
-      rectInk(ctx, g.x - 6, g.y + offset - 3, g.w + 12, 7, '#7a5638', 1, 1.5);
-      ctx.fillStyle = INK;
-      ctx.fillRect(g.x - 3, g.y + offset - 0.5, 1.5, 1.5);
-      ctx.fillRect(g.x + g.w + 1.5, g.y + offset - 0.5, 1.5, 1.5);
-    }
-    return;
-  }
 
   // The door leaf, swung into the room, hinged at the top of the opening.
   const inward = layout.right ? 1 : -1;
   const hingeX = g.x + (layout.right ? g.w : 0);
   const leaf: Rect = { x: inward > 0 ? hingeX : hingeX - 26, y: g.y - 2, w: 26, h: 5 };
-  rectInk(ctx, leaf.x, leaf.y, leaf.w, leaf.h, '#6b4a2a', 1, 1.5);
+  rectInk(ctx, leaf.x, leaf.y, leaf.w, leaf.h, dusty ? '#4d3f36' : '#6b4a2a', 1, 1.5);
   ctx.fillStyle = BRASS;
   ctx.fillRect(inward > 0 ? leaf.x + leaf.w - 5 : leaf.x + 3, leaf.y + 1.5, 2, 2);
 }

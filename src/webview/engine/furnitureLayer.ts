@@ -11,6 +11,8 @@ import {
   STATIONS,
   STATION_SLOTS,
   SLOTS,
+  ROOM_H,
+  WALL_T,
   roomLayout,
   type Rect,
   type RoomLayout,
@@ -24,7 +26,6 @@ import {
   INK,
   contactShadow,
   ellipseInk,
-  fillInk,
   line,
   polyInk,
   rectInk,
@@ -32,7 +33,7 @@ import {
   type Ctx,
 } from './primitives';
 
-export const CLOSED_WING_TEXT = 'This wing is closed \u2014 create a folder to open it.';
+export const CLOSED_WING_TEXT = 'This wing is closed \u2014 assign a folder to open it.';
 
 /** What the Lectern shows of the Spec Grimoire. `lecternView` builds it from the snapshot's specs. */
 export interface LecternView {
@@ -125,7 +126,7 @@ function drawOpenRoom(ctx: Ctx, layout: RoomLayout, theme: Theme): void {
   for (const c of layout.candelabras) {
     drawCandelabraBase(ctx, c.x, c.y);
   }
-  drawTaskBoard(ctx, layout.board);
+  drawTaskBoard(ctx, layout.board, false);
   drawApparatus(ctx, theme, layout.apparatus);
   drawArmchair(ctx, layout.armchair);
   // Side candle on a round table.
@@ -227,7 +228,8 @@ function drawCandleStick(ctx: Ctx, x: number, baseY: number, height: number): vo
   line(ctx, x, baseY - height, x, baseY - height - 1.5, INK, 1);
 }
 
-function drawTaskBoard(ctx: Ctx, b: Rect): void {
+/** The easel board. mpty is the board of a closed wing: the frame and cork under a film of dust, with no notes. */
+function drawTaskBoard(ctx: Ctx, b: Rect, empty: boolean): void {
   contactShadow(ctx, b.x + b.w / 2, b.y + b.h, b.w / 2 + 2, 4, 0.4);
   // Easel legs.
   line(ctx, b.x + 6, b.y + 30, b.x + 2, b.y + b.h, INK, 4);
@@ -248,6 +250,11 @@ function drawTaskBoard(ctx: Ctx, b: Rect): void {
     [20, 6],
   ] as const) {
     ctx.fillRect(b.x + dx, b.y + dy, 1.5, 1.5);
+  }
+  if (empty) {
+    ctx.fillStyle = 'rgba(150,140,130,0.2)';
+    ctx.fillRect(b.x + 3, b.y + 3, b.w - 6, 28);
+    return;
   }
   // Pinned notes.
   const notes: Array<[number, number, number, number, string]> = [
@@ -455,63 +462,163 @@ function drawWorkbench(ctx: Ctx, a: Rect): void {
 // Closed wing
 // ---------------------------------------------------------------------------------------------
 
-function drawSheet(ctx: Ctx, r: Rect, rng: () => number): void {
-  const wave = 4;
+/**
+ * One dust sheet thrown over a piece of furniture. `r` is the sheet's box, with the hem at its
+ * bottom edge. A dome drapes over a chair, a box over a table or a cupboard. The rng gives each
+ * sheet its own hem, folds and lean, and the seed of each room differs, so no two rooms match.
+ */
+function drawSheet(ctx: Ctx, r: Rect, rng: () => number, dome = false): void {
+  const { x, y, w, h } = r;
+  const jit = (amount: number): number => (rng() - 0.5) * amount;
+  const hemY = y + h;
+  const teeth = Math.max(3, Math.round(w / 11 + jit(1.6)));
+  const amp = 1.8 + rng() * 2;
+
+  contactShadow(ctx, x + w / 2 + jit(3), hemY + 1.5, w / 2 + 3, 3.5 + rng(), 0.34);
+
   ctx.beginPath();
-  ctx.moveTo(r.x, r.y + r.h);
-  ctx.lineTo(r.x + 2, r.y + 6);
-  ctx.quadraticCurveTo(r.x + r.w / 2, r.y - 4, r.x + r.w - 2, r.y + 6);
-  ctx.lineTo(r.x + r.w, r.y + r.h);
-  const teeth = Math.max(3, Math.floor(r.w / 12));
+  ctx.moveTo(x + jit(2), hemY);
+  if (dome) {
+    ctx.bezierCurveTo(x - 1, y + h * 0.55, x + w * 0.08, y + jit(2), x + w / 2 + jit(3), y);
+    ctx.bezierCurveTo(x + w * 0.92, y + jit(2), x + w + 1, y + h * 0.55, x + w + jit(2), hemY);
+  } else {
+    const lift = 3 + rng() * 3;
+    ctx.quadraticCurveTo(x - 1.5, y + h * 0.55, x + w * 0.03, y + h * 0.3);
+    ctx.quadraticCurveTo(x + w * 0.03, y + 3, x + w * 0.2, y + 2);
+    ctx.quadraticCurveTo(x + w / 2 + jit(w * 0.1), y - lift, x + w * 0.8, y + 2);
+    ctx.quadraticCurveTo(x + w * 0.97, y + 3, x + w * 0.97, y + h * 0.3);
+    ctx.quadraticCurveTo(x + w + 1.5, y + h * 0.55, x + w + jit(2), hemY);
+  }
+  // The hem runs right to left in slightly uneven scallops.
   for (let i = teeth; i > 0; i -= 1) {
-    const x = r.x + (r.w * (i - 0.5)) / teeth;
-    ctx.quadraticCurveTo(x + r.w / teeth / 2, r.y + r.h + wave, x, r.y + r.h);
+    ctx.quadraticCurveTo(
+      x + (w * (i - 0.5)) / teeth,
+      hemY + amp * (0.5 + rng()),
+      x + (w * (i - 1)) / teeth,
+      hemY + jit(1.6),
+    );
   }
   ctx.closePath();
-  fillInk(ctx, '#cfc6b4', 2);
-  ctx.strokeStyle = 'rgba(21,15,19,0.25)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 3; i += 1) {
-    const x = r.x + r.w * (0.2 + rng() * 0.6);
+
+  const cloth = ctx.createLinearGradient(0, y, 0, hemY);
+  cloth.addColorStop(0, '#ece7db');
+  cloth.addColorStop(1, '#c8c0b0');
+  ctx.fillStyle = cloth;
+  ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(21,15,19,0.45)';
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+
+  // A few soft folds, each a shadow line with a pale edge beside it.
+  const folds = w > 60 ? 4 : 2;
+  for (let k = 0; k < folds; k += 1) {
+    const fx = x + w * (0.14 + (0.72 * (k + 0.2 + rng() * 0.6)) / folds);
+    const top = y + h * 0.16 + rng() * 4;
+    const bend = jit(9);
+    const foot = fx + jit(7);
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(x, r.y + 6);
-    ctx.quadraticCurveTo(x + 3, r.y + r.h / 2, x - 2, r.y + r.h - 2);
+    ctx.moveTo(fx, top);
+    ctx.quadraticCurveTo(fx + bend, y + h * 0.55, foot, hemY - 1);
+    ctx.strokeStyle = 'rgba(21,15,19,0.14)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(fx + 1.6, top);
+    ctx.quadraticCurveTo(fx + bend + 1.6, y + h * 0.55, foot + 1.6, hemY - 1);
+    ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+    ctx.lineWidth = 1;
     ctx.stroke();
   }
 }
 
-function drawClosedWing(ctx: Ctx, layout: RoomLayout): void {
-  const rng = mulberry32(900 + layout.slot);
-  const t = layout.table;
-  contactShadow(ctx, t.x + t.w / 2, t.y + t.h + 4, t.w / 2, 6, 0.35);
-  drawSheet(ctx, { x: t.x - 4, y: t.y - 8, w: t.w + 8, h: t.h + 6 }, rng);
-  for (const seat of layout.seats.filter((_, i) => i % 2 === 0)) {
-    drawSheet(ctx, { x: seat.chair.x - 11, y: seat.chair.y - 20, w: 22, h: 24 }, rng);
+/** A corner cobweb: spokes from the corner, with sagging threads between them. (sx, sy) points into the room. */
+function drawCobweb(ctx: Ctx, cx: number, cy: number, sx: number, sy: number, size: number, rng: () => number): void {
+  const spokes = 5;
+  const ends: Array<[number, number]> = [];
+  for (let k = 0; k < spokes; k += 1) {
+    const angle = (k / (spokes - 1)) * (Math.PI / 2);
+    const reach = size * (0.85 + rng() * 0.3);
+    ends.push([cx + sx * Math.cos(angle) * reach, cy + sy * Math.sin(angle) * reach]);
   }
-  drawSheet(ctx, layout.shelf, rng);
-  drawSheet(ctx, layout.board, rng);
-  drawSheet(ctx, layout.apparatus, rng);
-  drawSheet(ctx, layout.armchair, rng);
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(236,230,218,0.5)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  for (const [ex, ey] of ends) {
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(ex, ey);
+  }
+  ctx.stroke();
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  for (const ring of [0.34, 0.6, 0.86]) {
+    for (let k = 0; k < spokes - 1; k += 1) {
+      const ax = cx + (ends[k][0] - cx) * ring;
+      const ay = cy + (ends[k][1] - cy) * ring;
+      const bx = cx + (ends[k + 1][0] - cx) * ring;
+      const by = cy + (ends[k + 1][1] - cy) * ring;
+      // The thread sags toward the corner.
+      ctx.moveTo(ax, ay);
+      ctx.quadraticCurveTo(cx + ((ax + bx) / 2 - cx) * 0.82, cy + ((ay + by) / 2 - cy) * 0.82, bx, by);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
-/** The notice on a closed wing, on a small plaque in the middle of the floor. The frame loop draws it unlit. */
+/**
+ * A closed wing's furniture, all under dust sheets: the shelf, apparatus and armchair, one lump
+ * for each chair and one big sheet over the table. The task board stays bare, with no notes. Each
+ * room seeds its own rng, so the sheets differ a little from room to room.
+ */
+function drawClosedWing(ctx: Ctx, layout: RoomLayout): void {
+  const rng = mulberry32(900 + layout.slot * 17);
+  const { shelf, apparatus, armchair, table } = layout;
+
+  drawSheet(ctx, { x: shelf.x - 3, y: shelf.y - 2, w: shelf.w + 6, h: shelf.h + 6 }, rng);
+  drawTaskBoard(ctx, layout.board, true);
+  drawSheet(ctx, { x: apparatus.x - 2, y: apparatus.y - 4, w: apparatus.w + 4, h: apparatus.h + 8 }, rng);
+  drawSheet(ctx, { x: armchair.x - 2, y: armchair.y - 6, w: armchair.w + 4, h: armchair.h + 8 }, rng);
+
+  // Chairs behind the table first, then the table, then the chairs in front of it.
+  for (const seat of layout.seats.filter((s) => s.row === 'north')) {
+    const { x, y } = seat.chair;
+    drawSheet(ctx, { x: x - 12 + (rng() - 0.5) * 2, y: y - 27 - rng() * 3, w: 24 + rng() * 2, h: 36 }, rng, true);
+  }
+  drawSheet(ctx, { x: table.x - 6, y: table.y - 10, w: table.w + 12, h: table.h + 16 }, rng);
+  for (const seat of layout.seats.filter((s) => s.row === 'south')) {
+    const { x, y } = seat.chair;
+    drawSheet(ctx, { x: x - 12 + (rng() - 0.5) * 2, y: y - 17 - rng() * 3, w: 24 + rng() * 2, h: 28 }, rng, true);
+  }
+
+  // Cobwebs: both north corners, and the south corner away from the door.
+  const r = layout.rect;
+  const left = r.x + WALL_T + 1;
+  const right = r.x + r.w - WALL_T - 1;
+  drawCobweb(ctx, left, r.y + 5, 1, 1, 38, rng);
+  drawCobweb(ctx, right, r.y + 5, -1, 1, 38, rng);
+  drawCobweb(ctx, layout.right ? right : left, r.y + ROOM_H - WALL_T - 1, layout.right ? -1 : 1, -1, 34, rng);
+}
+
+/** The line in the middle of a closed wing's floor. The frame loop draws it unlit, small and faded. */
 export function drawClosedNotice(ctx: Ctx, layout: RoomLayout): void {
-  ctx.font = 'italic 600 14px "Cormorant Garamond", serif';
-  const width = Math.ceil(ctx.measureText(CLOSED_WING_TEXT).width) + 24;
   const cx = layout.floor.x + layout.floor.w / 2;
-  const cy = layout.rect.y + 232;
-  rrPath(ctx, cx - width / 2, cy - 11, width, 22, 4);
-  fillInk(ctx, '#151017', 2);
-  ctx.strokeStyle = 'rgba(214,178,110,0.48)';
-  ctx.lineWidth = 1;
-  rrPath(ctx, cx - width / 2 + 3, cy - 8, width - 6, 16, 2);
-  ctx.stroke();
-  ctx.fillStyle = '#d6b26e';
+  const cy = layout.rect.y + 238;
+  ctx.save();
+  ctx.font = 'italic 600 13px "Cormorant Garamond", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(CLOSED_WING_TEXT, cx, cy + 0.5);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(14,10,15,0.55)';
+  ctx.strokeText(CLOSED_WING_TEXT, cx, cy);
+  ctx.fillStyle = 'rgba(203,189,164,0.55)';
+  ctx.fillText(CLOSED_WING_TEXT, cx, cy);
+  ctx.restore();
 }
-
 // ---------------------------------------------------------------------------------------------
 // Atrium
 // ---------------------------------------------------------------------------------------------

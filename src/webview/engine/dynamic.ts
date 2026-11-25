@@ -241,6 +241,26 @@ export function drawRoomPlaque(ctx: Ctx, slot: Slot, name: string, status: RoomS
   setLetterSpacing(ctx, 0);
 }
 
+/** The plaque of a closed wing: the slot numeral and CLOSED WING, faded to half, with no status beside it. */
+export function drawClosedPlaque(ctx: Ctx, slot: Slot): void {
+  const o = ROOM_ORIGIN[slot];
+  const x = o.x + 14;
+  const y = o.y + 3;
+  const title = `${NUMERALS[slot]} \u00b7 CLOSED WING`;
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.font = '700 12px "Cormorant Garamond", serif';
+  setLetterSpacing(ctx, 1.2);
+  const titleW = Math.ceil(ctx.measureText(title).width) + 12;
+  rectInk(ctx, x, y, titleW, 15, BRASS, 2, 1.6);
+  ctx.fillStyle = '#24160c';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, x + 6, y + 8);
+  setLetterSpacing(ctx, 0);
+  ctx.restore();
+}
+
 /** The lantern over a room's door, seen from the atrium. Its glass shows the room's status. */
 export function drawDoorLantern(ctx: Ctx, slot: Slot, status: RoomStatus, t: number): void {
   const p = doorLantern(slot);

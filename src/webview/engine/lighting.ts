@@ -66,7 +66,7 @@ export interface LightingFrame {
   lights: readonly LightSpot[];
   /** Each slot's room status. Room lights burn in its colour, and not at all while idle. */
   roomStatus: readonly RoomStatus[];
-  /** The moonlight that falls through each window of each room that exists. */
+  /** The moonlight that falls through each window of each room, closed wings included. */
   shafts: readonly MoonShaft[];
   /** Lights that move: familiars, the player, wisps. */
   dynamic: LightPool;

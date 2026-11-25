@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HostToWebview } from '../../shared/protocol';
-import type { Notification, Room, Snapshot } from '../../shared/types';
+import type { Notification, Room, Slot, Snapshot } from '../../shared/types';
 import { onMessage, send } from '../bridge';
 import { playBell, playSound, setAmbience, setSoundEnabled } from '../audio/sounds';
 import { TOP_BAR_HEIGHT, DRAWER_WIDTH } from '../engine/camera';
@@ -91,6 +91,7 @@ export function App() {
     },
     [openLayer],
   );
+  const openWing = useCallback((slot: Slot) => send({ type: 'room:assign', slot }), []);
   const openBook = useCallback(() => openLayer({ kind: 'book' }), [openLayer]);
   const openDossier = useCallback(
     (sessionId: string) => {
@@ -306,8 +307,8 @@ export function App() {
   }, [snapshot, closeKind]);
 
   const onInteract = useCallback(
-    (target: Interaction) => openInteraction(target, { toast, openBoard, openDossier, openBook, openGame }),
-    [toast, openBoard, openDossier, openBook, openGame],
+    (target: Interaction) => openInteraction(target, { toast, openBoard, openWing, openDossier, openBook, openGame }),
+    [toast, openBoard, openWing, openDossier, openBook, openGame],
   );
 
   const visitCard = useCallback(

@@ -86,3 +86,16 @@ export const THEME_STYLES: Record<Theme, ThemeStyle> = {
     label: 'Workbench',
   },
 };
+
+/** The look of a closed wing: worn grey-brown planks, dull greyish-purple walls, a faded rug. */
+export const CLOSED_STYLE: ThemeStyle = {
+  floor: 'planks',
+  floorA: '#4f4640',
+  floorB: '#463e3c',
+  wall: '#413a49',
+  wainscot: '#4a4350',
+  rug: '#4a4350',
+  rugTrim: '#6d6470',
+  chair: '#4a4350',
+  label: 'Dust sheets',
+};

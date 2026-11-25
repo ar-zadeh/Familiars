@@ -169,6 +169,7 @@ export function RoomMenu({ snapshot, onNewRoomFolder }: RoomMenuProps) {
           ) : (
             <>
               <p className="section-label menu-label">Demo agent in</p>
+              {rooms.length === 0 ? <p className="menu-empty">Assign a folder to a room first.</p> : null}
               {rooms.map((room) => (
                 <button
                   key={room.id}
