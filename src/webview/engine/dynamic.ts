@@ -120,6 +120,7 @@ function flameOffsets(kind: LightSpot['kind']): ReadonlyArray<readonly [number, 
     case 'station-candle':
       return [[0, 3]];
     case 'lectern-candle':
+    case 'todo-candle':
       return [[0, -1]];
     default:
       return [];

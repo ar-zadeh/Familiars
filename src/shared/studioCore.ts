@@ -40,6 +40,23 @@ import { plainText } from './roomText';
 import { AUTO_MODEL, EFFORT_SEED, cleanEffort, cleanModelId, cleanModels, effortFor, mergeModels } from './models';
 import { buildId } from './snapshot';
 import { buildSpecModel, tickTask } from './specModel';
+import {
+  TODO_ITEM_MAX,
+  addTodo,
+  clearDoneTodos,
+  cleanTitle,
+  editTodo,
+  findTodo,
+  hydrateTodos,
+  indentTodo,
+  itemCount,
+  moveTodo,
+  parseTodoMarkdown,
+  removeTodo,
+  sampleTodos,
+  setTodoStatus,
+  type TodoTask,
+} from './todo';
 import type { SpecFileKind, SpecModel, SpecSourceFiles } from './specModel';
 import type { ChangedFile, ReviewCollected, ReviewHost, ReviewScope, UndoReport } from './review';
 import { hookToolKind, isStillWorking, toolStatusLine } from './status';
@@ -190,6 +207,8 @@ export interface Adapter {
   listPersonas?(folder?: string): Promise<string[]>;
   /** True lets a demo run tick tasks.md, for hosts where the file is in memory (the browser preview). */
   tickDemoRuns?: boolean;
+  /** True gives a workspace with no saved to-do list a short sample one, as in the browser preview and the pages demo. */
+  sampleTodos?: boolean;
   /** Current kiroFamiliars settings. Missing values fall back to the defaults. */
   config(): Partial<Config>;
   /** Current time in milliseconds. */
@@ -356,6 +375,7 @@ export const KEYS = {
   crews: 'kiroFamiliars.v1.crews',
   models: 'kiroFamiliars.v1.models',
   onboarding: 'kiroFamiliars.v1.onboarding',
+  todos: 'kiroFamiliars.v1.todos',
 } as const;
 
 const DEFAULT_ONBOARDING: Onboarding = { dismissed: false, demoTried: false };
@@ -512,6 +532,9 @@ export class StudioCore {
   /** The defined crews. Loaded and seeded by loadSaved. */
   private crews: Crew[] = [];
   private crewIdCount = 0;
+  /** The user's own to-do list, and the number its next item gets. */
+  private todos: TodoTask[] = [];
+  private todoNext = 1;
   private models: ModelInfo[] = [];
   private onboarding: Onboarding = { ...DEFAULT_ONBOARDING };
   /** Chats that work in a folder with no room, each with the folder offered for it. */
@@ -607,6 +630,7 @@ export class StudioCore {
       workspaceName: this.rootName,
       specs: this.currentSpecs(),
       crews: this.crews,
+      todos: this.todos,
       specsQuill: this.specsQuill,
       version: buildId(),
       models: this.models,
@@ -1085,6 +1109,31 @@ export class StudioCore {
         return;
       case 'crew:send':
         this.sendCrew(message);
+        return;
+      case 'todo:add':
+        this.addTodoItem(message);
+        return;
+      case 'todo:edit':
+        this.changeTodos(editTodo(this.todos, message.id, message, this.adapter.now()));
+        return;
+      case 'todo:status':
+        this.changeTodos(setTodoStatus(this.todos, message.id, message.status, this.adapter.now()));
+        return;
+      case 'todo:remove':
+        this.changeTodos(removeTodo(this.todos, message.id, this.adapter.now()));
+        return;
+      case 'todo:move':
+        this.changeTodos(moveTodo(this.todos, message.id, message.toIndex));
+        return;
+      case 'todo:indent':
+        this.changeTodos(indentTodo(this.todos, message.id, message.indent === true, this.adapter.now()));
+        return;
+      case 'todo:clear-done':
+        this.todos = clearDoneTodos(this.todos);
+        this.saveTodos();
+        return;
+      case 'todo:import':
+        this.importTodos(message.text, message.replace === true);
         return;
       case 'rooms:assign-folders':
         this.assignFolders(message.folders);
@@ -1632,6 +1681,15 @@ export class StudioCore {
     if (specLink !== undefined && !isSpecLink(specLink)) {
       throw new UserError('That spec link is not valid.');
     }
+    const todoLink: unknown = message.todoLink;
+    let linkedTodo: { id: string; title: string } | undefined;
+    if (todoLink !== undefined) {
+      const found = isPlainObject(todoLink) ? findTodo(this.todos, todoLink.id) : undefined;
+      if (found === undefined) {
+        throw new UserError('That to-do is gone from your list.');
+      }
+      linkedTodo = { id: found.item.id, title: found.item.title };
+    }
     this.noteCount += 1;
     const reviewer = typeof message.reviewer === 'string' ? message.reviewer.trim() : '';
     const model = cleanModelId(message.model) || this.config().defaultModel;
@@ -1655,6 +1713,9 @@ export class StudioCore {
     if (isSpecLink(specLink)) {
       // The link keeps only its three fields, so sign-off ticks exactly the line and title it names.
       note.specTask = { spec: specLink.spec, lineIndex: specLink.lineIndex, title: specLink.title };
+    }
+    if (linkedTodo !== undefined) {
+      note.todoLink = linkedTodo;
     }
     this.notes.push(note);
     if (message.startNow) {
@@ -1785,6 +1846,9 @@ export class StudioCore {
     this.notifications = this.notifications.filter((card) => card.sessionId !== id);
     this.pendingHandoff.delete(id);
     this.pushLog(session, 'Signed off.');
+    if (note !== undefined && this.mayTick(session)) {
+      this.tickTodoOf(note, session);
+    }
     this.setState(session, 'celebrating', 'Signed off');
 
     this.adapter.setTimer(() => {
@@ -2168,6 +2232,14 @@ export class StudioCore {
       const match = /^crew-(\d+)$/.exec(crew.id);
       if (match) this.crewIdCount = Math.max(this.crewIdCount, Number(match[1]));
     }
+    const savedTodos = hydrateTodos(this.adapter.load(KEYS.todos));
+    if (savedTodos !== undefined) {
+      this.todos = savedTodos.tasks;
+      this.todoNext = savedTodos.nextId;
+    } else if (this.adapter.sampleTodos === true) {
+      this.todos = sampleTodos(() => this.newTodoId(), this.adapter.now());
+      this.saveTodos();
+    }
     if (loadedCrews === undefined) {
       this.crewIdCount += 1;
       this.crews = [{ ...STARTER_CREW, id: `crew-${this.crewIdCount}` }];
@@ -2181,6 +2253,69 @@ export class StudioCore {
 
   private saveStats(): void {
     this.adapter.save(KEYS.stats, this.stats);
+  }
+
+  private newTodoId(): string {
+    const id = `todo-${this.todoNext}`;
+    this.todoNext += 1;
+    return id;
+  }
+
+  private saveTodos(): void {
+    this.adapter.save(KEYS.todos, { seeded: true, nextId: this.todoNext, tasks: this.todos });
+  }
+
+  /** Keeps the new list and saves it. An undefined list means the item was gone, or the change made no sense. */
+  private changeTodos(next: TodoTask[] | undefined): void {
+    if (next === undefined) {
+      throw new UserError('That to-do is gone, or that change does not fit it.');
+    }
+    this.todos = next;
+    this.saveTodos();
+  }
+
+  private addTodoItem(message: Extract<WebviewToHost, { type: 'todo:add' }>): void {
+    if (cleanTitle(message.title) === '') {
+      throw new UserError('A to-do needs a title.');
+    }
+    if (itemCount(this.todos) >= TODO_ITEM_MAX) {
+      throw new UserError(`The list is full at ${TODO_ITEM_MAX} items.`);
+    }
+    this.changeTodos(addTodo(this.todos, () => this.newTodoId(), message, this.adapter.now()));
+  }
+
+  /** Adds the tasks of a pasted tasks.md to the list, or makes them the list. */
+  private importTodos(text: unknown, replace: boolean): void {
+    if (typeof text !== 'string' || text.trim() === '') {
+      throw new UserError('Paste a tasks.md first.');
+    }
+    const imported = parseTodoMarkdown(text, () => this.newTodoId(), this.adapter.now());
+    if (imported.length === 0) {
+      throw new UserError('No tasks found. Each task is a line such as "- [ ] 1. Write the README".');
+    }
+    const kept = replace ? [] : this.todos;
+    if (itemCount(kept) + itemCount(imported) > TODO_ITEM_MAX) {
+      throw new UserError(`That would make the list longer than ${TODO_ITEM_MAX} items.`);
+    }
+    this.todos = [...kept, ...imported];
+    this.saveTodos();
+    this.toast(`Added ${itemCount(imported)} to-dos from your tasks.md.`);
+  }
+
+  /** Ticks the to-do item that a signed-off note came from, and writes a line on the agent's timeline. */
+  private tickTodoOf(note: Note, session: Session): void {
+    const link = note.todoLink;
+    const found = link === undefined ? undefined : findTodo(this.todos, link.id);
+    if (found === undefined || found.item.status === 'done') {
+      return;
+    }
+    const next = setTodoStatus(this.todos, found.item.id, 'done', this.adapter.now());
+    if (next === undefined) {
+      return;
+    }
+    this.todos = next;
+    this.saveTodos();
+    this.pushLog(session, `Ticked '${found.item.title}' on your to-do list`);
   }
 
   private saveCrews(): void {

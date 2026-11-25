@@ -2,6 +2,7 @@
 // Plain TypeScript: no vscode, no DOM, no node: imports.
 
 import type { CrewDraft } from './crew';
+import type { TodoStatus } from './todo';
 import type { Ambience, Engine, NoteMode, Slot, Snapshot } from './types';
 
 /** Messages the webview sends to the host. The only way the webview asks for a change. */
@@ -40,6 +41,8 @@ export type WebviewToHost =
       /** Model of the reviewer. Left out, the reviewer runs on the builder's model. */
       reviewerModel?: string;
       specLink?: { spec: string; lineIndex: number; title: string };
+      /** A to-do item this note comes from. Sign-off ticks it. */
+      todoLink?: { id: string };
     }
   | { type: 'note:start'; noteId: string }
   | { type: 'note:delete'; noteId: string }
@@ -81,7 +84,22 @@ export type WebviewToHost =
   /** Removes a crew. A run in progress finishes. */
   | { type: 'crew:retire'; crewId: string }
   /** Sends one task to a crew. */
-  | { type: 'crew:send'; crewId: string; orders: string; engine?: Engine; overdrive?: boolean };
+  | { type: 'crew:send'; crewId: string; orders: string; engine?: Engine; overdrive?: boolean }
+  /** Adds a to-do. With parentId it is a subtask of that task. It goes after afterId (a sibling) when given, and at the end otherwise. */
+  | { type: 'todo:add'; title: string; parentId?: string; afterId?: string }
+  | { type: 'todo:edit'; id: string; title?: string; notes?: string; optional?: boolean }
+  /** Ticking a task ticks its subtasks, and a parent follows its subtasks. */
+  | { type: 'todo:status'; id: string; status: TodoStatus }
+  /** Removes a to-do. A task takes its subtasks with it. */
+  | { type: 'todo:remove'; id: string }
+  /** Moves a to-do to an index among its siblings. */
+  | { type: 'todo:move'; id: string; toIndex: number }
+  /** Tab (indent: true) makes a task a subtask of the task above it. Shift+Tab (false) makes a subtask a task. */
+  | { type: 'todo:indent'; id: string; indent: boolean }
+  /** Removes the finished top-level tasks. */
+  | { type: 'todo:clear-done' }
+  /** Adds the tasks of a pasted tasks.md, or replaces the list with them. */
+  | { type: 'todo:import'; text: string; replace?: boolean };
 
 /** Messages the host sends to the webview. */
 export type HostToWebview =
@@ -136,6 +154,14 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   'crew:save': true,
   'crew:retire': true,
   'crew:send': true,
+  'todo:add': true,
+  'todo:edit': true,
+  'todo:status': true,
+  'todo:remove': true,
+  'todo:move': true,
+  'todo:indent': true,
+  'todo:clear-done': true,
+  'todo:import': true,
 };
 
 /**

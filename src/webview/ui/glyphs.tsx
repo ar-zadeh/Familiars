@@ -119,6 +119,16 @@ export function LedgerIcon() {
   );
 }
 
+export function ScrollIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <path d="M3.4 2.4h9.2M3.4 13.6h9.2" />
+      <path d="M4.4 2.4v11.2M11.6 2.4v11.2" />
+      <path d="M6.4 6.2l.9.9 1.6-1.8M9.6 6.2h.2M6.4 9.4l.9.9 1.6-1.8M9.6 9.4h.2" />
+    </svg>
+  );
+}
+
 export function FlameIcon() {
   return (
     <svg {...ICON_PROPS}>

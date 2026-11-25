@@ -31,7 +31,8 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>): void {
     if (!node) return undefined;
     const previous = document.activeElement as HTMLElement | null;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Tab') return;
+      // A trap inside this one (a dialog in a panel) has already handled the key.
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
       const items = Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE));
       if (items.length === 0) return;
       const first = items[0];

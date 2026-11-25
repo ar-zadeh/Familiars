@@ -9,6 +9,8 @@ import {
   LEDGER_STAND,
   STATIONS,
   SLOTS,
+  TODO_SCROLL,
+  TODO_STAND,
   STATION_SLOTS,
   roomLayout,
   type Rect,
@@ -21,6 +23,7 @@ export type Interaction =
   | { kind: 'agent'; sessionId: string; name: string }
   | { kind: 'grimoire' }
   | { kind: 'ledger' }
+  | { kind: 'todo' }
   | { kind: 'roster-board' }
   | { kind: 'game'; gameId: string; label: string };
 
@@ -79,6 +82,14 @@ export function staticInteractables(rooms: readonly Room[]): Interactable[] {
     stand: LEDGER_STAND,
     anchor: { x: LEDGER.x, y: LEDGER.y - 32 },
     hit: { x: LEDGER.x - 26, y: LEDGER.y - 28, w: 52, h: 36 },
+  });
+  list.push({
+    target: { kind: 'todo' },
+    label: 'To-do scroll',
+    at: { x: TODO_SCROLL.x, y: TODO_SCROLL.y + 22 },
+    stand: TODO_STAND,
+    anchor: { x: TODO_SCROLL.x, y: TODO_SCROLL.y - 8 },
+    hit: { x: TODO_SCROLL.x - 16, y: TODO_SCROLL.y - 6, w: 32, h: 56 },
   });
   // The Roster board in the Rookery. Its position matches ROSTER_AT and ROSTER_STAND in rookeryGeometry.ts.
   list.push({

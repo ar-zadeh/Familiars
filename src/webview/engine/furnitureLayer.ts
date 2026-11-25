@@ -9,6 +9,8 @@ import {
   ATRIUM_BOX,
   LECTERN,
   LEDGER,
+  TODO_CANDLE,
+  TODO_SCROLL,
   STATIONS,
   STATION_SLOTS,
   SLOTS,
@@ -25,6 +27,7 @@ import { BRASS_DARK, TABLE_WOOD, TABLE_WOOD_LIGHT } from './palette';
 import {
   BRASS,
   INK,
+  parchmentGradient,
   contactShadow,
   ellipseInk,
   line,
@@ -651,6 +654,7 @@ function drawAtriumFurniture(ctx: Ctx, lectern: LecternView): void {
   }
   drawLectern(ctx, lectern);
   drawLedgerLectern(ctx);
+  drawTodoScroll(ctx);
 }
 
 function drawStation(ctx: Ctx, id: string, label: string, slotIndex: number): void {
@@ -761,6 +765,70 @@ function drawLectern(ctx: Ctx, view: LecternView): void {
     drawSeal(ctx, x, y - 9);
   }
   drawBookStacks(ctx, view.stages);
+}
+
+/**
+ * The To-do scroll, pinned on the north wall by the hearth: a rolled-down parchment on a rod, with a
+ * wax seal, a quill on a small hook and a brass plaque. Its candle stands on a bracket to the left.
+ * The candle's flame is drawn each frame, and only while the list has unfinished tasks.
+ */
+function drawTodoScroll(ctx: Ctx): void {
+  const { x, y } = TODO_SCROLL;
+  // The paper's shadow on the wall, a little to the south-east.
+  ctx.fillStyle = 'rgba(21,15,19,0.35)';
+  ctx.fillRect(x - 8, y + 8, 20, 26);
+  // Cords from the hook to the rod.
+  line(ctx, x, y, x - 11, y + 4, INK, 1.4);
+  line(ctx, x, y, x + 11, y + 4, INK, 1.4);
+  ellipseInk(ctx, x, y, 2.2, 2.2, BRASS, 1.2);
+  // The sheet, with a roll of paper at its foot.
+  rectInk(ctx, x - 9, y + 5, 18, 23, parchmentGradient(ctx, y + 5, 23), 0.5, 1.5);
+  ctx.strokeStyle = 'rgba(138,100,64,0.75)';
+  ctx.lineWidth = 0.9;
+  for (let i = 0; i < 3; i += 1) {
+    const ly = y + 11 + i * 5;
+    ctx.strokeRect(x - 6.5, ly - 1.8, 3, 3);
+    ctx.beginPath();
+    ctx.moveTo(x - 1.5, ly);
+    ctx.lineTo(x + 6.5 - (i === 2 ? 3 : 0), ly);
+    ctx.stroke();
+  }
+  line(ctx, x - 5.2, y + 11.5, x - 4.4, y + 12.8, '#2f7a55', 1);
+  line(ctx, x - 4.4, y + 12.8, x - 2.8, y + 9.6, '#2f7a55', 1);
+  rectInk(ctx, x - 10.5, y + 27, 21, 4.5, '#e8d7b2', 2, 1.5);
+  // The top rod, with brass ends.
+  rectInk(ctx, x - 12, y + 3, 24, 3.6, TABLE_WOOD, 1.2, 1.5);
+  ellipseInk(ctx, x - 13, y + 4.8, 1.8, 2.3, BRASS, 1.1);
+  ellipseInk(ctx, x + 13, y + 4.8, 1.8, 2.3, BRASS, 1.1);
+  // The wax seal, with two short ribbons.
+  polyInk(ctx, [[x - 3, y + 25], [x - 5.5, y + 33], [x - 2.5, y + 31.5], [x - 0.5, y + 26]], '#8f2a36', 1);
+  polyInk(ctx, [[x + 3, y + 25], [x + 5.5, y + 33], [x + 2.5, y + 31.5], [x + 0.5, y + 26]], '#8f2a36', 1);
+  ellipseInk(ctx, x, y + 25, 4, 4, '#b8404b', 1.4);
+  ellipseInk(ctx, x, y + 25, 2.2, 2.2, '#a2323d', 0.8);
+  ctx.fillStyle = 'rgba(255,200,200,0.55)';
+  ctx.fillRect(x - 2.2, y + 22.6, 1.4, 1);
+
+  // The quill on its hook, to the right.
+  const hx = x + 15.5;
+  ellipseInk(ctx, hx, y + 7, 1.6, 1.6, BRASS, 1);
+  polyInk(ctx, [[hx, y + 7], [hx + 2.4, y + 14], [hx - 1.4, y + 27], [hx - 3.2, y + 25.5], [hx - 2.4, y + 15]], '#efe4cc', 1.1);
+  line(ctx, hx, y + 8, hx - 2.4, y + 27, INK, 0.9);
+
+  // The brass plaque.
+  ctx.font = '600 11px "Cormorant Garamond", serif';
+  const label = 'TO-DO';
+  const width = Math.ceil(ctx.measureText(label).width) + 12;
+  rectInk(ctx, x - width / 2, y + 34, width, 13, BRASS, 2, 1.5);
+  ctx.fillStyle = '#24160c';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x, y + 40.8);
+
+  // The candle on its bracket.
+  const c = TODO_CANDLE;
+  contactShadow(ctx, c.x, c.y + 3, 6, 2, 0.35);
+  rectInk(ctx, c.x - 5, c.y, 10, 3, BRASS, 1, 1.2);
+  drawCandleStick(ctx, c.x, c.y, 9);
 }
 
 /** The ledger's lectern: a closed leather book on a stand, with one candle. */

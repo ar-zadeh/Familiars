@@ -3,6 +3,7 @@
 
 import type { ReviewInfo } from './review';
 import type { SpecFileKind, SpecModel } from './specModel';
+import type { TodoTask } from './todo';
 
 export type Runner = 'kiro-cli' | 'kiro-hook' | 'demo';
 
@@ -85,6 +86,8 @@ export interface Note {
   handoffFrom?: string;
   /** The spec task this note came from, so sign-off can tick it. Set by the Book or the Task Board. */
   specTask?: { spec: string; lineIndex: number; title: string };
+  /** The to-do item this note came from, so a real, successful sign-off ticks it on the user's list. */
+  todoLink?: { id: string; title: string };
 }
 
 export interface DiffStat {
@@ -311,6 +314,8 @@ export interface Snapshot {
   specs: SpecModel[];
   /** The saved crews. */
   crews: Crew[];
+  /** The user's own to-do list. */
+  todos: TodoTask[];
   /** Set while the quill animates on the Lectern. */
   specsQuill?: { spec: string; file: SpecFileKind; until: number };
   /** The models kiro-cli lists, cached from the last check. */

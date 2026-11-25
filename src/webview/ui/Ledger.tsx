@@ -3,6 +3,7 @@
 
 import { CloseIcon } from './glyphs';
 import { ABYSSAL_TREASURES_PER_DAY, hydrateAbyssalState, rollAbyssalDay, type AbyssalState } from '../../shared/abyssal';
+import { doneToday } from '../../shared/todo';
 import type { Snapshot } from '../../shared/types';
 
 /** A return to code under this many milliseconds counts as quick. */
@@ -97,7 +98,7 @@ export function Ledger({ snapshot, onClose }: { snapshot: Snapshot; onClose: () 
 
         <footer className="ledger-foot">
           Mugs delivered: {stats.mugs} &middot; Safe rollbacks (undos): {stats.undos} &middot; Spec tasks checked:{' '}
-          {tasksDone}/{tasks.length} &middot; Abyssal treasures today: {abyssal.foundToday.length}/{ABYSSAL_TREASURES_PER_DAY} ({abyssal.totalFound} in all)
+          {tasksDone}/{tasks.length} &middot; To-dos done today: {doneToday(snapshot.todos, Date.now())} &middot; Abyssal treasures today: {abyssal.foundToday.length}/{ABYSSAL_TREASURES_PER_DAY} ({abyssal.totalFound} in all)
         </footer>
       </div>
     </div>

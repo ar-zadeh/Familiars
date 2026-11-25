@@ -11,6 +11,7 @@ export interface InteractionContext {
   openWing(slot: Slot): void;
   openBook(): void;
   openLedger(): void;
+  openTodo(): void;
   openCrews(): void;
   openGame(gameId: string): void;
   openDossier(sessionId: string): void;
@@ -32,6 +33,9 @@ export function openInteraction(target: Interaction, ctx: InteractionContext): v
       break;
     case 'ledger':
       ctx.openLedger();
+      break;
+    case 'todo':
+      ctx.openTodo();
       break;
     case 'roster-board':
       ctx.openCrews();

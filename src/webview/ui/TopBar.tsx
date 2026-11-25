@@ -1,11 +1,12 @@
 // The top bar: the crest and workspace, one lamp-token per pinned room, the focus candles,
 // the Specs, ambience and sound buttons, and the overflow menu.
 
-import { Crest, FlameIcon, FocusCandle, BookIcon, LedgerIcon, RainIcon, SilenceIcon, SoundIcon } from './glyphs';
+import { Crest, FlameIcon, FocusCandle, BookIcon, LedgerIcon, RainIcon, ScrollIcon, SilenceIcon, SoundIcon } from './glyphs';
 import { RoomMenu } from './RoomMenu';
 import { RookeryToken } from './RookeryToken';
 import { RoomSlot } from './RoomSlot';
 import { workingCount } from '../../shared/roomText';
+import { openCount } from '../../shared/todo';
 import { send } from '../bridge';
 import type { Ambience, Room, Slot, Snapshot } from '../../shared/types';
 
@@ -17,18 +18,20 @@ interface TopBarProps {
   onFocusRoom: (room: Room) => void;
   onSpecs: () => void;
   onLedger: () => void;
+  onTodo: () => void;
   onNewRoomFolder: () => void;
   onRookery?: () => void;
   onCrews?: () => void;
   onWelcome?: () => void;
 }
 
-export function TopBar({ snapshot, onFocusRoom, onSpecs, onLedger, onNewRoomFolder, onRookery, onCrews, onWelcome }: TopBarProps) {
+export function TopBar({ snapshot, onFocusRoom, onSpecs, onLedger, onTodo, onNewRoomFolder, onRookery, onCrews, onWelcome }: TopBarProps) {
   const rooms = snapshot?.rooms ?? [];
   const max = snapshot?.config.maxFocusSlots ?? 4;
   const working = snapshot ? workingCount(snapshot) : 0;
   const ambience = snapshot?.prefs.ambience ?? 'hearth';
   const sound = snapshot?.prefs.soundEnabled ?? true;
+  const todosOpen = snapshot ? openCount(snapshot.todos) : 0;
 
   return (
     <header className="topbar ui-layer">
@@ -73,6 +76,21 @@ export function TopBar({ snapshot, onFocusRoom, onSpecs, onLedger, onNewRoomFold
         <button type="button" className="bar-button" onClick={onSpecs} title="Spec Grimoire (G)">
           <BookIcon />
           <span>Specs</span>
+        </button>
+        <button
+          type="button"
+          className="bar-button bar-button-todo"
+          onClick={onTodo}
+          title={todosOpen === 0 ? 'Your to-do list' : `Your to-do list: ${todosOpen} open`}
+          aria-label={todosOpen === 0 ? 'To-do' : `To-do, ${todosOpen} open`}
+        >
+          <ScrollIcon />
+          <span>To-do</span>
+          {todosOpen > 0 ? (
+            <b className="bar-count" aria-hidden="true">
+              {todosOpen}
+            </b>
+          ) : null}
         </button>
         <button type="button" className="bar-button" onClick={onLedger} title="Evening Focus Ledger">
           <LedgerIcon />

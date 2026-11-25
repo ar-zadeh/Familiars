@@ -3,6 +3,7 @@
 // empty one and every record with its defaults, so no panel ever reads undefined.
 // Plain TypeScript: no vscode, no DOM, no node: imports.
 
+import { TODO_ITEM_MAX, cleanNotes, cleanTitle, type TodoItem, type TodoTask } from './todo';
 import type {
   Config,
   Crew,
@@ -149,6 +150,25 @@ function crew(raw: Crew): Crew {
   return { ...raw, members: list(raw.members), name: text(raw.name), lastOrders: text(raw.lastOrders) };
 }
 
+function todoItem(raw: unknown): TodoItem | undefined {
+  if (!isObject(raw) || typeof raw.id !== 'string') return undefined;
+  const status = raw.status === 'in-progress' || raw.status === 'done' ? raw.status : 'to-do';
+  const item: TodoItem = { id: raw.id, title: cleanTitle(raw.title), status, optional: raw.optional === true, notes: cleanNotes(raw.notes) };
+  if (typeof raw.doneAt === 'number') item.doneAt = raw.doneAt;
+  return item;
+}
+
+function todos(value: unknown): TodoTask[] {
+  const out: TodoTask[] = [];
+  for (const entry of list<unknown>(value).slice(0, TODO_ITEM_MAX)) {
+    const item = todoItem(entry);
+    if (item === undefined) continue;
+    const subtasks = list<unknown>(isObject(entry) ? entry.subtasks : undefined).flatMap((sub) => todoItem(sub) ?? []);
+    out.push({ ...item, subtasks });
+  }
+  return out;
+}
+
 /**
  * Returns a snapshot with every field present. The only place that guards against an older host:
  * every consumer after it can rely on the Snapshot type.
@@ -172,6 +192,7 @@ export function normaliseSnapshot(input: unknown): Snapshot {
     workspaceName: text(r.workspaceName),
     specs: list(r.specs),
     crews: list<Crew>(r.crews).map(crew),
+    todos: todos(r.todos),
     models: list(r.models),
     modelsDemo: flag(r.modelsDemo, false),
     onboarding: { dismissed: flag(onboarding.dismissed, false), demoTried: flag(onboarding.demoTried, false) },

@@ -151,6 +151,8 @@ export class World {
   private snapshot: Snapshot | null = null;
   private specs = roomSpecs([]);
   private lectern: LecternView = CLOSED_LECTERN;
+  /** True while the user's to-do list has an unfinished task: the scroll's candle burns. */
+  private todoLit = false;
   private open: boolean[] = [false, false, false, false];
   private rooms: Room[] = [];
   private readonly navWorld: NavWorld = buildNavWorld();
@@ -383,6 +385,7 @@ export class World {
     this.reduced = snapshot.prefs.reducedMotion;
     this.maxFocus = snapshot.config.maxFocusSlots;
     this.lectern = lecternView(snapshot.specs, activeSpecFolders(snapshot), undefined);
+    this.todoLit = snapshot.todos.some((task) => task.status !== 'done');
     this.applyRooms(snapshot.rooms);
     this.applySessions(snapshot);
     this.rookery.sync(snapshot, this.reduced);
@@ -484,7 +487,7 @@ export class World {
     this.ensureLayers();
 
     this.statics = staticInteractables(rooms);
-    this.lights = lightSpots(this.open, this.lectern.doneFraction);
+    this.lights = lightSpots(this.open, this.lectern.doneFraction, this.todoLit);
     this.shafts = moonShafts();
     this.staticDrawables = this.buildStaticDrawables();
   }

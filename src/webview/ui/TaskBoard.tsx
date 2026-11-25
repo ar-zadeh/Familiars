@@ -78,15 +78,23 @@ function specOffers(specs: readonly SpecModel[], room: Room): SpecOffer[] {
   return offers;
 }
 
+/** A to-do item given to this room: it fills the note form, and the note it makes is linked to the item. */
+export interface BoardPrefill {
+  title: string;
+  prompt: string;
+  todoLink: { id: string };
+}
+
 interface TaskBoardProps {
   snapshot: Snapshot;
   roomId: string;
+  prefill?: BoardPrefill;
   onClose: () => void;
   /** Opens the dossier for the agent of a note. The board closes first. */
   onOpenDossier: (sessionId: string) => void;
 }
 
-export function TaskBoard({ snapshot, roomId, onClose, onOpenDossier }: TaskBoardProps) {
+export function TaskBoard({ snapshot, roomId, prefill, onClose, onOpenDossier }: TaskBoardProps) {
   const room = snapshot.rooms.find((candidate) => candidate.id === roomId);
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box);
@@ -197,7 +205,7 @@ export function TaskBoard({ snapshot, roomId, onClose, onOpenDossier }: TaskBoar
             ) : null}
           </div>
 
-          <NoteForm key={room.id} snapshot={snapshot} room={room} loaded={loaded} onClose={onClose} />
+          <NoteForm key={room.id} snapshot={snapshot} room={room} loaded={loaded} prefill={prefill} onClose={onClose} />
         </div>
       </div>
     </div>
@@ -290,16 +298,20 @@ function NoteForm({
   snapshot,
   room,
   loaded,
+  prefill,
   onClose,
 }: {
   snapshot: Snapshot;
   room: Room;
   loaded: SpecLoad | undefined;
+  prefill: BoardPrefill | undefined;
   onClose: () => void;
 }) {
   const firstEngine: Engine = snapshot.engines.find((info) => info.available)?.engine ?? 'demo';
-  const [title, setTitle] = useState('');
-  const [prompt, setPrompt] = useState('');
+  const [title, setTitle] = useState(prefill?.title ?? '');
+  const [prompt, setPrompt] = useState(prefill?.prompt ?? '');
+  // Set when a to-do was given to this room. The note made from this form is linked to it, once.
+  const [todoLink, setTodoLink] = useState<BoardPrefill['todoLink'] | undefined>(prefill?.todoLink);
   // The engine the user picked. Until they pick one, the first engine that is ready is used, so a
   // Kiro CLI check that ends after the board opens still takes effect.
   const [picked, setPicked] = useState<Engine | null>(null);
@@ -324,6 +336,7 @@ function NoteForm({
     setTitle(loaded.title);
     setPrompt(loaded.prompt);
     setSpecLink(loaded.specLink);
+    setTodoLink(undefined);
   }, [loaded]);
 
   // kiro-cli reads personas from the folder it runs in: an outside room's own folder, else the workspace.
@@ -359,6 +372,7 @@ function NoteForm({
       effort: effortValue || undefined,
       reviewerModel: review && reviewerModel !== '' ? reviewerModel : undefined,
       specLink: link,
+      todoLink,
     });
     if (startNow) {
       onClose();
@@ -366,6 +380,7 @@ function NoteForm({
       setTitle('');
       setPrompt('');
       setSpecLink(undefined);
+      setTodoLink(undefined);
     }
   };
 
@@ -377,6 +392,11 @@ function NoteForm({
   return (
     <form className="note-form" onSubmit={submit}>
       <h3 className="section-label">Pin a new note</h3>
+      {todoLink !== undefined ? (
+        <p className="todo-link-note" role="status">
+          From your to-do list. Signing this note off ticks it there.
+        </p>
+      ) : null}
 
       <div className="chips" role="group" aria-label="Quick ideas">
         {IDEAS.map((idea) => (

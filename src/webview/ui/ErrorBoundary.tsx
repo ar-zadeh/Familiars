@@ -37,7 +37,7 @@ export function detailsOf(error: unknown, componentStack: string): string {
 }
 
 /** Copies text. The clipboard API first, then a hidden textarea for a webview that refuses it. */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;

@@ -23,11 +23,12 @@ import { CrewsPanel } from './CrewsPanel';
 import { Dossier } from './Dossier';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Ledger } from './Ledger';
+import { Todo } from './Todo';
 import { GameOverlay, MINIGAMES_SLICE, readCurtain, type CurtainInfo } from './GameOverlay';
 import { GameShelf } from './GameShelf';
 import { GAMES, gameById } from '../games/registry';
 import { NewRoomDialog } from './NewRoomDialog';
-import { TaskBoard } from './TaskBoard';
+import { TaskBoard, type BoardPrefill } from './TaskBoard';
 import { Toasts, type ToastItem } from './Toasts';
 import { TopBar } from './TopBar';
 import { Welcome, onboardingSteps } from './Welcome';
@@ -44,9 +45,10 @@ const DEBUG_DRAWER_WIDTH = 440;
 /** A panel that Esc can close. Room focus is the layer under all of these. */
 type Layer =
   | { kind: 'new-room' }
-  | { kind: 'board'; roomId: string }
+  | { kind: 'board'; roomId: string; prefill?: BoardPrefill }
   | { kind: 'book' }
   | { kind: 'ledger' }
+  | { kind: 'todo' }
   | { kind: 'crews' }
   | { kind: 'dossier'; sessionId: string }
   | { kind: 'welcome' }
@@ -73,6 +75,7 @@ const LAYER_RANK: Record<Layer['kind'], number> = {
   book: 2,
   crews: 3,
   ledger: 4,
+  todo: 4.5,
   dossier: 5,
   'new-room': 6,
   game: 7,
@@ -126,6 +129,18 @@ export function App() {
   );
   const openLedger = useCallback(
     () => setLayers((stack) => pushLayer(stack.filter((item) => item.kind !== 'board' && item.kind !== 'dossier'), { kind: 'ledger' })),
+    [],
+  );
+  const openTodo = useCallback(
+    () => setLayers((stack) => pushLayer(stack.filter((item) => item.kind !== 'board' && item.kind !== 'dossier'), { kind: 'todo' })),
+    [],
+  );
+  /** The to-do list gives a task to a room: the list closes and the room's board opens with the task filled in. */
+  const giveTodo = useCallback(
+    (roomId: string, prefill: BoardPrefill) => {
+      playSound('wood-tap');
+      setLayers((stack) => pushLayer(stack.filter((item) => item.kind !== 'todo'), { kind: 'board', roomId, prefill }));
+    },
     [],
   );
   const openCrews = useCallback(
@@ -304,7 +319,7 @@ export function App() {
   // While the board, the Book or the new-room dialog is open, the world ignores the keyboard.
   const gameLayer = layers.find((layer) => layer.kind === 'game');
   const gameOpen = gameLayer !== undefined;
-  const modalOpen = gameOpen || layers.some((layer) => layer.kind === 'board' || layer.kind === 'book' || layer.kind === 'ledger' || layer.kind === 'crews' || layer.kind === 'new-room');
+  const modalOpen = gameOpen || layers.some((layer) => layer.kind === 'board' || layer.kind === 'book' || layer.kind === 'ledger' || layer.kind === 'todo' || layer.kind === 'crews' || layer.kind === 'new-room');
   useEffect(() => {
     world.current?.setModal(modalOpen);
   }, [modalOpen]);
@@ -379,8 +394,8 @@ export function App() {
   }, [snapshot, closeKind]);
 
   const onInteract = useCallback(
-    (target: Interaction) => openInteraction(target, { toast, openBoard, openWing, openDossier, openBook, openLedger, openCrews, openGame }),
-    [toast, openBoard, openWing, openDossier, openBook, openLedger, openCrews, openGame],
+    (target: Interaction) => openInteraction(target, { toast, openBoard, openWing, openDossier, openBook, openLedger, openTodo, openCrews, openGame }),
+    [toast, openBoard, openWing, openDossier, openBook, openLedger, openTodo, openCrews, openGame],
   );
 
   const visitCard = useCallback(
@@ -438,6 +453,7 @@ export function App() {
         onFocusRoom={focusRoom}
         onSpecs={openBook}
         onLedger={openLedger}
+        onTodo={openTodo}
         onRookery={() => world.current?.toggleRookery()}
         onCrews={openCrews}
         onNewRoomFolder={() => openLayer({ kind: 'new-room' })}
@@ -464,6 +480,7 @@ export function App() {
         <TaskBoard
           snapshot={snapshot}
           roomId={board.roomId}
+          prefill={board.prefill}
           onClose={() => closeKind('board')}
           onOpenDossier={openDossier}
         />
@@ -472,6 +489,8 @@ export function App() {
       {snapshot && topLayer?.kind === 'book' ? <Book snapshot={snapshot} onClose={() => closeKind('book')} toast={toast} /> : null}
 
       {snapshot && topLayer?.kind === 'ledger' ? <Ledger snapshot={snapshot} onClose={() => closeKind('ledger')} /> : null}
+
+      {snapshot && topLayer?.kind === 'todo' ? <Todo snapshot={snapshot} onClose={() => closeKind('todo')} onGive={giveTodo} toast={toast} /> : null}
 
       {snapshot && topLayer?.kind === 'crews' ? (
         <ErrorBoundary onClose={() => closeKind('crews')}>

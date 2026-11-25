@@ -5,7 +5,7 @@
 // tier 'always' lights burn all night in their own colour.
 
 import type { Slot } from '../../shared/types';
-import { FENCE_Y, LECTERN, LEDGER, WALL_FACE, doorLantern, roomLayout, SLOTS, STATIONS, STATION_SLOTS, type Vec } from './geometry';
+import { FENCE_Y, LECTERN, LEDGER, TODO_CANDLE, WALL_FACE, doorLantern, roomLayout, SLOTS, STATIONS, STATION_SLOTS, type Vec } from './geometry';
 
 export type LightKind =
   | 'candelabra'
@@ -14,6 +14,7 @@ export type LightKind =
   | 'station-candle'
   | 'lectern-candle'
   | 'lectern-book'
+  | 'todo-candle'
   | 'hearth'
   | 'lamp-post'
   | 'pumpkin'
@@ -86,9 +87,10 @@ export const ATRIUM_SCONCES: readonly Vec[] = [
 /**
  * Lights for the slots that hold a room. The garden, atrium and lectern are always included.
  * `lecternFraction` is the featured spec's done fraction, 0 to 1. It sets the Lectern book's light,
- * which is 0 when there are no specs.
+ * which is 0 when there are no specs. `todoLit` lights the candle of the To-do scroll, which burns while
+ * the user's list has unfinished tasks.
  */
-export function lightSpots(open: readonly boolean[], lecternFraction: number): LightSpot[] {
+export function lightSpots(open: readonly boolean[], lecternFraction: number, todoLit = false): LightSpot[] {
   const spots: LightSpot[] = [];
   for (const slot of SLOTS) {
     if (!open[slot]) {
@@ -138,6 +140,9 @@ export function lightSpots(open: readonly boolean[], lecternFraction: number): L
   }
   // The ledger lectern has one candle, on its right.
   spots.push({ kind: 'lectern-candle', pos: { x: LEDGER.x + 22, y: LEDGER.y - 14 }, tier: 'always', radius: 70, colour: CANDLE, intensity: 0.8, flicker: 0.14, bloom: 0.4 });
+  if (todoLit) {
+    spots.push({ kind: 'todo-candle', pos: { x: TODO_CANDLE.x, y: TODO_CANDLE.y - 10 }, tier: 'always', radius: 60, colour: CANDLE, intensity: 0.7, flicker: 0.14, bloom: 0.4 });
+  }
   // The open book on the Lectern. It has no flame of its own, so drawLights draws nothing for it.
   spots.push({ kind: 'lectern-book', pos: { x: LECTERN.x, y: LECTERN.y - 16 }, tier: 'always', radius: 70, colour: CANDLE, intensity: lecternFraction, flicker: 0, bloom: 0.3 });
   for (const pos of lampPostPositions()) {

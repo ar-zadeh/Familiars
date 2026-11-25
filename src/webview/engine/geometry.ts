@@ -255,6 +255,16 @@ export const LEDGER_BLOCK: Rect = { x: 576, y: 436, w: 28, h: 18 };
 /** Where the player stands to use the ledger. */
 export const LEDGER_STAND: Vec = { x: 590, y: 428 };
 
+/**
+ * The To-do scroll, pinned on the atrium's north wall to the right of the hearth. `x` is the middle
+ * of the scroll and `y` the hook it hangs from. Its candle stands on a small bracket to the left,
+ * between the scroll and the chimney breast.
+ */
+export const TODO_SCROLL: Vec = { x: 792, y: 160 };
+export const TODO_CANDLE: Vec = { x: 775, y: 190 };
+/** Where the player stands to use the scroll, on the floor below it. */
+export const TODO_STAND: Vec = { x: 792, y: 226 };
+
 export interface StationSlot {
   /** Centre of the small table. */
   pos: Vec;

@@ -225,6 +225,8 @@ function createPreviewAdapter(target: Window): Adapter {
     },
     // The sample tasks.md is in memory, so a demo run may tick it and people can see the check-off.
     tickDemoRuns: true,
+    // A first visit starts with a short sample to-do list, so people can see it work.
+    sampleTodos: true,
     startRunner(session, note, hooks) {
       // The preview has no kiro-cli, so every run is the demo runner.
       runnerStarts += 1;
