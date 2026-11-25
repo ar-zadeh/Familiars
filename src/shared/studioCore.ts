@@ -492,6 +492,8 @@ export class StudioCore {
   private rooms: Room[] = [];
   /** The one room build, shared by every ready message. */
   private initRun: Promise<void> | undefined;
+  /** False until buildInitialRooms has finished. Sent as Snapshot.loaded. */
+  private loaded = false;
   private rootName = '';
   /** The absolute path of the workspace root, or '' when no folder is open. */
   private rootPath = '';
@@ -612,6 +614,7 @@ export class StudioCore {
       onboarding: this.onboarding,
       hooksConnected: this.adapter.hooksConnected?.() === true,
       roomOffers: this.offers,
+      loaded: this.loaded,
     };
     const copy = structuredClone(state);
     markOtherChanged(copy.sessions);
@@ -1119,17 +1122,24 @@ export class StudioCore {
   }
 
   private async buildInitialRooms(): Promise<void> {
-    const { rootName, rootPath, folders } = await this.adapter.listFolders();
-    this.rootName = rootName;
-    this.rootPath = rootPath === '' ? '' : normalizePath(rootPath);
-    this.folders = folders.filter(
-      (folder) => !folder.startsWith('.') && !(SKIPPED as readonly string[]).includes(folder),
-    );
-    // Rooms start empty (closed wings). Only the folders the user assigned are restored.
-    const saved = mergeDefaults(DEFAULT_SAVED_ROOMS, this.adapter.load(KEYS.rooms));
-    this.rooms = saved.assigned ? this.roomsFromSaved(saved.slots) : [];
-    await this.checkRoomFolders();
-    this.adapter.syncRoomFolders?.(this.outsidePaths());
+    // Set even when the folders cannot be listed, so the welcome card is not held back for good.
+    try {
+      const { rootName, rootPath, folders } = await this.adapter.listFolders();
+      this.rootName = rootName;
+      this.rootPath = rootPath === '' ? '' : normalizePath(rootPath);
+      this.folders = folders.filter(
+        (folder) => !folder.startsWith('.') && !(SKIPPED as readonly string[]).includes(folder),
+      );
+      // Rooms start empty (closed wings). Only the folders the user assigned are restored.
+      const saved = mergeDefaults(DEFAULT_SAVED_ROOMS, this.adapter.load(KEYS.rooms));
+      this.rooms = saved.assigned ? this.roomsFromSaved(saved.slots) : [];
+      await this.checkRoomFolders();
+      this.adapter.syncRoomFolders?.(this.outsidePaths());
+    } finally {
+      // Rooms, crews and preferences are loaded in the constructor. The hook status is read
+      // synchronously from the hook runtime. So this is the point where the saved state is known.
+      this.loaded = true;
+    }
   }
 
   /** The rooms of a saved assignment: one per slot with a usable absolute path, no folder twice. */

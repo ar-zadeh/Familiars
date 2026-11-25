@@ -211,14 +211,15 @@ export function App() {
     if (snapshot) applyPendingFocus();
   }, [snapshot, applyPendingFocus]);
 
-  // The welcome card opens by itself on the first snapshot of a workspace that has not dismissed it
-  // and has steps left. Later it opens only from the menu.
+  // The welcome card opens by itself once, on the first snapshot the host marks as loaded, if the
+  // workspace has not dismissed it and a step is still open. Later it opens only from the menu.
   const welcomed = useRef(false);
   useEffect(() => {
-    if (!snapshot || welcomed.current) return;
+    if (!snapshot || !snapshot.loaded || welcomed.current) return;
     welcomed.current = true;
     const steps = onboardingSteps(snapshot);
-    if (!snapshot.onboarding.dismissed && !(steps.rooms && steps.demo && steps.hooks)) {
+    const allDone = steps.rooms && steps.demo && steps.hooks;
+    if (!snapshot.onboarding.dismissed && !allDone) {
       openLayer({ kind: 'welcome' });
     }
   }, [snapshot, openLayer]);

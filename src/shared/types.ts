@@ -322,4 +322,9 @@ export interface Snapshot {
   hooksConnected: boolean;
   /** Chats that work in a folder with no room. */
   roomOffers: RoomOffer[];
+  /**
+   * True once the host has loaded the saved rooms, crews and preferences, and read the hook status.
+   * The first snapshot of a session can be false. The welcome card waits for true before it decides to open.
+   */
+  loaded: boolean;
 }
