@@ -54,7 +54,7 @@ export function RoomSlot({ slot, room, snapshot, onFocusRoom, onNewRoomFolder }:
   const token = (() => {
     if (!room) {
       return (
-        <button type="button" className="room-token room-token-empty" onClick={assign} title={`Assign a folder to room ${slot + 1}`}>
+        <button type="button" className="room-token room-token-empty" onClick={assign} title={`+ add a room: assign a folder to room ${slot + 1}`}>
           <Lamp status="idle" size={13} />
           <span className="room-token-text">
             <span className="room-token-name">closed wing</span>
