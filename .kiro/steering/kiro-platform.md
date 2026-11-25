@@ -38,6 +38,7 @@ Real payloads and streams are in `tests/fixtures/` (see its README). They overri
 
   `kiro-cli chat --v3 --output-format stream-json --trust-workspace [--trust-all-tools] [--mode spec] [--agent <name>] [--model <id>] [--effort <low|medium|high|xhigh|max>] [--resume-id <id>] "<prompt>"`
 - Always pass `--v3`. Without it, stream-json falls back to engine v2, which has no spec mode, no `--trust-workspace` and no PermissionRequest. Exit code 4 means the agent doesn't offer the requested mode.
+- The prompt goes as one argv entry after `--`, with no shell. Checked on Windows with kiro-cli 3.6.1: double quotes, `&`, `%`, `^`, `$`, backticks, a trailing backslash, newlines, non-Latin text and a last line of `Output:` all reach the model unchanged. Don't add shell quoting, a temp file or stdin. The stream reports `auto` as the model first and the model from `--model` after it, also with `--agent`, so the last report is the one that counts.
 - stream-json gives one JSON object per line; ignore lines that aren't JSON:
   - Every line is an envelope `{"type", "data": {...}}`. Nothing but `type` and `data` is at the top level.
   - `runStarted`;

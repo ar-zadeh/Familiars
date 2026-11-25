@@ -4,6 +4,7 @@
 import type { ReviewInfo } from './review';
 import type { SpecFileKind, SpecModel } from './specModel';
 import type { TodoTask } from './todo';
+import type { Verdict } from './verdict';
 
 export type Runner = 'kiro-cli' | 'kiro-hook' | 'demo';
 
@@ -80,10 +81,14 @@ export interface Note {
   effort?: string;
   /** The model the reviewer runs on. '' means the same model as the builder. */
   reviewerModel?: string;
+  /** The effort the reviewer runs with, when it has a model of its own. */
+  reviewerEffort?: string;
   createdAt: number;
   sessionId?: string;
   /** Set on a reviewer note: the builder session it reviews. */
   handoffFrom?: string;
+  /** Set on a note made from a reviewer's findings, when the builder was already gone: the two sessions it follows up. */
+  fixOf?: { reviewer: string; builder: string };
   /** The spec task this note came from, so sign-off can tick it. Set by the Book or the Task Board. */
   specTask?: { spec: string; lineIndex: number; title: string };
   /** The to-do item this note came from, so a real, successful sign-off ticks it on the user's list. */
@@ -128,6 +133,16 @@ export interface Session {
   mug?: boolean;
   /** Set on the one Session that stands for a crew run. */
   crew?: CrewRunInfo;
+  /** The agent's whole final answer, as markdown. The last log entry is only its first line. */
+  report?: string;
+  /** The reviewer's verdict, read from its report. Set only on a reviewer's session. */
+  verdict?: Verdict;
+  /** The exact prompt the run was started with. */
+  sentPrompt?: string;
+  /** True while the reviewer's findings were sent back and the builder has not yet been shown to its reviewer again. */
+  awaitingRereview?: boolean;
+  /** True on a reviewer's session once its findings were sent back to the builder. */
+  findingsSent?: boolean;
   /** The model this run asked kiro-cli for. Set only for a kiro-cli run. */
   model?: string;
   /** The effort this run asked for. Unset when none was asked for. */
@@ -250,6 +265,8 @@ export interface Notification {
   task: string;
   /** For approval cards, the command the agent wants to run. */
   action?: string;
+  /** On a reviewer's done card: what it decided, and the builder it reviewed. */
+  review?: { builderSessionId: string; builder: string; verdict: 'approve' | 'changes'; findings: number };
   /** Milliseconds since the epoch. */
   at: number;
 }

@@ -36,7 +36,10 @@ import {
   suggestFolder,
   folderLabel,
 } from './rooms';
-import { plainText } from './roomText';
+import { agentName, nameOf, plainText } from './roomText';
+import { clipAtWord } from './markdown';
+import { parseVerdict } from './verdict';
+import type { Finding, Verdict } from './verdict';
 import { AUTO_MODEL, EFFORT_SEED, cleanEffort, cleanModelId, cleanModels, effortFor, mergeModels } from './models';
 import { buildId } from './snapshot';
 import { buildSpecModel, tickTask } from './specModel';
@@ -109,8 +112,13 @@ export interface RunnerHooks {
   context(percent: number): void;
   /** The stream's session config: the model in use and the models it lists, with rates and effort levels. */
   model?(report: { current: string; models: ModelInfo[] }): void;
-  /** The run ended well. The summary, when given, becomes the status line and the last log entry. */
-  finish(summary?: string): void;
+  /**
+   * The run ended well. The summary, when given, becomes the status line and the last log entry.
+   * The report, when given, is the agent's whole final answer as markdown.
+   */
+  finish(summary?: string, report?: string): void;
+  /** The exact prompt the run was started with, for the first entry of the timeline. */
+  prompt?(text: string): void;
   /** The run failed. The message becomes the status line and the last log entry. */
   fail(message: string): void;
 }
@@ -161,6 +169,11 @@ export interface Adapter {
    * cannot be opened.
    */
   openFile(path: string, line?: number): Promise<void>;
+  /**
+   * Opens text as a markdown document in the editor beside the panel. Nothing is written to disk.
+   * Hosts without an editor, such as the browser preview, leave it out.
+   */
+  openReport?(title: string, text: string): Promise<void>;
   /**
    * Starts a runner for a session in a room. The core applies the hooks' calls to state. The
    * runner calls `prepare` before each launch and each follow-up, and starts when it resolves.
@@ -345,6 +358,17 @@ const MAX_RETURN_MS = 10 * 60 * 1000;
 const REVIEW_TITLE_MAX = 80;
 /** Longest builder summary put in a reviewer's prompt. */
 const REVIEW_SUMMARY_MAX = 600;
+/** Longest title a note gets from its prompt. The dossier shows it in full on hover. */
+const NOTE_TITLE_MAX = 80;
+/** Longest report kept on a session. The snapshot carries it on every change. */
+const REPORT_MAX = 40000;
+/** What every reviewer prompt ends with, so a verdict can be read whatever persona reviews. */
+const REVIEW_FORMAT = [
+  'End your reply with a line that reads exactly "Verdict: Approve" or "Verdict: Changes needed".',
+  'When the verdict is Changes needed, put a numbered list of findings right after that line, most severe first.',
+  'Each finding names the file (with the line), what is wrong, and a suggested fix. Write nothing after the list.',
+  'You are read-only: never edit a file.',
+].join('\n');
 
 const DEMO_ENGINE: EngineInfo = { engine: 'demo', available: true, note: '' };
 
@@ -1135,6 +1159,18 @@ export class StudioCore {
       case 'session:handoff':
         this.startHandoff(this.requireSession(message.sessionId), false);
         return;
+      case 'review:send-findings':
+        this.sendFindings(message.sessionId, message.findings);
+        return;
+      case 'review:rereview':
+        this.askRereview(message.sessionId);
+        return;
+      case 'review:approve-both':
+        this.approveBoth(message.sessionId);
+        return;
+      case 'report:open':
+        this.openReport(message.sessionId);
+        return;
       case 'review:diff':
         this.openDiff(message.sessionId, message.path);
         return;
@@ -1742,7 +1778,7 @@ export class StudioCore {
     const note: Note = {
       id: `note-${this.noteCount}`,
       roomId: message.roomId,
-      title: title !== '' ? title : prompt.slice(0, 44),
+      title: title !== '' ? title : clipAtWord(prompt, NOTE_TITLE_MAX),
       prompt,
       state: 'queued',
       overdrive: message.overdrive === true,
@@ -1754,6 +1790,7 @@ export class StudioCore {
       model,
       effort: effortFor(this.models, model, cleanEffort(message.effort)),
       reviewerModel: cleanModelId(message.reviewerModel),
+      reviewerEffort: cleanEffort(message.reviewerEffort),
       createdAt: this.adapter.now(),
     };
     if (isSpecLink(specLink)) {
@@ -1961,7 +1998,9 @@ export class StudioCore {
     }
     const demo = note.engine === 'demo';
     const session = this.createSession(note.roomId, note.prompt, demo ? 'demo' : 'kiro-cli');
-    if (!demo) {
+    if (demo) {
+      session.sentPrompt = note.prompt;
+    } else {
       session.model = note.model || this.config().defaultModel;
       if (note.effort) {
         session.effort = note.effort;
@@ -1973,7 +2012,7 @@ export class StudioCore {
         this.noteTrust(session.id);
       }
       handle = demo
-        ? this.launchDemo(session)
+        ? this.launchDemo(session, note.handoffFrom !== undefined)
         : this.adapter.startRunner(session, note, this.hooksFor(session.id), room, () =>
             this.prepareReview(session, 'memory'),
           );
@@ -1984,11 +2023,16 @@ export class StudioCore {
     this.handles.set(session.id, handle);
     note.state = 'started';
     note.sessionId = session.id;
-    if (note.handoffFrom !== undefined) {
+    if (note.fixOf !== undefined) {
+      // Its builder left, so this one is made to fix what the reviewer found. It can be shown to that reviewer again.
+      session.awaitingRereview = true;
+    }
+    const slideFrom = note.handoffFrom ?? note.fixOf?.reviewer;
+    if (slideFrom !== undefined) {
       this.adapter.post({
         type: 'effect:handoff',
         roomId: note.roomId,
-        fromSessionId: note.handoffFrom,
+        fromSessionId: slideFrom,
         toSessionId: session.id,
       });
     }
@@ -2730,12 +2774,13 @@ export class StudioCore {
   }
 
   /** Starts the demo runner for a session. The demo count is 1-based and includes this demo. */
-  private launchDemo(session: Session): RunnerHandle {
+  private launchDemo(session: Session, reviewer = false): RunnerHandle {
     const demoIndex = this.demoCount + 1;
     const handle = startDemo(session, this.hooksFor(session.id), {
       demoIndex,
       asksPermission: this.config().demoAsksPermission,
       setTimer: (fn, ms) => this.adapter.setTimer(fn, ms),
+      reviewer,
     });
     this.demoCount = demoIndex;
     return handle;
@@ -2820,11 +2865,21 @@ export class StudioCore {
     const name = crow ?? generateCharacter(session.id).firstName;
     const note = this.notes.find((candidate) => candidate.sessionId === session.id);
     const raw = crew === undefined ? (note?.title ?? session.task) : taskTitle(session.task);
-    const task = raw.length > 60 ? `${raw.slice(0, 59)}\u2026` : raw;
+    const task = clipAtWord(raw, 60);
     const action =
       approval === undefined ? undefined : plainText(approval.action ?? `run ${approval.command}`);
     let text: string;
-    if (crew !== undefined) {
+    let review: Notification['review'];
+    if (crew === undefined && kind === 'done' && note?.handoffFrom !== undefined && session.verdict !== undefined) {
+      // A reviewer's card says what it decided, and about whose work.
+      const builder = nameOf(note.handoffFrom);
+      const count = session.verdict.findings.length;
+      review = { builderSessionId: note.handoffFrom, builder, verdict: session.verdict.verdict, findings: count };
+      text =
+        session.verdict.verdict === 'approve'
+          ? `${name} approved ${builder}'s work`
+          : `${name} reviewed ${builder}'s work: changes needed${count > 0 ? ` (${count} ${count === 1 ? 'finding' : 'findings'})` : ''}`;
+    } else if (crew !== undefined) {
       text =
         kind === 'done'
           ? `${crew.crewName} finished "${task}"`
@@ -2852,6 +2907,9 @@ export class StudioCore {
     };
     if (action !== undefined) {
       card.action = action;
+    }
+    if (review !== undefined) {
+      card.review = review;
     }
     this.notifications = [...this.notifications, card].slice(-MAX_NOTIFICATIONS);
     this.adapter.post({ type: 'effect:bell', roomId: session.roomId });
@@ -2951,6 +3009,7 @@ export class StudioCore {
       choice = { model, effort: effortFor(this.models, model, pickedEffort) };
     }
     handle.followUp(line, choice);
+    this.beginTurn(session);
     if (choice !== undefined) {
       if (choice.model !== session.model) {
         // The stream reports the new model with the next run.
@@ -3218,6 +3277,9 @@ export class StudioCore {
     if (session.crew !== undefined) {
       return refuse('A crew has its own reviewers.');
     }
+    if (this.reviewerNoteOf(session) !== undefined) {
+      return refuse('A reviewer is not reviewed.');
+    }
     if (session.handedOff === true) {
       return refuse('A reviewer already has this one.');
     }
@@ -3299,7 +3361,7 @@ export class StudioCore {
     const note: Note = {
       id: `note-${this.noteCount}`,
       roomId,
-      title: `Review: ${task}`.slice(0, REVIEW_TITLE_MAX),
+      title: clipAtWord(`Review: ${task}`, REVIEW_TITLE_MAX),
       prompt: this.reviewPrompt(session, builderNote),
       state: 'queued',
       overdrive: false,
@@ -3310,8 +3372,9 @@ export class StudioCore {
       reviewer,
       // The reviewer runs on its own model when the builder's note named one, else on the builder's.
       model: builderNote?.reviewerModel || builderNote?.model || this.config().defaultModel,
-      effort: builderNote?.reviewerModel ? '' : (builderNote?.effort ?? ''),
+      effort: builderNote?.reviewerModel ? effortFor(this.models, builderNote.reviewerModel, builderNote.reviewerEffort ?? '') : (builderNote?.effort ?? ''),
       reviewerModel: '',
+      reviewerEffort: '',
       createdAt: this.adapter.now(),
       handoffFrom: session.id,
     };
@@ -3321,9 +3384,47 @@ export class StudioCore {
     return note;
   }
 
-  /** What the reviewer is asked: the builder's task, the files it changed and its own summary. */
-  private reviewPrompt(session: Session, builderNote: Note | undefined): string {
-    const task = (builderNote?.prompt ?? session.task).trim();
+  /** The note of a reviewer's session, or undefined for any other session. */
+  private reviewerNoteOf(session: Session): Note | undefined {
+    const note = this.notes.find((candidate) => candidate.sessionId === session.id);
+    return note?.handoffFrom !== undefined ? note : undefined;
+  }
+
+  /**
+   * Keeps the agent's whole final answer on its session, and for a reviewer reads its verdict.
+   * Returns the verdict when there is one.
+   */
+  private applyReport(session: Session, report: string | undefined): Verdict | undefined {
+    delete session.report;
+    delete session.verdict;
+    if (report === undefined || report.trim() === '') {
+      return undefined;
+    }
+    session.report = report.length > REPORT_MAX ? `${report.slice(0, REPORT_MAX)}\n\n(The report was cut here.)` : report;
+    if (this.reviewerNoteOf(session) !== undefined) {
+      const found = parseVerdict(report);
+      if (found !== undefined) {
+        session.verdict = found;
+      }
+    }
+    return session.verdict;
+  }
+
+  /** Forgets the last turn's answer, so the dossier does not show it while the next turn runs. */
+  private beginTurn(session: Session): void {
+    delete session.report;
+    delete session.verdict;
+    delete session.findingsSent;
+    if (session.runner === 'demo') {
+      // A real run clears these when it takes its baselines. The demo has none.
+      delete session.review;
+      session.diff = {};
+      session.touched = [];
+    }
+  }
+
+  /** What changed and what the builder said about it, as lines for a reviewer's prompt. */
+  private describeChange(session: Session): { count: number; listed: string; summary: string } {
     const files = session.review?.files ?? [];
     const listed =
       files.length === 0
@@ -3336,16 +3437,226 @@ export class StudioCore {
             .join('\n');
     const report = plainText(session.log[session.log.length - 1] || session.statusLine || '').trim();
     const summary = report.length > REVIEW_SUMMARY_MAX ? `${report.slice(0, REVIEW_SUMMARY_MAX - 1)}\u2026` : report;
+    return { count: files.length, listed, summary: summary === '' ? '(none)' : summary };
+  }
+
+  /** What the reviewer is asked: the builder's task, the files it changed and its own summary. */
+  private reviewPrompt(session: Session, builderNote: Note | undefined): string {
+    const task = (builderNote?.prompt ?? session.task).trim();
+    const change = this.describeChange(session);
     return [
       "Review the changes the builder just made. Read every changed file, and don't edit anything.",
       '',
       `The builder's task: ${task}`,
       '',
-      `Files the builder changed (${files.length}):`,
-      listed,
+      `Files the builder changed (${change.count}):`,
+      change.listed,
       '',
-      `The builder's own summary: ${summary === '' ? '(none)' : summary}`,
+      `The builder's own summary: ${change.summary}`,
+      '',
+      REVIEW_FORMAT,
     ].join('\n');
+  }
+
+  /** What the reviewer is asked when the builder says it has fixed the findings. */
+  private reReviewPrompt(builder: Session, builderName: string): string {
+    const change = this.describeChange(builder);
+    return [
+      `${builderName} says the findings are fixed. Review the new changes, and check each finding you raised. Don't edit anything.`,
+      '',
+      `Files ${builderName} changed this time (${change.count}):`,
+      change.listed,
+      '',
+      `${builderName}'s own summary: ${change.summary}`,
+      '',
+      REVIEW_FORMAT,
+    ].join('\n');
+  }
+
+  /** Where a room's files are, as a prompt names it. */
+  private whereIs(room: Room | undefined): string {
+    if (room === undefined || room.isRoot) {
+      return 'the root folder of this workspace';
+    }
+    return room.external ? room.path : `${room.folder}/`;
+  }
+
+  // ---- The review loop: findings go back to the builder, the builder asks again, both sign off.
+
+  /**
+   * Sends the ticked findings of a reviewer back to its builder as a follow-up on the builder's own
+   * session. A builder that has left gets a new note in the same room instead, linked to the review.
+   */
+  private sendFindings(sessionId: unknown, picked: unknown): void {
+    const reviewer = this.requireSession(sessionId);
+    const reviewNote = this.reviewerNoteOf(reviewer);
+    if (reviewNote === undefined || reviewNote.handoffFrom === undefined) {
+      throw new UserError('Only a reviewer has findings to send.');
+    }
+    const verdict = reviewer.verdict;
+    if (verdict === undefined || verdict.verdict !== 'changes') {
+      throw new UserError('This reviewer asked for no changes.');
+    }
+    this.requireSettled(reviewer);
+    let chosen: Finding[] = [];
+    if (verdict.findings.length > 0) {
+      const all = verdict.findings;
+      const indexes = Array.isArray(picked)
+        ? [...new Set(picked.filter((value): value is number => Number.isInteger(value) && value >= 0 && value < all.length))]
+        : all.map((_, index) => index);
+      chosen = indexes.sort((a, b) => a - b).map((index) => all[index]);
+      if (chosen.length === 0) {
+        throw new UserError('Tick at least one finding to send.');
+      }
+    }
+    const builderId = reviewNote.handoffFrom;
+    const builder = this.sessions.find((candidate) => candidate.id === builderId);
+    const builderNote = this.notes.find((candidate) => candidate.sessionId === builderId);
+    const room = this.rooms.find((candidate) => candidate.id === (builder?.roomId ?? builderNote?.roomId ?? reviewNote.roomId));
+    const reviewerName = nameOf(reviewer.id);
+    const builderName = nameOf(builderId);
+    const where = this.whereIs(room);
+    // The findings as the reviewer wrote them, renumbered. A reviewer that wrote no list sends its whole report.
+    const listed =
+      chosen.length > 0
+        ? chosen.map((finding, index) => `${index + 1}. ${finding.text}`).join('\n')
+        : (reviewer.report ?? '').trim();
+
+    const handle = builder !== undefined ? this.handles.get(builder.id) : undefined;
+    if (builder !== undefined && !this.leaving.has(builder.id) && handle?.followUp !== undefined) {
+      if (isStillWorking(builder.state)) {
+        throw new UserError(`${builderName} is still working. Send the findings when ${builderName} is done.`);
+      }
+      const prompt = [
+        `Your reviewer ${reviewerName} found these issues in your change. Fix them, stay inside ${where}, and summarise what you changed.`,
+        '',
+        listed,
+      ].join('\n');
+      handle.followUp(prompt);
+      this.beginTurn(builder);
+      builder.awaitingRereview = true;
+      this.dropNotifications(builder.id, ['done', 'error']);
+      this.pushLog(builder, `You sent ${reviewerName}'s findings (${chosen.length || 'all'}) back.`);
+      reviewer.findingsSent = true;
+      this.dropNotifications(reviewer.id, ['done']);
+      this.pushLog(reviewer, `Findings sent to ${builderName}.`);
+      this.adapter.post({ type: 'effect:handoff', roomId: builder.roomId ?? reviewNote.roomId, fromSessionId: reviewer.id, toSessionId: builder.id });
+      return;
+    }
+
+    // The builder has been signed off, or cannot take a follow-up: a new note carries the findings.
+    if (room === undefined) {
+      throw new UserError('That room is not on the map.');
+    }
+    this.requireOpenRoom(room.id);
+    const task = (builderNote?.prompt ?? builder?.task ?? reviewNote.title).trim();
+    this.noteCount += 1;
+    const note: Note = {
+      id: `note-${this.noteCount}`,
+      roomId: room.id,
+      title: clipAtWord(`Fix: ${builderNote?.title ?? task}`, REVIEW_TITLE_MAX),
+      prompt: [
+        `Another agent, ${builderName}, changed files in ${where} for this task: ${task}`,
+        '',
+        `${reviewerName} reviewed that change and found these issues. Fix them, stay inside ${where}, and summarise what you changed.`,
+        '',
+        listed,
+      ].join('\n'),
+      state: 'queued',
+      overdrive: false,
+      engine: builderNote?.engine ?? reviewNote.engine,
+      mode: 'default',
+      persona: builderNote?.persona ?? '',
+      review: false,
+      reviewer: builderNote?.reviewer || DEFAULT_REVIEWER,
+      model: builderNote?.model || this.config().defaultModel,
+      effort: builderNote?.effort ?? '',
+      reviewerModel: builderNote?.reviewerModel ?? '',
+      reviewerEffort: builderNote?.reviewerEffort ?? '',
+      createdAt: this.adapter.now(),
+      fixOf: { reviewer: reviewer.id, builder: builderId },
+    };
+    this.notes.push(note);
+    reviewer.findingsSent = true;
+    this.dropNotifications(reviewer.id, ['done']);
+    this.pushLog(reviewer, `${builderName} has left, so the findings went on a new note.`);
+    // If the Rule of 4 refuses it, the note waits in the room's queue and starts when a seat frees.
+    this.startNote(note);
+  }
+
+  /** The Ask to review again button: the reviewer looks at the builder's fixes, in its own session. */
+  private askRereview(sessionId: unknown): void {
+    const builder = this.requireSession(sessionId);
+    this.requireSettled(builder);
+    const builderNote = this.notes.find((candidate) => candidate.sessionId === builder.id);
+    const reviewerId =
+      builderNote?.fixOf?.reviewer ?? this.notes.find((candidate) => candidate.handoffFrom === builder.id)?.sessionId;
+    const reviewer = reviewerId !== undefined ? this.sessions.find((candidate) => candidate.id === reviewerId) : undefined;
+    const handle = reviewer !== undefined ? this.handles.get(reviewer.id) : undefined;
+    if (reviewer === undefined || this.leaving.has(reviewer.id) || handle?.followUp === undefined) {
+      // The reviewer has left, so a new one reviews the builder's work.
+      builder.handedOff = false;
+      try {
+        this.startHandoff(builder, false);
+      } catch (error) {
+        builder.handedOff = true;
+        throw error;
+      }
+      builder.awaitingRereview = false;
+      return;
+    }
+    const reviewerName = nameOf(reviewer.id);
+    const builderName = nameOf(builder.id);
+    if (isStillWorking(reviewer.state)) {
+      throw new UserError(`${reviewerName} is still working. Ask again when ${reviewerName} is done.`);
+    }
+    handle.followUp(this.reReviewPrompt(builder, builderName));
+    this.beginTurn(reviewer);
+    builder.awaitingRereview = false;
+    this.dropNotifications(reviewer.id, ['done', 'error']);
+    this.dropNotifications(builder.id, ['done']);
+    this.pushLog(reviewer, `Asked to review ${builderName}'s fixes.`);
+    this.pushLog(builder, `Asked ${reviewerName} to review again.`);
+    this.adapter.post({ type: 'effect:handoff', roomId: reviewer.roomId ?? builder.roomId ?? '', fromSessionId: builder.id, toSessionId: reviewer.id });
+  }
+
+  /** The Approve both button: signs off the reviewer and the builder it reviewed. */
+  private approveBoth(sessionId: unknown): void {
+    const reviewer = this.requireSession(sessionId);
+    const reviewNote = this.reviewerNoteOf(reviewer);
+    if (reviewNote === undefined || reviewNote.handoffFrom === undefined) {
+      throw new UserError('Only a reviewer can approve a builder with it.');
+    }
+    this.requireSettled(reviewer);
+    const builder = this.sessions.find((candidate) => candidate.id === reviewNote.handoffFrom);
+    if (builder !== undefined && !this.leaving.has(builder.id)) {
+      const name = nameOf(builder.id);
+      if (isStillWorking(builder.state)) {
+        throw new UserError(`${name} is still working. Sign off when ${name} is done.`);
+      }
+      if (builder.state === 'error-recovery') {
+        throw new UserError(`${name} hit a snag. Dismiss ${name} or send a follow-up first.`);
+      }
+      this.signOffSession(builder.id);
+    }
+    this.signOffSession(reviewer.id);
+  }
+
+  /** Opens an agent's whole report as a markdown document beside the panel. */
+  private openReport(sessionId: unknown): void {
+    const session = this.requireSession(sessionId);
+    const text = session.report?.trim() ?? '';
+    if (text === '') {
+      throw new UserError('This agent has no report yet.');
+    }
+    const open = this.adapter.openReport;
+    if (open === undefined) {
+      this.toast('In VS Code this opens the report as a markdown document beside the panel.');
+      return;
+    }
+    const note = this.notes.find((candidate) => candidate.sessionId === session.id);
+    const heading = `${agentName(session)}: ${note?.title ?? session.task}`;
+    this.runAsync(() => open.call(this.adapter, heading, text));
   }
 
   // ---- 3.2 Sessions. The protocol has no session message, so this code is not reached from
@@ -3419,10 +3730,16 @@ export class StudioCore {
           session.actualModel = actual;
         }
       }),
-      finish: (summary) => change((session) => {
-        if (summary !== undefined && summary !== '') {
-          this.pushLog(session, summary);
+      prompt: (text) => change((session) => {
+        session.sentPrompt = text;
+      }),
+      finish: (summary, report) => change((session) => {
+        const found = this.applyReport(session, report);
+        const line = found !== undefined ? verdictLine(found) : summary;
+        if (line !== undefined && line !== '') {
+          this.pushLog(session, line);
         }
+        summary = line;
         this.denyAll(session.id);
         if (this.outcomes.get(session.id) !== 'stopped') {
           this.outcomes.set(session.id, 'ok');
@@ -3483,6 +3800,15 @@ export class StudioCore {
       session.touched.push(file);
     }
   }
+}
+
+/** The log line and status of a reviewer that gave a verdict. */
+function verdictLine(verdict: Verdict): string {
+  if (verdict.verdict === 'approve') {
+    return 'Verdict: Approved';
+  }
+  const count = verdict.findings.length;
+  return count > 0 ? `Verdict: Changes needed (${count} ${count === 1 ? 'finding' : 'findings'})` : 'Verdict: Changes needed';
 }
 
 /**

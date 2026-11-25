@@ -40,6 +40,8 @@ export type WebviewToHost =
       effort?: string;
       /** Model of the reviewer. Left out, the reviewer runs on the builder's model. */
       reviewerModel?: string;
+      /** Effort of the reviewer, when it has a model of its own. */
+      reviewerEffort?: string;
       specLink?: { spec: string; lineIndex: number; title: string };
       /** A to-do item this note comes from. Sign-off ticks it. */
       todoLink?: { id: string };
@@ -61,6 +63,14 @@ export type WebviewToHost =
   /** Opens the diff of one file, or of the first changed file when path is left out. */
   | { type: 'review:diff'; sessionId: string; path?: string }
   | { type: 'review:undo'; sessionId: string }
+  /** Sends a reviewer's findings back to its builder. indings are indexes into the verdict's list, all of them when left out. */
+  | { type: 'review:send-findings'; sessionId: string; findings?: number[] }
+  /** The builder's fixes go back to its reviewer. Sent with the builder's session id. */
+  | { type: 'review:rereview'; sessionId: string }
+  /** Signs off a reviewer and the builder it reviewed. Sent with the reviewer's session id. */
+  | { type: 'review:approve-both'; sessionId: string }
+  /** Opens an agent's whole report as a markdown document beside the panel. */
+  | { type: 'report:open'; sessionId: string }
   /** A path relative to the workspace, or to the room of \sessionId\ when that room is outside the workspace. */
   | { type: 'file:open'; path: string; line?: number; sessionId?: string }
   /** Gives each folder to an empty slot, in order. The webview sends only folders the user ticked. */
@@ -140,6 +150,10 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   'session:handoff': true,
   'review:diff': true,
   'review:undo': true,
+  'review:send-findings': true,
+  'review:rereview': true,
+  'review:approve-both': true,
+  'report:open': true,
   'file:open': true,
   'rooms:assign-folders': true,
   'offer:accept': true,

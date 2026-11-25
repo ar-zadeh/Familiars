@@ -324,6 +324,7 @@ function NoteForm({
   const [model, setModel] = useState('');
   const [effort, setEffort] = useState('');
   const [reviewerModel, setReviewerModel] = useState('');
+  const [reviewerEffort, setReviewerEffort] = useState('');
   const [overdrive, setOverdrive] = useState(false);
   // Set by Load. Sent with the note only while the title still matches the task.
   const [specLink, setSpecLink] = useState<SpecLink | undefined>(undefined);
@@ -347,6 +348,9 @@ function NoteForm({
   const chosenModel = model || snapshot.config.defaultModel;
   const efforts = effortOptions(snapshot.models, chosenModel);
   const effortValue = efforts.includes(effort) ? effort : '';
+  // The reviewer has an effort of its own only when it has a model of its own.
+  const reviewerEfforts = review && reviewerModel !== '' ? effortOptions(snapshot.models, reviewerModel) : [];
+  const reviewerEffortValue = reviewerEfforts.includes(reviewerEffort) ? reviewerEffort : '';
   const reviewers = useMemo(
     () => [DEFAULT_REVIEWER, ...personas.filter((name) => name !== DEFAULT_REVIEWER)],
     [personas],
@@ -371,6 +375,7 @@ function NoteForm({
       model: model || undefined,
       effort: effortValue || undefined,
       reviewerModel: review && reviewerModel !== '' ? reviewerModel : undefined,
+      reviewerEffort: reviewerEffortValue || undefined,
       specLink: link,
       todoLink,
     });
@@ -530,8 +535,26 @@ function NoteForm({
           blankLabel="Same model as builder"
           disabled={!review}
           className="input input-small"
-          onChange={setReviewerModel}
+          onChange={(value) => {
+            setReviewerModel(value);
+            setReviewerEffort('');
+          }}
         />
+        {reviewerEfforts.length > 0 ? (
+          <select
+            className="input input-small"
+            aria-label="Reviewer effort"
+            value={reviewerEffortValue}
+            onChange={(event) => setReviewerEffort(event.target.value)}
+          >
+            <option value="">Default effort</option>
+            {reviewerEfforts.map((level) => (
+              <option key={level} value={level}>
+                {level}
+              </option>
+            ))}
+          </select>
+        ) : null}
       </div>
 
       {full ? (

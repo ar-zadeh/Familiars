@@ -67,7 +67,25 @@ export function CallingCards({ snapshot, onVisit }: CallingCardsProps) {
                   </>
                 ) : (
                   <>
-                    <button type="button" className="button-candle" onClick={() => onVisit(card)}>
+                    {card.review?.verdict === 'changes' ? (
+                      <button
+                        type="button"
+                        className="button-candle"
+                        onClick={() => send({ type: 'review:send-findings', sessionId: card.sessionId })}
+                      >
+                        Send to {card.review.builder}
+                      </button>
+                    ) : null}
+                    {card.review?.verdict === 'approve' ? (
+                      <button
+                        type="button"
+                        className="button-candle"
+                        onClick={() => send({ type: 'review:approve-both', sessionId: card.sessionId })}
+                      >
+                        Approve both
+                      </button>
+                    ) : null}
+                    <button type="button" className={card.review ? 'button-paper' : 'button-candle'} onClick={() => onVisit(card)}>
                       Visit the table
                     </button>
                     <button

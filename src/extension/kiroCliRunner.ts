@@ -381,7 +381,8 @@ export function startKiroCliRunner(
       if (ended) return;
       over();
       const summary = summaryOf(text) || 'Finished. Ready for review.';
-      hooks.finish(summary);
+      // The summary is the first line. The whole answer goes along for the dossier.
+      hooks.finish(summary, text);
     };
     const fail = (message: string): void => {
       if (ended) return;
@@ -547,6 +548,9 @@ export function startKiroCliRunner(
     options.notify(warning);
     hooks.log(warning);
   }
+  const firstPrompt = buildPrompt(options.room, note.prompt);
+  // The dossier's first timeline entry shows exactly this text.
+  hooks.prompt?.(firstPrompt);
   prepareAndLaunch(
     buildArgs({
       trustAllTools: options.trustAllTools,
@@ -554,7 +558,7 @@ export function startKiroCliRunner(
       persona: note.persona,
       model,
       effort,
-      prompt: buildPrompt(options.room, note.prompt),
+      prompt: firstPrompt,
     }),
     true,
   );

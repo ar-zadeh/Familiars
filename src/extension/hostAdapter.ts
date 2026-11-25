@@ -393,6 +393,16 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
       }
     },
 
+    async openReport(title: string, text: string): Promise<void> {
+      // An untitled markdown document: nothing is written to the workspace or to disk.
+      try {
+        const doc = await vscode.workspace.openTextDocument({ language: 'markdown', content: `# ${title}\n\n${text}\n` });
+        await vscode.window.showTextDocument(doc, { preview: true, viewColumn: vscode.ViewColumn.Beside });
+      } catch {
+        throw new UserError('Could not open the report.');
+      }
+    },
+
     async listSpecs(): Promise<SpecSourceFiles[]> {
       return listSpecSources();
     },

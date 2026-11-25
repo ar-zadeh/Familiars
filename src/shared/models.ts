@@ -121,7 +121,12 @@ export function sessionModelLine(session: Session, models: readonly ModelInfo[])
   if (session.runner !== 'kiro-cli' || session.crew !== undefined) return undefined;
   const id = session.actualModel ?? session.model;
   if (id === undefined || id === '') return undefined;
-  const base = id === AUTO_MODEL ? 'auto (picked by Kiro)' : modelOptionLabel(models, id);
+  let base = id === AUTO_MODEL ? 'auto (picked by Kiro)' : modelOptionLabel(models, id);
+  // The stream's model wins, but a difference from what was asked for is said, so it is never a mystery.
+  const asked = session.model;
+  if (session.actualModel !== undefined && asked !== undefined && asked !== '' && asked !== session.actualModel) {
+    base += asked === AUTO_MODEL ? ' (picked by auto)' : `(you asked for ${asked})`;
+  }
   return session.effort !== undefined && session.effort !== '' ? `${base} \u00b7 ${session.effort}` : base;
 }
 

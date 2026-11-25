@@ -2,6 +2,7 @@
 // no node: imports, no I/O. The line shapes come from the recordings in tests/fixtures/kiro-cli/,
 // where every line is { "type": ..., "data": ... }.
 
+import { clipAtWord, stripMarkdown } from '../shared/markdown';
 import { classifyTool } from '../shared/status';
 import type { ToolKind } from '../shared/status';
 import type { ModelInfo } from '../shared/types';
@@ -283,9 +284,20 @@ export function parseStreamLine(line: string): StreamEvent[] {
 
 const SUMMARY_MAX = 180;
 
-/** The first non-empty line of the final text, cut to 180 characters. Empty when there is none. */
+/**
+ * The first line of the final text that says something, as plain text (no markdown marks), cut to
+ * 180 characters. Empty when there is none.
+ */
 export function summaryOf(finalText: string): string {
-  const first = finalText.split(/\r?\n/).map((line) => line.trim()).find((line) => line !== '') ?? '';
-  return first.length > SUMMARY_MAX ? `${first.slice(0, SUMMARY_MAX - 1)}\u2026` : first;
+  let first = '';
+  for (const line of finalText.split(/\r?\n/)) {
+    if (/^\s*(`|~~~)/.test(line)) {
+      continue;
+    }
+    first = stripMarkdown(line);
+    if (first !== '') {
+      break;
+    }
+  }
+  return clipAtWord(first, SUMMARY_MAX);
 }
-

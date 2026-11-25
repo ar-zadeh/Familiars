@@ -16,6 +16,9 @@ import { ModelSelect } from './ModelSelect';
 import { effortOptions, sessionModelLine } from '../../shared/models';
 import type { ModelInfo } from '../../shared/types';
 import { CrowBadge } from './crowGlyph';
+import { Markdown } from './Markdown';
+import { clipAtWord } from '../../shared/markdown';
+import type { Finding } from '../../shared/verdict';
 import type { ChangedFile } from '../../shared/review';
 import type { CSSProperties } from 'react';
 
@@ -40,6 +43,10 @@ interface DossierProps {
 export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
   const session = snapshot.sessions.find((candidate) => candidate.id === sessionId);
   const [undoArmed, setUndoArmed] = useState(false);
+  // The findings that are ticked, by index. null means all of them, which is the starting point of each report.
+  const [ticked, setTicked] = useState<ReadonlySet<number> | null>(null);
+  const reportText = session?.report;
+  useEffect(() => setTicked(null), [reportText, sessionId]);
   // A session that is signed off leaves the snapshot, and its dossier closes.
   useEffect(() => {
     if (!session) onClose();
@@ -52,29 +59,49 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
   const askerName = agentName(session);
   const room = snapshot.rooms.find((candidate) => candidate.id === session.roomId);
   const note = snapshot.notes.find((candidate) => candidate.sessionId === session.id);
-  const status = roomStatus([session]);
+  // A reviewer looked at another agent's work, so its changes are that agent's.
+  const builderId = reviewer ? note?.handoffFrom : undefined;
+  const builder = builderId !== undefined ? snapshot.sessions.find((candidate) => candidate.id === builderId) : undefined;
+  const builderName = builderId !== undefined ? nameOf(builderId) : '';
+  const owner: Session | undefined = reviewer ? builder : session;
+  const verdict = reviewer ? session.verdict : undefined;  const status = roomStatus([session]);
   const working = isStillWorking(session.state);
   // A failed run has stopped. It takes a follow-up, Undo, a reviewer or a dismissal.
   const errored = session.state === 'error-recovery';
   const waiting = session.state === 'waiting-approval';
   const fill = contextFill(session);
 
-  const review = session.review;
+  const review = owner?.review;
+  const ownerDiff = owner?.diff ?? {};
+  const ownerTouched = owner?.touched ?? [];
   // A finished session lists what the host found. Before that, the files the agent reported.
   const changed: ChangedFile[] = review ? review.files : [];
-  const reported = Object.keys(session.diff);
-  for (const file of session.touched) {
+  const reported = Object.keys(ownerDiff);
+  for (const file of ownerTouched) {
     if (!reported.includes(file)) reported.push(file);
   }
   const fileCount = review ? changed.length : reported.length;
   const counted = review ? changed.filter((file) => file.counted) : [];
-  const added = review ? counted.reduce((sum, file) => sum + file.added, 0) : Object.values(session.diff).reduce((sum, d) => sum + d.added, 0);
-  const removed = review ? counted.reduce((sum, file) => sum + file.removed, 0) : Object.values(session.diff).reduce((sum, d) => sum + d.removed, 0);
+  const added = review ? counted.reduce((sum, file) => sum + file.added, 0) : Object.values(ownerDiff).reduce((sum, d) => sum + d.added, 0);
+  const removed = review ? counted.reduce((sum, file) => sum + file.removed, 0) : Object.values(ownerDiff).reduce((sum, d) => sum + d.removed, 0);
   const collecting = review?.collecting === true;
   const modelLine = sessionModelLine(session, snapshot.models);
   const crewReport = crew ? plainText(crew.report) : '';
+  // The first line is all the log keeps. The whole answer is on the session.
   const report = crew ? crewReport : plainText(session.log.length > 0 ? session.log[session.log.length - 1] : session.statusLine);
-  return (
+  const fullReport = crew ? '' : (session.report ?? '');
+  const taskFull = note?.title ?? session.task;
+  const findings: readonly Finding[] = verdict?.findings ?? [];
+  const chosen = findings.map((_, index) => index).filter((index) => ticked === null || ticked.has(index));
+  // The reviewer of a builder: the one that took its work, or the one whose findings it is fixing.
+  const reviewerId = note?.fixOf?.reviewer ?? snapshot.notes.find((candidate) => candidate.handoffFrom === session.id)?.sessionId;
+  const reviewerName = reviewerId !== undefined ? nameOf(reviewerId) : 'the reviewer';
+  const toggle = (index: number): void => {
+    const next = new Set(chosen);
+    if (next.has(index)) next.delete(index);
+    else next.add(index);
+    setTicked(next);
+  };  return (
     <aside className="dossier ui-layer" role="complementary" aria-label={`Dossier of ${name}`}>
       <header className="dossier-head">
         <Portrait sessionId={session.id} persona={persona} />
@@ -99,6 +126,13 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
             <Lamp status={status} size={10} />
             {sessionLabel(status)}
           </span>
+          {verdict ? (
+            <span className={`verdict-chip verdict-`}>
+              {verdict.verdict === 'approve'
+                ? 'Approved'
+                : `Changes needed${findings.length > 0 ? ` \u00b7 ${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}` : ''}`}
+            </span>
+          ) : null}
         </div>
         <button type="button" className="icon-close" aria-label="Close the dossier" onClick={onClose}>
           <CloseIcon />
@@ -115,12 +149,51 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
 
         <section className="dossier-section">
           <h3 className="section-label">The task</h3>
-          <p className="dossier-task">{note?.title ?? session.task}</p>
-          {note && note.title !== note.prompt ? <p className="dossier-prompt">{note.prompt}</p> : null}
+          <p className="dossier-task" title={taskFull}>{clipAtWord(taskFull, 90)}</p>
+          {note?.handoffFrom !== undefined ? <p className="dossier-small">Reviews {builderName}&rsquo;s work.</p> : null}
+          {note?.fixOf !== undefined ? (
+            <p className="dossier-small">
+              Fixes what {nameOf(note.fixOf.reviewer)} found in {nameOf(note.fixOf.builder)}&rsquo;s work.
+            </p>
+          ) : null}
+          {note && note.title !== note.prompt && note.handoffFrom === undefined ? <p className="dossier-prompt">{note.prompt}</p> : null}
         </section>
 
-        <section className="dossier-section dossier-context">
-          <BurningCandle fill={fill} />
+        {verdict ? (
+          <section className="dossier-section">
+            <h3 className="section-label">Findings</h3>
+            {verdict.verdict === 'approve' ? (
+              <p className="dossier-small">No findings. {nameOf(session.id)} approves {builderName}&rsquo;s work.</p>
+            ) : findings.length === 0 ? (
+              <p className="dossier-small">
+                {nameOf(session.id)} asks for changes but wrote no numbered list. Sending hands {builderName} the whole report.
+              </p>
+            ) : (
+              <ul className="findings">
+                {findings.map((finding, index) => (
+                  <li key={index}>
+                    <label className="check finding" title={finding.text}>
+                      <input
+                        type="checkbox"
+                        checked={chosen.includes(index)}
+                        disabled={session.findingsSent === true}
+                        onChange={() => toggle(index)}
+                      />
+                      <span className="check-box" aria-hidden="true" />
+                      <span className="finding-text">
+                        <span className="finding-title">{finding.title}</span>
+                        {finding.file !== '' ? <span className="finding-file">{finding.file}</span> : null}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {session.findingsSent === true ? <p className="dossier-small">Sent to {builderName}.</p> : null}
+          </section>
+        ) : null}
+
+        <section className="dossier-section dossier-context">          <BurningCandle fill={fill} />
           <div>
             <h3 className="section-label">Context window</h3>
             <p className="dossier-big">{Math.round(fill * 100)}% full</p>
@@ -130,10 +203,13 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
 
         <section className="dossier-section">
           <h3 className="section-label">Changes</h3>
+          {reviewer ? (
+            <p className="dossier-small dossier-reviewed">{builder ? <>{nameOf(session.id)} reviewed {builderName}&rsquo;s changes:</> : <>{builderName} has left, so there are no changes to show.</>}</p>
+          ) : null}
           {collecting ? (
             <p className="dossier-small">Reading what changed&hellip;</p>
           ) : fileCount === 0 ? (
-            <p className="dossier-small">{review ? 'No files changed.' : 'No changes yet.'}</p>
+            <p className="dossier-small">{reviewer ? (builder ? "No files changed." : null) : review ? 'No files changed.' : 'No changes yet.'}</p>
           ) : (
             <p className="dossier-big">
               <span className="plus">+{added}</span> / <span className="minus">&minus;{removed}</span>
@@ -149,16 +225,18 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
             <button
               type="button"
               className="button-outline"
-              disabled={working || collecting}
-              onClick={() => send({ type: 'review:diff', sessionId: session.id })}
+              disabled={owner === undefined || (!reviewer && working) || collecting || (reviewer && fileCount === 0)}
+              onClick={() => (owner ? send({ type: 'review:diff', sessionId: owner.id }) : undefined)}
             >
               Open diff
             </button>
-            <UndoButton
-              disabled={working || !review || !review.undoable}
-              onConfirm={() => send({ type: 'review:undo', sessionId: session.id })}
-              onArmedChange={setUndoArmed}
-            />
+            {reviewer ? null : (
+              <UndoButton
+                disabled={working || !review || !review.undoable}
+                onConfirm={() => send({ type: 'review:undo', sessionId: session.id })}
+                onArmedChange={setUndoArmed}
+              />
+            )}
           </div>
           {undoArmed && review?.otherChanged && review.otherChanged.length > 0 ? (
             <div className="dossier-small dossier-note">
@@ -178,12 +256,12 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
             <h3 className="section-label">Files touched</h3>
             <ul className="files">
               {review
-                ? changed.map((file) => <ChangedRow key={file.path} file={file} sessionId={session.id} />)
+                ? changed.map((file) => <ChangedRow key={file.path} file={file} sessionId={owner?.id ?? session.id} />)
                 : reported.map((file) => {
-                    const stat = session.diff[file];
+                    const stat = ownerDiff[file];
                     return (
                       <li key={file}>
-                        <button type="button" className="file-link" onClick={() => send({ type: 'file:open', path: file, sessionId: session.id })} title={`Open ${file}`}>
+                        <button type="button" className="file-link" onClick={() => send({ type: 'file:open', path: file, sessionId: owner?.id ?? session.id })} title={`Open ${file}`}>
                           {file}
                         </button>
                         {stat ? (
@@ -199,22 +277,42 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
         ) : null}
         <section className="dossier-section">
           <h3 className="section-label">{crew ? <>The crew&rsquo;s report</> : <>The agent&rsquo;s report</>}</h3>
-          <p className="dossier-report" style={crew ? { whiteSpace: 'pre-wrap' } : undefined}>{report || 'Nothing to report yet.'}</p>
+          {fullReport !== '' ? (
+            <>
+              <div className="report-box" tabIndex={0} aria-label="The agent's whole report">
+                <Markdown text={fullReport} />
+              </div>
+              <div className="dossier-buttons">
+                <button type="button" className="button-outline" onClick={() => send({ type: 'report:open', sessionId: session.id })}>
+                  Open full report
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="dossier-report" style={crew ? { whiteSpace: 'pre-wrap' } : undefined}>{report || 'Nothing to report yet.'}</p>
+          )}
         </section>
 
         <section className="dossier-section">
           <h3 className="section-label">Timeline</h3>
-          {session.log.length === 0 ? (
+          {session.log.length === 0 && session.sentPrompt === undefined ? (
             <p className="dossier-small">Nothing has been written yet.</p>
           ) : (
             <ol className="timeline">
+              {session.sentPrompt !== undefined ? (
+                <li className="timeline-prompt">
+                  <details>
+                    <summary>{session.runner === 'demo' ? 'The prompt' : 'The exact prompt sent to Kiro CLI'}</summary>
+                    <pre className="prompt-sent">{session.sentPrompt}</pre>
+                  </details>
+                </li>
+              ) : null}
               {session.log.map((line, index) => (
                 <li key={index}>{plainText(line)}</li>
               ))}
             </ol>
           )}
-        </section>
-      </div>
+        </section>      </div>
 
       <footer className="dossier-foot">
         {waiting ? (
@@ -233,8 +331,51 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
           </div>
         ) : null}
 
-        <FollowUp session={session} models={snapshot.models} />
+        {!working && verdict?.verdict === 'changes' ? (
+          <div className="dossier-primary">
+            <button
+              type="button"
+              className="button-candle button-big"
+              disabled={session.findingsSent === true || (findings.length > 0 && chosen.length === 0)}
+              onClick={() =>
+                send({ type: 'review:send-findings', sessionId: session.id, findings: findings.length > 0 ? chosen : undefined })
+              }
+            >
+              {session.findingsSent === true ? `Findings sent to ${builderName}` : `Send findings to ${builderName}`}
+            </button>
+            {builder === undefined && session.findingsSent !== true ? (
+              <p className="dossier-small">{builderName} has left, so this pins a new note in the same room.</p>
+            ) : null}
+          </div>
+        ) : null}
+        {!working && verdict?.verdict === 'approve' ? (
+          <div className="dossier-primary">
+            <button
+              type="button"
+              className="button-candle button-big"
+              disabled={builder !== undefined && isStillWorking(builder.state)}
+              onClick={() => {
+                send({ type: 'review:approve-both', sessionId: session.id });
+                onClose();
+              }}
+            >
+              Approve both &amp; sign off
+            </button>
+          </div>
+        ) : null}
+        {!reviewer && session.awaitingRereview === true && !working && !errored ? (
+          <div className="dossier-primary">
+            <button
+              type="button"
+              className="button-candle button-big"
+              onClick={() => send({ type: 'review:rereview', sessionId: session.id })}
+            >
+              Ask {reviewerName} to review again
+            </button>
+          </div>
+        ) : null}
 
+        <FollowUp session={session} models={snapshot.models} />
         {!working ? (
           <div className="dossier-buttons dossier-buttons-wrap">
             {errored ? (
@@ -242,11 +383,11 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
                 Dismiss
               </button>
             ) : (
-              <button type="button" className="button-candle" onClick={() => { send({ type: 'session:signoff', sessionId: session.id }); onClose(); }}>
-                Approve &amp; sign off
+              <button type="button" className={verdict ? 'button-outline' : 'button-candle'} onClick={() => { send({ type: 'session:signoff', sessionId: session.id }); onClose(); }}>
+                {verdict ? `Sign off ${nameOf(session.id)} alone` : 'Approve & sign off'}
               </button>
             )}
-            {crew ? null : (
+            {crew || reviewer ? null : (
             <button
               type="button"
               className="button-outline"

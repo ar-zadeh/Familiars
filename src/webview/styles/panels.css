@@ -2072,3 +2072,202 @@ select.input option {
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
 }
+
+/* ---- The review loop: reports, verdicts and findings ----------------------------------- */
+
+.card-actions {
+  flex-wrap: wrap;
+}
+
+.field-row-center {
+  flex-wrap: wrap;
+}
+
+.verdict-chip {
+  display: inline-block;
+  margin: 8px 0 0 8px;
+  padding: 2px 11px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 700;
+  font-size: 16px;
+  border-radius: 14px;
+  border: 1px solid currentColor;
+  vertical-align: top;
+}
+
+.verdict-approve {
+  color: var(--done);
+  background: rgba(147, 226, 182, 0.1);
+}
+
+.verdict-changes {
+  color: var(--rose);
+  background: rgba(255, 141, 162, 0.1);
+}
+
+.dossier-who .pill + .verdict-chip {
+  margin-top: 0;
+}
+
+.report-box {
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--ink-3);
+  border: 1px solid var(--hair);
+  border-radius: 2px;
+}
+
+.report-box:focus-visible {
+  outline: 2px solid var(--candle);
+  outline-offset: 2px;
+}
+
+.md {
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: var(--bone);
+  overflow-wrap: anywhere;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md p {
+  margin: 0 0 8px;
+}
+
+.md .md-h {
+  margin: 12px 0 6px;
+  font-family: var(--serif);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--brass);
+}
+
+.md .md-h1 { font-size: 22px; }
+.md .md-h2 { font-size: 19px; }
+.md .md-h3 { font-size: 16.5px; }
+
+.md ul,
+.md ol {
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+
+.md li {
+  margin: 0 0 3px;
+}
+
+.md strong {
+  color: #fff6e0;
+  font-weight: 700;
+}
+
+.md code {
+  padding: 0 4px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--candle);
+  background: var(--ink);
+  border-radius: 2px;
+}
+
+.md-code {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  background: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: 2px;
+}
+
+.md-code code {
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--bone);
+  background: none;
+  white-space: pre;
+}
+
+.findings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.findings li {
+  padding: 5px 0;
+}
+
+.check.finding {
+  align-items: flex-start;
+}
+
+.check.finding .check-box {
+  margin-top: 3px;
+}
+
+.finding-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.finding-file {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--brass);
+  overflow-wrap: anywhere;
+}
+
+.dossier-primary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dossier-primary .dossier-small {
+  margin: 0;
+}
+
+.button-big {
+  width: 100%;
+  padding: 13px 16px;
+  font-size: 16px;
+  white-space: normal;
+}
+
+.timeline-prompt summary {
+  cursor: pointer;
+  color: var(--brass);
+}
+
+.timeline-prompt summary:hover {
+  color: var(--candle);
+}
+
+.prompt-sent {
+  margin: 6px 0 2px;
+  padding: 8px 10px;
+  max-height: 240px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--bone);
+  background: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
