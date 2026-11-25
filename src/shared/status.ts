@@ -11,9 +11,11 @@ const NOT_STILL_WORKING: ReadonlySet<SessionState> = new Set<SessionState>([
   'in-review',
   'celebrating',
   'departing',
+  // A failed run has ended: it holds no seat until the user follows up.
+  'error-recovery',
 ]);
 
-/** True while an agent session is still doing work. */
+/** True while an agent session is still doing work. A run that failed has stopped, so it is not working. */
 export function isStillWorking(state: SessionState): boolean {
   return !NOT_STILL_WORKING.has(state);
 }

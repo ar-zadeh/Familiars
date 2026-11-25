@@ -218,13 +218,12 @@ function createPreviewAdapter(target: Window): Adapter {
       if (sample === undefined) {
         throw new UserError(`There is no sample spec named ${folder}.`);
       }
-      if (PAGES_DEMO) {
-        // Rejects, so the core keeps the task unticked and shows the reason as a toast.
-        throw new UserError(`Ticking tasks.md needs the Kiro IDE extension. ${INSTALL_HINT}`);
-      }
-      // The next listSpecs call returns this text, so the check-off shows on the next snapshot.
+      // The next listSpecs call returns this text, so the check-off shows on the next snapshot. The
+      // file lives in memory, so the Pages demo ticks too.
       sample.tasks = text;
     },
+    // The sample tasks.md is in memory, so a demo run may tick it and people can see the check-off.
+    tickDemoRuns: true,
     startRunner(session, _note, hooks) {
       // The preview has no kiro-cli, so every run is the demo runner.
       runnerStarts += 1;

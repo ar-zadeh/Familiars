@@ -15,9 +15,10 @@ const REQUEST_ID_PATTERN = /^[0-9a-f-]{36}$/;
 /**
  * Writes `decisions/<requestId>.json` in the Runtime_Folder of `root`, so the waiting
  * Bridge_Script answers Kiro. The file is written under a .tmp name and then renamed, so the
- * Bridge_Script never reads half a file. Throws when the id is malformed or the write fails.
+ * Bridge_Script never reads half a file. 'pass' tells the Bridge_Script to print nothing, so Kiro shows
+ * its own prompt. Throws when the id is malformed or the write fails.
  */
-export function writeDecision(root: string, requestId: string, allow: boolean): void {
+export function writeDecision(root: string, requestId: string, answer: boolean | 'pass'): void {
   if (!REQUEST_ID_PATTERN.test(requestId)) {
     throw new Error('Invalid approval request id.');
   }
@@ -25,7 +26,7 @@ export function writeDecision(root: string, requestId: string, allow: boolean): 
   mkdirSync(folder, { recursive: true });
   const temp = join(folder, `${requestId}.tmp`);
   const target = join(folder, `${requestId}.json`);
-  writeFileSync(temp, JSON.stringify({ v: 1, requestId, decision: allow ? 'allow' : 'deny' }));
+  writeFileSync(temp, JSON.stringify({ v: 1, requestId, decision: answer === 'pass' ? 'pass' : answer ? 'allow' : 'deny' }));
   renameSync(temp, target);
 }
 
@@ -53,15 +54,11 @@ export class ApprovalNotifier {
       }
     }
 
-    let gone = false;
     for (const [sessionId, requestId] of this.shown) {
       if (pending.get(sessionId) !== requestId) {
+        // The toast stays until it is closed. VS Code cannot hide one toast, and respond() ignores a stale click.
         this.shown.delete(sessionId);
-        gone = true;
       }
-    }
-    if (gone) {
-      void vscode.commands.executeCommand('notifications.hideToasts');
     }
 
     for (const session of snapshot.sessions) {

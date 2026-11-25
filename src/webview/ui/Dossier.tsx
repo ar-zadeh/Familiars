@@ -47,6 +47,8 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
   const note = snapshot.notes.find((candidate) => candidate.sessionId === session.id);
   const status = roomStatus([session]);
   const working = isStillWorking(session.state);
+  // A failed run has stopped. It takes a follow-up, Undo, a reviewer or a dismissal.
+  const errored = session.state === 'error-recovery';
   const waiting = session.state === 'waiting-approval';
   const fill = contextFill(session);
 
@@ -207,9 +209,15 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
 
         {!working ? (
           <div className="dossier-buttons dossier-buttons-wrap">
-            <button type="button" className="button-candle" onClick={() => { send({ type: 'session:signoff', sessionId: session.id }); onClose(); }}>
-              Approve &amp; sign off
-            </button>
+            {errored ? (
+              <button type="button" className="button-outline button-rose" onClick={() => { send({ type: 'session:dismiss', sessionId: session.id }); onClose(); }}>
+                Dismiss
+              </button>
+            ) : (
+              <button type="button" className="button-candle" onClick={() => { send({ type: 'session:signoff', sessionId: session.id }); onClose(); }}>
+                Approve &amp; sign off
+              </button>
+            )}
             <button
               type="button"
               className="button-outline"
@@ -218,7 +226,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
             >
               {session.handedOff === true ? 'Handed to reviewer' : 'Hand to reviewer'}
             </button>
-            {session.state !== 'in-review' ? (
+            {session.state !== 'in-review' && !errored ? (
               <button type="button" className="button-ghost" onClick={() => { send({ type: 'session:keep', sessionId: session.id }); onClose(); }}>
                 Keep {name} at the table
               </button>

@@ -111,6 +111,19 @@ export function RoomMenu({ snapshot, onNewRoomFolder }: RoomMenuProps) {
               >
                 Remove Kiro hooks
               </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={snapshot.prefs.reducedMotion}
+                className="menu-item"
+                onClick={() => {
+                  send({ type: 'prefs:set', reducedMotion: !snapshot.prefs.reducedMotion });
+                  close();
+                }}
+              >
+                <span>Reduced motion</span>
+                <span className="menu-item-hint">{snapshot.prefs.reducedMotion ? 'on' : 'off'}</span>
+              </button>
             </>
           ) : view.name === 'assign' ? (
             <>

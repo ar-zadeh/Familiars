@@ -114,7 +114,8 @@ export function buildArgs(options: LaunchOptions): string[] {
   if (options.resumeId !== undefined) {
     args.push('--resume-id', options.resumeId);
   }
-  args.push(options.prompt);
+  // After "--" so a prompt that starts with "-" is never read as a flag.
+  args.push('--', options.prompt);
   return args;
 }
 

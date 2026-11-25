@@ -79,7 +79,7 @@ export function activate(context: vscode.ExtensionContext): void {
     // Rooms exist only after the core has read the folders. The start-up 'ready' below reads them.
     const rooms = core.getSnapshot().rooms;
     if (rooms.length === 0) {
-      void vscode.window.showInformationMessage('Kiro Familiars has no rooms yet. Open the panel and try again.');
+      void vscode.window.showInformationMessage('Kiro Familiars has no rooms yet. Open the panel, assign a folder to a room, and try again.');
       return;
     }
     const items: RoomPick[] = rooms.map((room) => ({ label: room.name, roomId: room.id }));
@@ -106,6 +106,8 @@ export function activate(context: vscode.ExtensionContext): void {
   activeRuntime = runtime;
   host.setHookRuntime(runtime);
   if (installer.isInstalled()) {
+    // An update of the extension brings a new bridge, so the installed copy is refreshed first.
+    installer.refreshBridge(context.extensionUri);
     runtime.start();
   }
 
@@ -156,6 +158,7 @@ export function activate(context: vscode.ExtensionContext): void {
     new vscode.Disposable(stopAllKiroRunners),
     new vscode.Disposable(unsubscribe),
     new vscode.Disposable(unsubscribeNotifier),
+    new vscode.Disposable(() => core.dispose()),
   );
 }
 

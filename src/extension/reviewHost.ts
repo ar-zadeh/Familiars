@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import type { ChangedFile, ReviewBegin, ReviewCollected, ReviewHost, ReviewScope, UndoReport } from '../shared/review';
 import { absoluteInside } from './baseline';
+import { UserError } from '../shared/studioCore';
 import type { ReviewStore } from './reviewStore';
 
 /** The URI scheme of the virtual documents. Its paths are /<before|empty|summary>/<session>/<file>. */
@@ -42,6 +43,9 @@ export class VsCodeReviewHost implements ReviewHost, vscode.TextDocumentContentP
   }
 
   undo(sessionId: string, files: ChangedFile[]): Promise<UndoReport> {
+    if (!vscode.workspace.isTrusted) {
+      return Promise.reject(new UserError('Trust this workspace to undo changes. Restricted Mode only lets Kiro Familiars look around.'));
+    }
     return this.store.undo(sessionId, files);
   }
 

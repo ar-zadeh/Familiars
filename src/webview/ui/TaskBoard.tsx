@@ -316,12 +316,14 @@ function NoteForm({
     setSpecLink(loaded.specLink);
   }, [loaded]);
 
+  // kiro-cli reads personas from the folder it runs in: an outside room's own folder, else the workspace.
+  const personas = room.external ? (snapshot.personasByRoom[room.id] ?? []) : snapshot.personas;
   const max = snapshot.config.maxFocusSlots;
   const full = workingCount(snapshot) >= max;
   const hasPrompt = prompt.trim() !== '';
   const reviewers = useMemo(
-    () => [DEFAULT_REVIEWER, ...snapshot.personas.filter((name) => name !== DEFAULT_REVIEWER)],
-    [snapshot.personas],
+    () => [DEFAULT_REVIEWER, ...personas.filter((name) => name !== DEFAULT_REVIEWER)],
+    [personas],
   );
 
   const create = (startNow: boolean): void => {
@@ -427,7 +429,7 @@ function NoteForm({
         <span className="field-label">Persona</span>
         <select className="input" value={persona} onChange={(event) => setPersona(event.target.value)}>
           <option value="">Default agent</option>
-          {snapshot.personas.map((name) => (
+          {personas.map((name) => (
             <option key={name} value={name}>
               {name}
             </option>

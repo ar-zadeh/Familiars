@@ -4,7 +4,7 @@
 
 import * as vscode from 'vscode';
 import { execFile } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -111,9 +111,12 @@ function setApprovalHook(root: string, on: boolean): boolean {
   return false;
 }
 
-/** Installs the Bridge_Script and the hook files in the workspace. Returns true when files were written. */
-export async function connectHooks(extensionUri: vscode.Uri): Promise<boolean> {
-  const root = workspaceRoot();
+/**
+ * Installs the Bridge_Script and the hook files in the workspace, or in `folder` when it is given
+ * (a room folder outside the workspace). Returns true when files were written.
+ */
+export async function connectHooks(extensionUri: vscode.Uri, folder?: string): Promise<boolean> {
+  const root = folder ?? workspaceRoot();
   if (root === undefined) {
     void vscode.window.showWarningMessage('Open a folder first, then connect Kiro hooks.');
     return false;
@@ -148,7 +151,8 @@ export async function connectHooks(extensionUri: vscode.Uri): Promise<boolean> {
     return false;
   }
 
-  void vscode.window.showInformationMessage(`Kiro hooks connected. Written: ${written.join(', ')}.`);
+  const where = folder === undefined ? '' : ` in ${folder}`;
+  void vscode.window.showInformationMessage(`Kiro hooks connected${where}. Written: ${written.join(', ')}.`);
   return true;
 }
 
@@ -183,10 +187,35 @@ export async function removeHooks(): Promise<boolean> {
   return true;
 }
 
+/**
+ * Copies the bundled bridge over the installed one when they differ, so an update of the extension
+ * does not leave an old bridge running. Does nothing when hooks are not installed or the workspace
+ * is not trusted. Returns true when it copied.
+ */
+export function refreshBridge(extensionUri: vscode.Uri): boolean {
+  const root = workspaceRoot();
+  if (root === undefined || !vscode.workspace.isTrusted || !isInstalled()) {
+    return false;
+  }
+  try {
+    const source = path.join(extensionUri.fsPath, 'dist', 'hook-bridge.cjs');
+    const installed = absolute(root, BRIDGE_REL);
+    if (existsSync(installed) && readFileSync(installed).equals(readFileSync(source))) {
+      return false;
+    }
+    mkdirSync(path.dirname(installed), { recursive: true });
+    copyFileSync(source, installed);
+    return true;
+  } catch (error) {
+    void vscode.window.showWarningMessage(`Kiro Familiars could not update the hook bridge: ${errorText(error)}`);
+    return false;
+  }
+}
+
 /** Writes or deletes the approval hook file to match the setting. Does nothing when hooks are not installed. */
 export function syncApprovalHook(): void {
   const root = workspaceRoot();
-  if (root === undefined || !isInstalled()) {
+  if (root === undefined || !vscode.workspace.isTrusted || !isInstalled()) {
     return;
   }
   try {

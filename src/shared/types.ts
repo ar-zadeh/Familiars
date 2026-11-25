@@ -137,6 +137,8 @@ export interface Preferences {
   reducedMotion: boolean;
   soundEnabled: boolean;
   ambience: Ambience;
+  /** True when the user chose reducedMotion in the studio. Otherwise it comes from the setting, and the OS preference may apply. */
+  reducedMotionSet?: boolean;
 }
 
 /** Values of the kiroFamiliars settings declared in package.json. */
@@ -187,8 +189,10 @@ export interface Snapshot {
   prefs: Preferences;
   config: Config;
   engines: EngineInfo[];
-  /** Persona names found in .kiro/agents. */
+  /** Persona names found in .kiro/agents of the workspace. */
   personas: string[];
+  /** Persona names by room id, from the folder kiro-cli runs in for that room. A room that is not listed uses `personas`. */
+  personasByRoom: Record<string, string[]>;
   /** Workspace folders that are not rooms, so they can be pinned into a slot. */
   otherFolders: string[];
   /** Name of the workspace folder. */

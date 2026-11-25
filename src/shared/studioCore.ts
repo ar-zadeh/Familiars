@@ -129,10 +129,11 @@ export interface Adapter {
    */
   review?: ReviewHost;
   /**
-   * Writes .kiro/agents/semantic_reviewer.json from the copy bundled in the extension. Never
-   * overwrites a file. Resolves true when it wrote the file, and false when one was there.
+   * Writes .kiro/agents/semantic_reviewer.json from the copy bundled in the extension, into
+   * `folder` (the folder kiro-cli runs in for an outside room) or the workspace when it is left
+   * out. Never overwrites a file. Resolves true when it wrote the file, and false when one was there.
    */
-  ensureReviewerAgent?(): Promise<boolean>;
+  ensureReviewerAgent?(folder?: string): Promise<boolean>;
   /**
    * Reads every folder directly under `.kiro/specs/` of the workspace. Hosts without a workspace
    * leave it out, and the core then has no specs.
@@ -147,8 +148,13 @@ export interface Adapter {
   writeTasksFile?(folder: string, text: string): Promise<void>;
   /** Checks whether Kiro CLI is installed and logged in. Hosts without kiro-cli leave it out. */
   probeKiroCli?(): Promise<EngineInfo>;
-  /** Names of the agent personas in .kiro/agents. Hosts without a workspace leave it out. */
-  listPersonas?(): Promise<string[]>;
+  /**
+   * Names of the agent personas in .kiro/agents of `folder` (the folder kiro-cli runs in for an
+   * outside room), or of the workspace when it is left out. Hosts without a workspace leave it out.
+   */
+  listPersonas?(folder?: string): Promise<string[]>;
+  /** True lets a demo run tick tasks.md, for hosts where the file is in memory (the browser preview). */
+  tickDemoRuns?: boolean;
   /** Current kiroFamiliars settings. Missing values fall back to the defaults. */
   config(): Partial<Config>;
   /** Current time in milliseconds. */
@@ -161,10 +167,11 @@ export interface Adapter {
    */
   onHookEvent?(listener: (event: BridgeEvent) => void): () => void;
   /**
-   * Writes the decision file that answers an approval request. Throws a UserError when the
-   * write fails, and the core then keeps the request pending.
+   * Writes the decision file that answers an approval request. 'pass' tells the bridge to print
+   * nothing, so Kiro shows its own prompt. Throws a UserError when the write fails, and the core
+   * then keeps the request pending.
    */
-  writeDecision?(requestId: string, allow: boolean): void;
+  writeDecision?(requestId: string, answer: boolean | 'pass'): void;
   /** Installs the Kiro hooks in the workspace. Hosts without hooks leave it out. */
   connectHooks?(): Promise<void>;
   /** Removes the Kiro hooks that Kiro Familiars installed. Hosts without hooks leave it out. */
@@ -202,6 +209,9 @@ const DEFAULT_PREFERENCES: Preferences = {
 };
 
 const AMBIENCES: readonly Ambience[] = ['off', 'hearth', 'rain'];
+
+/** The most focus slots the Rule of 4 allows, as package.json says. */
+const MAX_FOCUS_SLOTS = 6;
 
 /** Calling cards kept at once. The webview shows the newest two. */
 const MAX_NOTIFICATIONS = 8;
@@ -270,7 +280,9 @@ const DEPART_MS = 1600;
 /** A builder with Build to Review ticked hands over this long after it succeeds. */
 const HANDOFF_DELAY_MS = 900;
 /** Return-to-code times kept in the stats. */
-const MAX_RETURN_SAMPLES = 200;
+const MAX_RETURN_SAMPLES = 50;
+/** A gap longer than this is not a return to code, so it is not counted. */
+const MAX_RETURN_MS = 10 * 60 * 1000;
 /** Longest title of a reviewer note. */
 const REVIEW_TITLE_MAX = 80;
 /** Longest builder summary put in a reviewer's prompt. */
@@ -393,7 +405,7 @@ function gamesOf(saved: unknown): GameStateMap {
   return out;
 }
 
-/** Fills each missing setting with its default. maxFocusSlots must be a whole number of at least 1. */
+/** Fills each missing setting with its default. maxFocusSlots is a whole number from 1 to 6. */
 function resolveConfig(raw: Partial<Config>): Config {
   const slots = raw.maxFocusSlots;
   return {
@@ -402,12 +414,17 @@ function resolveConfig(raw: Partial<Config>): Config {
     trustAllTools: raw.trustAllTools ?? DEFAULT_CONFIG.trustAllTools,
     maxFocusSlots:
       typeof slots === 'number' && Number.isInteger(slots) && slots >= 1
-        ? slots
+        ? Math.min(MAX_FOCUS_SLOTS, slots)
         : DEFAULT_CONFIG.maxFocusSlots,
     soundEnabled: raw.soundEnabled ?? DEFAULT_CONFIG.soundEnabled,
     reducedMotion: raw.reducedMotion ?? DEFAULT_CONFIG.reducedMotion,
     approvalGate: raw.approvalGate ?? DEFAULT_CONFIG.approvalGate,
   };
+}
+
+/** A Kiro session id as a safe part of a core session id: letters, digits, '_' and '-', cut to 80. */
+function cleanSid(sid: string): string {
+  return sid.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
 }
 
 function reasonFor(error: unknown): string {
@@ -444,7 +461,8 @@ export class StudioCore {
   private notifications: Notification[] = [];
   private games: GameStateMap = {};
   private stats: FocusStats;
-  private prefs: Preferences = { ...DEFAULT_PREFERENCES };
+  /** What the user chose in the studio. A preference that is not here follows the kiroFamiliars setting. */
+  private prefOverrides: Partial<Preferences> = {};
   private sessionCount = 0;
   private noteCount = 0;
   /** Demo agents started so far. The next demo is numbered demoCount + 1. */
@@ -458,6 +476,10 @@ export class StudioCore {
   /** What the last Kiro CLI check found. A host with no check stays unavailable. */
   private kiroCli: EngineInfo;
   private personas: string[] = [];
+  /** Personas by room id, read from the folder kiro-cli runs in for that room. */
+  private personasByRoom: Record<string, string[]> = {};
+  /** How each run last ended, by session id. Only a run that ended well may tick tasks.md. */
+  private readonly outcomes = new Map<string, 'ok' | 'stopped' | 'failed'>();
   private checking: Promise<void> | undefined;
   /** When each session last finished, for the return-to-code time. */
   private readonly doneAt = new Map<string, number>();
@@ -511,14 +533,16 @@ export class StudioCore {
     const state: Snapshot = {
       rooms: this.rooms,
       notes: this.notes,
-      sessions: this.sessions,
+      // A hook chat with no room is not shown anywhere until it gets one.
+      sessions: this.sessions.filter((session) => session.roomId !== null),
       notifications: this.notifications,
       games: this.games,
       stats: this.stats,
-      prefs: this.prefs,
+      prefs: this.currentPrefs(),
       config: this.config(),
       engines: [this.kiroCli, DEMO_ENGINE],
       personas: this.personas,
+      personasByRoom: this.personasByRoom,
       otherFolders: this.folders.filter(
         (folder) => !this.rooms.some((room) => !room.isRoot && !room.external && room.folder === folder),
       ),
@@ -637,7 +661,10 @@ export class StudioCore {
           return;
         case 'Stop':
           this.denyAll(session.id);
-          if (external) {
+          if (external && session.roomId === null) {
+            // The turn ended with no room, so there is nothing to show. The next prompt starts afresh.
+            this.removeSession(session.id);
+          } else if (external) {
             this.setState(session, 'done', 'Finished');
           }
           return;
@@ -674,7 +701,7 @@ export class StudioCore {
         return own.id;
       }
     }
-    const session = this.createSession(null, event.prompt || 'Kiro chat', 'kiro-hook');
+    const session = this.createSession(null, event.prompt || 'Kiro chat', 'kiro-hook', `hook-${cleanSid(event.sid)}`);
     // The room comes first, so the baseline is taken in the folder the chat works in.
     this.placeSession(session, { cat: event.cat ?? '', paths: event.paths ?? [], root: event.root });
     this.setState(session, 'thinking', toolStatusLine('thinking'));
@@ -699,7 +726,8 @@ export class StudioCore {
     if (event.root !== undefined && rootRoom === undefined) {
       return;
     }
-    const roomOf = (path: string): Room | undefined => roomForAbsolute(this.rooms, joinPath(base, path));
+    const roomOf = (path: string): Room | undefined =>
+      roomForAbsolute(this.rooms, isAbsolutePath(path) ? normalizePath(path) : joinPath(base, path));
     if (session.roomId === null) {
       if (rootRoom !== undefined) {
         session.roomId = rootRoom.id;
@@ -734,6 +762,16 @@ export class StudioCore {
     this.changeSession(sessionId, (session) => {
       if (session.runner === 'kiro-hook') {
         this.placeSession(session, event);
+        if (session.roomId === null) {
+          // No room shows this chat, so no card or curtain could ask the user. A 'pass' makes the
+          // bridge print nothing, and Kiro shows its own prompt.
+          try {
+            this.adapter.writeDecision?.(event.rid, 'pass');
+          } catch {
+            // The bridge then expires the request by itself and Kiro asks as usual.
+          }
+          return;
+        }
       }
       const queue = this.approvals.get(session.id) ?? [];
       const action =
@@ -949,6 +987,9 @@ export class StudioCore {
       case 'session:keep':
         this.keepSession(message.sessionId);
         return;
+      case 'session:dismiss':
+        this.dismissSession(message.sessionId);
+        return;
       case 'session:followup':
         this.followUp(message.sessionId, message.text);
         return;
@@ -1066,11 +1107,31 @@ export class StudioCore {
         } catch {
           this.personas = [];
         }
+        await this.refreshRoomPersonas();
       }
     })().finally(() => {
       this.checking = undefined;
     });
     return this.checking;
+  }
+
+  /** Reads the personas of each outside room from its own folder, since kiro-cli runs there. */
+  private async refreshRoomPersonas(): Promise<void> {
+    const list = this.adapter.listPersonas;
+    const byRoom: Record<string, string[]> = {};
+    if (list) {
+      for (const room of this.rooms) {
+        if (!room.external || room.missing) {
+          continue;
+        }
+        try {
+          byRoom[room.id] = await list.call(this.adapter, room.path);
+        } catch {
+          byRoom[room.id] = [];
+        }
+      }
+    }
+    this.personasByRoom = byRoom;
   }
 
   /** Moves a Room to a Slot. Each Room keeps exactly one Slot. */
@@ -1370,15 +1431,22 @@ export class StudioCore {
       this.completeSession(session, note);
       return;
     }
-    // The agent is already gone, so there is nobody to celebrate.
+    // The agent is already gone, so there is nobody to celebrate, and no run to vouch for a check-off.
     this.recordCompleted(note.roomId);
-    this.tickSpecTaskFile(note);
     // The sign-off has already happened, so a failed auto-start is reported on its own.
-    try {
-      this.startNextQueued(note.roomId);
-    } catch (error) {
-      this.adapter.post({ type: 'effect:toast', text: reasonFor(error) });
+    this.startQueuedNotes();
+  }
+
+  /**
+   * True when a signed-off run may tick its spec task: it finished successfully, was not stopped,
+   * and was not undone. A demo run never ticks the real tasks.md, unless the host keeps the file
+   * in memory (the browser preview) and says so.
+   */
+  private mayTick(session: Session): boolean {
+    if (session.runner === 'demo' && this.adapter.tickDemoRuns !== true) {
+      return false;
     }
+    return this.outcomes.get(session.id) === 'ok' && session.review?.undone !== true;
   }
 
   /**
@@ -1443,7 +1511,7 @@ export class StudioCore {
     if (roomId !== null) {
       this.recordCompleted(roomId);
     }
-    if (note !== undefined) {
+    if (note !== undefined && this.mayTick(session)) {
       this.tickSpecTaskFile(note);
     }
     this.notifications = this.notifications.filter((card) => card.sessionId !== id);
@@ -1455,13 +1523,7 @@ export class StudioCore {
       if (!this.sessions.some((candidate) => candidate.id === id)) {
         return;
       }
-      if (note !== undefined) {
-        try {
-          this.startNextQueued(note.roomId);
-        } catch (error) {
-          this.adapter.post({ type: 'effect:toast', text: reasonFor(error) });
-        }
-      }
+      this.startQueuedNotes();
       this.changeSession(id, (departing) => this.setState(departing, 'departing', 'Leaving'));
       this.adapter.setTimer(() => {
         this.removeSession(id);
@@ -1477,6 +1539,10 @@ export class StudioCore {
       return;
     }
     const elapsed = Math.max(0, this.adapter.now() - finished);
+    if (elapsed > MAX_RETURN_MS) {
+      // Too long to be a return to code: the user was away.
+      return;
+    }
     this.stats = {
       ...this.stats,
       returnToCodeMs: [...this.stats.returnToCodeMs, elapsed].slice(-MAX_RETURN_SAMPLES),
@@ -1490,14 +1556,17 @@ export class StudioCore {
    * it. A refused note stays where it is. The check is skipped for an Overdrive note or when
    * `force` is set.
    */
-  private startNote(note: Note, options: { force?: boolean } = {}): boolean {
+  private startNote(note: Note, options: { force?: boolean; quiet?: boolean } = {}): boolean {
     if (!options.force && !note.overdrive) {
-      const working = this.sessions.filter((session) => isStillWorking(session.state)).length;
+      // A chat with no room is not on screen, so it holds no seat.
+      const working = this.sessions.filter((session) => session.roomId !== null && isStillWorking(session.state)).length;
       if (working + 1 > this.config().maxFocusSlots) {
-        this.adapter.post({
-          type: 'effect:toast',
-          text: 'The studio is full. Queue this note and it will start when a seat frees.',
-        });
+        if (options.quiet !== true) {
+          this.adapter.post({
+            type: 'effect:toast',
+            text: 'The studio is full. Queue this note and it will start when a seat frees.',
+          });
+        }
         return false;
       }
     }
@@ -1539,11 +1608,32 @@ export class StudioCore {
     return true;
   }
 
-  /** Starts the oldest queued note of a Room. The notes list is in creation order, so the first match is the oldest. */
-  private startNextQueued(roomId: string): void {
-    const next = this.notes.find((note) => note.roomId === roomId && note.state === 'queued');
-    if (next !== undefined) {
-      this.startNote(next);
+  /**
+   * Starts the oldest queued notes while seats are free, in any room. Called whenever a seat frees:
+   * an agent finishing, failing or being stopped, a sign-off, and a dismissal. A note in a closed
+   * room waits, and a note that fails to start is reported and skipped.
+   */
+  private startQueuedNotes(): void {
+    const tried = new Set<string>();
+    for (;;) {
+      const next = this.notes.find((note) => {
+        if (note.state !== 'queued' || tried.has(note.id)) {
+          return false;
+        }
+        const room = this.rooms.find((candidate) => candidate.id === note.roomId);
+        return room !== undefined && !room.missing;
+      });
+      if (next === undefined) {
+        return;
+      }
+      tried.add(next.id);
+      try {
+        if (!this.startNote(next, { quiet: true })) {
+          return;
+        }
+      } catch (error) {
+        this.adapter.post({ type: 'effect:toast', text: reasonFor(error) });
+      }
     }
   }
 
@@ -1569,6 +1659,7 @@ export class StudioCore {
     this.handles.get(sessionId)?.cancel();
     this.handles.delete(sessionId);
     this.doneAt.delete(sessionId);
+    this.outcomes.delete(sessionId);
     this.reviewRuns.delete(sessionId);
     this.leaving.delete(sessionId);
     this.pendingHandoff.delete(sessionId);
@@ -1772,9 +1863,19 @@ export class StudioCore {
   /** Reads the saved data and merges it over the defaults. Missing or bad data gives the defaults. */
   private loadSaved(): void {
     this.games = gamesOf(this.adapter.load(KEYS.games));
-    this.prefs = mergeDefaults(DEFAULT_PREFERENCES, this.adapter.load(KEYS.prefs));
-    if (!AMBIENCES.includes(this.prefs.ambience)) {
-      this.prefs.ambience = DEFAULT_PREFERENCES.ambience;
+    // Only the preferences the user chose are kept as overrides. The rest follow the settings.
+    const savedPrefs = this.adapter.load(KEYS.prefs);
+    this.prefOverrides = {};
+    if (isPlainObject(savedPrefs)) {
+      if (typeof savedPrefs.reducedMotion === 'boolean') {
+        this.prefOverrides.reducedMotion = savedPrefs.reducedMotion;
+      }
+      if (typeof savedPrefs.soundEnabled === 'boolean') {
+        this.prefOverrides.soundEnabled = savedPrefs.soundEnabled;
+      }
+      if (AMBIENCES.includes(savedPrefs.ambience as Ambience)) {
+        this.prefOverrides.ambience = savedPrefs.ambience as Ambience;
+      }
     }
     const rawStats = this.adapter.load(KEYS.stats);
     this.stats = {
@@ -1792,7 +1893,18 @@ export class StudioCore {
   }
 
   private savePrefs(): void {
-    this.adapter.save(KEYS.prefs, this.prefs);
+    this.adapter.save(KEYS.prefs, this.prefOverrides);
+  }
+
+  /** The preferences in force: the kiroFamiliars settings, with what the user chose in the studio on top. */
+  private currentPrefs(): Preferences {
+    const config = this.config();
+    return {
+      reducedMotion: this.prefOverrides.reducedMotion ?? config.reducedMotion,
+      soundEnabled: this.prefOverrides.soundEnabled ?? config.soundEnabled,
+      ambience: this.prefOverrides.ambience ?? DEFAULT_PREFERENCES.ambience,
+      reducedMotionSet: this.prefOverrides.reducedMotion !== undefined,
+    };
   }
 
   /** Resets the completed-today count when the local day has changed since the stats were last set. */
@@ -1864,10 +1976,11 @@ export class StudioCore {
     if (ambience !== undefined && !AMBIENCES.includes(ambience)) {
       throw new UserError('That setting is not valid.');
     }
-    this.prefs = {
-      reducedMotion: reducedMotion ?? this.prefs.reducedMotion,
-      soundEnabled: soundEnabled ?? this.prefs.soundEnabled,
-      ambience: ambience ?? this.prefs.ambience,
+    this.prefOverrides = {
+      ...this.prefOverrides,
+      ...(reducedMotion !== undefined ? { reducedMotion } : {}),
+      ...(soundEnabled !== undefined ? { soundEnabled } : {}),
+      ...(ambience !== undefined ? { ambience } : {}),
     };
     this.savePrefs();
   }
@@ -2014,6 +2127,7 @@ export class StudioCore {
     this.denyAll(session.id);
     this.handles.get(session.id)?.cancel();
     this.handles.delete(session.id);
+    this.outcomes.set(session.id, 'stopped');
     this.pushLog(session, 'Stopped by you.');
     this.setState(session, 'done', 'Stopped by you');
     this.dropNotifications(session.id, ['approval', 'error']);
@@ -2034,6 +2148,23 @@ export class StudioCore {
       throw new UserError('This agent is still working. Sign off when it is done.');
     }
     this.completeSession(session, undefined);
+  }
+
+  /**
+   * Removes a failed agent. Its note is closed without a count, and nothing is ticked.
+   * The seat it held was already free, so the queue is checked for the next note.
+   */
+  private dismissSession(sessionId: unknown): void {
+    const session = this.requireSession(sessionId);
+    if (session.state !== 'error-recovery') {
+      throw new UserError('Only an agent that hit a snag can be dismissed.');
+    }
+    const note = this.notes.find((candidate) => candidate.sessionId === session.id);
+    if (note !== undefined) {
+      note.state = 'signed-off';
+    }
+    this.removeSession(session.id);
+    this.startQueuedNotes();
   }
 
   /** Puts a finished agent in review: it stays seated and can take follow-ups. */
@@ -2322,7 +2453,7 @@ export class StudioCore {
     if (this.leaving.has(session.id)) {
       return refuse('This agent is already signed off.');
     }
-    if (session.state !== 'done' && session.state !== 'in-review') {
+    if (session.state !== 'done' && session.state !== 'in-review' && session.state !== 'error-recovery') {
       return refuse('Hand over once the agent has finished.');
     }
     if (session.roomId === null) {
@@ -2371,11 +2502,18 @@ export class StudioCore {
     const reviewer = builderNote?.reviewer || DEFAULT_REVIEWER;
 
     if (reviewer === DEFAULT_REVIEWER && engine === 'kiro-cli' && this.kiroCli.available) {
-      const wrote = (await this.adapter.ensureReviewerAgent?.()) ?? false;
+      // kiro-cli reads .kiro/agents from the folder it runs in, so the reviewer goes there.
+      const room = this.rooms.find((candidate) => candidate.id === roomId);
+      const folder = room?.external === true ? room.path : undefined;
+      const wrote = (await this.adapter.ensureReviewerAgent?.(folder)) ?? false;
       if (wrote) {
-        this.toast('Added .kiro/agents/semantic_reviewer.json to this workspace for the reviewer.');
+        this.toast(`Added .kiro/agents/semantic_reviewer.json to ${folder === undefined ? 'this workspace' : folder} for the reviewer.`);
         try {
-          this.personas = (await this.adapter.listPersonas?.()) ?? this.personas;
+          if (folder === undefined) {
+            this.personas = (await this.adapter.listPersonas?.()) ?? this.personas;
+          } else if (room !== undefined) {
+            this.personasByRoom = { ...this.personasByRoom, [room.id]: (await this.adapter.listPersonas?.(folder)) ?? [] };
+          }
         } catch {
           // The persona list refreshes the next time the task board opens.
         }
@@ -2438,11 +2576,11 @@ export class StudioCore {
   // ---- 3.2 Sessions. The protocol has no session message, so this code is not reached from
   // dispatch(). The note and demo paths (3.3, 3.4, 4.2) call createSession and hooksFor.
 
-  /** Adds a Session in the spawning state. A null roomId keeps it without a Room. */
-  private createSession(roomId: string | null, task: string, runner: Runner): Session {
+  /** Adds a Session in the spawning state. A null roomId keeps it without a Room. A given id seeds the familiar's look. */
+  private createSession(roomId: string | null, task: string, runner: Runner, givenId?: string): Session {
     this.sessionCount += 1;
     const session: Session = {
-      id: `session-${this.sessionCount}`,
+      id: givenId !== undefined && !this.sessions.some((other) => other.id === givenId) ? givenId : `session-${this.sessionCount}`,
       roomId,
       task,
       runner,
@@ -2496,6 +2634,9 @@ export class StudioCore {
           this.pushLog(session, summary);
         }
         this.denyAll(session.id);
+        if (this.outcomes.get(session.id) !== 'stopped') {
+          this.outcomes.set(session.id, 'ok');
+        }
         this.setState(session, 'done', summary);
         // A builder whose note asked for Build to Review calls its reviewer shortly after it succeeds.
         const note = this.notes.find((candidate) => candidate.sessionId === session.id);
@@ -2506,6 +2647,7 @@ export class StudioCore {
       fail: (message) => change((session) => {
         this.pushLog(session, message);
         this.denyAll(session.id);
+        this.outcomes.set(session.id, 'failed');
         this.setState(session, 'error-recovery', message);
       }),
     };
@@ -2532,6 +2674,10 @@ export class StudioCore {
     }
     if (state !== before && (state === 'done' || state === 'error-recovery')) {
       this.settled(session);
+    }
+    if (isStillWorking(before) && !isStillWorking(state)) {
+      // A seat is free, so the oldest queued note may start.
+      this.startQueuedNotes();
     }
   }
 

@@ -114,7 +114,8 @@ function handle(text: string, safety: ReturnType<typeof setTimeout>): void {
   // Baseline work comes before the append, so a line the core sees implies its baseline exists.
   if (cat === 'prompt') bumpTurn(sessionFolder(folder, sid));
   if (payload.hook_event_name === 'PreToolUse' && cat === 'write') {
-    baseline(folder, root, sid, paths);
+    // A path outside the root stays in the event for the host to place, but it has no baseline here.
+    baseline(folder, root, sid, paths.filter((rel) => !isOutside(rel)));
   }
   appendFileSync(join(folder, 'events.jsonl'), JSON.stringify(line) + '\n');
   exit();
@@ -191,6 +192,8 @@ function waitForDecision(folder: string, rid: string, sid: string): void {
       if (decision !== undefined) {
         clearInterval(timer);
         removeQuietly(decisionFile);
+        // 'pass': the host will not hold this request, so Kiro shows its own prompt.
+        if (decision === 'pass') return exit();
         process.stdout.write(answerFor(decision), () => exit());
         return;
       }
@@ -209,11 +212,11 @@ function waitForDecision(folder: string, rid: string, sid: string): void {
   }, POLL_MS);
 }
 
-/** The answer in a decision file, or undefined when the file is missing, invalid or has no answer. */
-function readDecision(file: string): 'allow' | 'deny' | undefined {
+/** The answer in a decision file, or undefined when the file is missing, invalid or has no answer. 'pass' means print nothing. */
+function readDecision(file: string): 'allow' | 'deny' | 'pass' | undefined {
   const value = readJson(file);
   const decision = isRecord(value) ? value.decision : undefined;
-  return decision === 'allow' || decision === 'deny' ? decision : undefined;
+  return decision === 'allow' || decision === 'deny' || decision === 'pass' ? decision : undefined;
 }
 
 /** The exact answer JSON from kiro-platform.md. */
@@ -238,8 +241,8 @@ function expire(
 
 /**
  * The target paths of a tool call, as paths relative to the workspace root with '/' separators.
- * Reads `path`, `file_path` and `paths`. A path that is outside the root, or is the root itself,
- * is dropped.
+ * Reads `path`, `file_path` and `paths`. A path outside the root is kept as an absolute path with
+ * '/' separators, so the host can decide its room. The root itself is dropped.
  */
 function targetPaths(toolInput: Record_, cwd: string, root: string): string[] {
   const raw: unknown[] = [toolInput.path, toolInput.file_path];
@@ -249,10 +252,19 @@ function targetPaths(toolInput: Record_, cwd: string, root: string): string[] {
   for (const value of raw) {
     if (typeof value !== 'string' || value === '') continue;
     const rel = relative(root, resolve(cwd, value));
-    if (rel === '' || isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep)) continue;
+    if (rel === '') continue;
+    if (isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep)) {
+      paths.push(resolve(cwd, value).split(sep).join('/'));
+      continue;
+    }
     paths.push(rel.split(sep).join('/'));
   }
   return paths;
+}
+
+/** True for a path that targetPaths kept as absolute: it starts with '/' or a drive letter. */
+function isOutside(path: string): boolean {
+  return path.startsWith('/') || /^[A-Za-z]:\//.test(path);
 }
 
 /** baselines/<sid>/ in the Runtime_Folder. The session id is cleaned to [A-Za-z0-9_-] and cut to 80 characters. */

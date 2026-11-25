@@ -41,6 +41,17 @@ type Layer =
   | { kind: 'dossier'; sessionId: string }
   | { kind: 'game'; gameId: string };
 
+/** The OS "reduce motion" preference applies until the user or the setting chooses. Every consumer then sees one value. */
+function withOsMotion(state: Snapshot): Snapshot {
+  if (state.prefs.reducedMotionSet === true || typeof window.matchMedia !== 'function') {
+    return state;
+  }
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    return state;
+  }
+  return { ...state, prefs: { ...state.prefs, reducedMotion: true } };
+}
+
 /**
  * Which layer closes first: the highest rank. A later panel (the ledger) gets a rank here and a
  * case in `render` below.
@@ -132,7 +143,7 @@ export function App() {
         return;
       }
       if (message.type === 'state:snapshot') {
-        setSnapshot(message.state);
+        setSnapshot(withOsMotion(message.state));
         return;
       }
       if (message.type === 'effect:focus-room') {
@@ -285,7 +296,13 @@ export function App() {
     restored.current = true;
     const saved = readCurtain(snapshot);
     if (saved.frozen) {
-      openLayer({ kind: 'game', gameId: gameById(saved.game)?.id ?? GAMES[0].id });
+      // The agent behind the curtain is gone after a reload, so the curtain goes too.
+      const alive = saved.info !== null && snapshot.sessions.some((session) => session.id === saved.info?.sessionId);
+      if (alive) {
+        openLayer({ kind: 'game', gameId: gameById(saved.game)?.id ?? GAMES[0].id });
+      } else {
+        send({ type: 'minigame:patch', game: MINIGAMES_SLICE, patch: { autoPause: false, paused: null } });
+      }
     }
   }, [snapshot, openLayer]);
 

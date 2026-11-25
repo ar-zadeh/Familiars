@@ -106,7 +106,7 @@
             "default",
             "spec"
           ],
-          "description": "Mode the studio starts in: default or spec. A later feature reads this setting."
+          "description": "Mode a new note starts in on the task board: default, or spec to run kiro-cli in spec mode. Each note can still change it."
         },
         "kiroFamiliars.trustAllTools": {
           "type": "boolean",
@@ -119,17 +119,17 @@
           "default": 4,
           "minimum": 1,
           "maximum": 6,
-          "description": "Most agents shown in focus at once, from 1 to 6. A later feature reads this setting."
+          "description": "Most agents that can work at once (the Rule of 4), from 1 to 6. A note started past the limit waits in the queue until a seat frees."
         },
         "kiroFamiliars.soundEnabled": {
           "type": "boolean",
           "default": true,
-          "description": "Plays the studio's sounds. A later feature reads this setting."
+          "description": "Plays the studio's sounds. The sound button in the top bar overrides it for this workspace."
         },
         "kiroFamiliars.reducedMotion": {
           "type": "boolean",
           "default": false,
-          "description": "Turns down most animation. A later feature reads this setting."
+          "description": "Turns down most animation. The Reduced motion item in the top bar menu overrides it for this workspace, and the operating system setting applies when neither is set."
         },
         "kiroFamiliars.approvalGate": {
           "type": "boolean",

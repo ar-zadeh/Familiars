@@ -74,6 +74,13 @@ function firstWorkspaceFolder(): vscode.WorkspaceFolder {
   return folder;
 }
 
+/** Throws a UserError in Restricted Mode, for the things that run kiro-cli or write to the workspace. */
+function requireTrust(what: string): void {
+  if (!vscode.workspace.isTrusted) {
+    throw new UserError(`Trust this workspace to ${what}. Restricted Mode only lets Kiro Familiars look around and run demo agents.`);
+  }
+}
+
 /** The text and last-modified time of one spec file. */
 interface SpecText {
   text: string;
@@ -208,7 +215,7 @@ async function isFolder(folder: string): Promise<boolean> {
  * Uses the bridge's own lookup, so the answer is what the bridge will find. Returns a sentence
  * about what will not work, or undefined when all is well.
  */
-function hookLinkWarning(folder: string, hooksRunning: boolean): string | undefined {
+function hookLinkWarning(folder: string, hooksRunning: boolean): { text: string; offerHooks: boolean } | undefined {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     return undefined;
@@ -219,10 +226,16 @@ function hookLinkWarning(folder: string, hooksRunning: boolean): string | undefi
   }
   const found = findRuntime(folder);
   if (found === undefined || !found.outside || runtimeFolder(workspace) !== found.folder) {
-    return `Kiro chats opened in that folder will not reach this window: the hook bridge could not find its heartbeat from ${folder}.`;
+    return {
+      text: `Kiro chats opened in that folder will not reach this window: the hook bridge could not find its heartbeat from ${folder}.`,
+      offerHooks: false,
+    };
   }
   if (!hasBridgeHooks(folder)) {
-    return `Kiro reads hooks from the folder a chat is opened in, and ${path.basename(folder) || folder} has no Kiro Familiars hooks. kiro-cli runs from this room work. To see Kiro chats there, install the hooks in that folder too.`;
+    return {
+      text: `Kiro reads hooks from the folder a chat is opened in, and ${path.basename(folder) || folder} has no Kiro Familiars hooks, so Kiro chats there will not show up. kiro-cli runs from this room work.`,
+      offerHooks: true,
+    };
   }
   return undefined;
 }
@@ -294,6 +307,7 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
     },
 
     async createFolder(folderPath: string): Promise<void> {
+      requireTrust('create folders');
       // The core already cleans room names. This check stops a name that would leave its parent.
       const name = path.basename(folderPath);
       if (name === '' || name === '.' || name === '..' || path.resolve(folderPath) !== path.resolve(path.dirname(folderPath), name)) {
@@ -334,16 +348,32 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
     },
 
     async checkHookLink(folder: string): Promise<string | undefined> {
-      return hookLinkWarning(path.resolve(folder), hookRuntime?.running === true);
+      const resolved = path.resolve(folder);
+      const warning = hookLinkWarning(resolved, hookRuntime?.running === true);
+      if (warning === undefined) {
+        return undefined;
+      }
+      if (warning.offerHooks) {
+        // A button installs the same hooks in that folder. The notification replaces the toast text.
+        void vscode.window
+          .showInformationMessage(warning.text, 'Connect hooks there too')
+          .then((choice) => (choice ? installer.connectHooks(context.extensionUri, resolved) : undefined));
+        return undefined;
+      }
+      return warning.text;
     },
 
     async openFile(relativePath: string, line?: number): Promise<void> {
-      const root = firstWorkspaceFolder();
-      const rootPath = path.resolve(root.uri.fsPath);
-      const target = path.resolve(rootPath, relativePath);
+      // With no folder open, only an absolute path inside an assigned room can be opened.
+      const workspace = vscode.workspace.workspaceFolders?.[0];
+      const rootPath = workspace ? path.resolve(workspace.uri.fsPath) : undefined;
+      if (rootPath === undefined && !path.isAbsolute(relativePath)) {
+        throw new UserError('Open a folder, or assign a room, to open files.');
+      }
+      const target = rootPath === undefined ? path.resolve(relativePath) : path.resolve(rootPath, relativePath);
       // A path that leaves the workspace folder is refused, unless it is inside a room folder the user assigned.
       const inRoom = outsideFolders.some((folder) => isInsidePath(folder, target));
-      if (!inRoom && target !== rootPath && !target.startsWith(rootPath + path.sep)) {
+      if (!inRoom && (rootPath === undefined || (target !== rootPath && !target.startsWith(rootPath + path.sep)))) {
         throw new UserError('That file is outside the workspace.');
       }
       // A zero-based line puts the cursor at column 0 of that line. Any other value is ignored.
@@ -385,6 +415,7 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
     },
 
     async writeTasksFile(folder: string, text: string): Promise<void> {
+      requireTrust('tick tasks.md');
       const failure = new UserError(`Could not write tasks.md in ${folder}.`);
       // The folder must be one name under .kiro/specs/, so the write cannot leave it.
       if (!isSingleFolderName(folder)) {
@@ -404,6 +435,7 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
     },
 
     startRunner(session, note, hooks, room, prepare): RunnerHandle {
+      requireTrust('launch kiro-cli');
       const config = readConfig();
       return startKiroCliRunner(session, note, hooks, {
         cliPath: config.kiroCliPath?.trim() || 'kiro-cli',
@@ -421,15 +453,19 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
       return probeKiroCli(readConfig().kiroCliPath?.trim() || 'kiro-cli');
     },
 
-    async listPersonas(): Promise<string[]> {
-      return listPersonas(firstWorkspaceFolder().uri.fsPath);
+    async listPersonas(folder?: string): Promise<string[]> {
+      // kiro-cli reads .kiro/agents from the folder it runs in: an outside room's own folder, else the workspace root.
+      if (folder !== undefined) {
+        return listPersonas(path.resolve(folder));
+      }
+      const root = vscode.workspace.workspaceFolders?.[0];
+      return root ? listPersonas(root.uri.fsPath) : [];
     },
 
-    async ensureReviewerAgent(): Promise<boolean> {
-      if (!vscode.workspace.isTrusted) {
-        throw new UserError('Trust this workspace so Kiro Familiars can add the reviewer agent.');
-      }
-      const dir = path.join(firstWorkspaceFolder().uri.fsPath, '.kiro', 'agents');
+    async ensureReviewerAgent(folder?: string): Promise<boolean> {
+      requireTrust('add the reviewer agent');
+      const base = folder !== undefined ? path.resolve(folder) : firstWorkspaceFolder().uri.fsPath;
+      const dir = path.join(base, '.kiro', 'agents');
       try {
         await fsp.mkdir(dir, { recursive: true });
         // Flag wx: an existing file is never overwritten.
@@ -486,13 +522,13 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
       };
     },
 
-    writeDecision(requestId: string, allow: boolean): void {
+    writeDecision(requestId: string, answer: boolean | 'pass'): void {
       try {
         const folder = vscode.workspace.workspaceFolders?.[0];
         if (!folder) {
           throw new Error('No workspace folder is open.');
         }
-        approvalGate.writeDecision(folder.uri.fsPath, requestId, allow);
+        approvalGate.writeDecision(folder.uri.fsPath, requestId, answer);
       } catch (error) {
         console.error('Kiro Familiars could not write an approval decision:', error);
         throw new UserError('Could not send your answer to Kiro. Try again.');

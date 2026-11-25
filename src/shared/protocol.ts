@@ -43,6 +43,8 @@ export type WebviewToHost =
   | { type: 'session:stop'; sessionId: string }
   | { type: 'session:signoff'; sessionId: string }
   | { type: 'session:keep'; sessionId: string }
+  /** Removes a failed agent without signing it off. Counts nothing and ticks nothing. */
+  | { type: 'session:dismiss'; sessionId: string }
   | { type: 'session:followup'; sessionId: string; text: string }
   | { type: 'session:handoff'; sessionId: string }
   /** Opens the diff of one file, or of the first changed file when path is left out. */
@@ -93,6 +95,7 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   'session:stop': true,
   'session:signoff': true,
   'session:keep': true,
+  'session:dismiss': true,
   'session:followup': true,
   'session:handoff': true,
   'review:diff': true,
