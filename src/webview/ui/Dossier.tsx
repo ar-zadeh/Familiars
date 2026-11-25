@@ -1,0 +1,243 @@
+// The dossier: a 392 px drawer for one familiar. Who it is, what it was asked, how full its
+// context window is, what it changed, and the buttons to answer it.
+
+import { useEffect, useState, type FormEvent } from 'react';
+import { send } from '../bridge';
+import { isStillWorking, roomStatus, STATUS_COLOURS } from '../../shared/status';
+import type { Runner, Session, Snapshot } from '../../shared/types';
+import { contextFill } from '../engine/placement';
+import { BurningCandle, CloseIcon, Lamp } from './glyphs';
+import { Portrait } from './Portrait';
+import { nameOf, sessionLabel } from '../../shared/roomText';
+import type { CSSProperties } from 'react';
+
+const RUNNER_LABEL: Record<Runner, string> = {
+  'kiro-cli': 'Kiro CLI',
+  'kiro-hook': 'Kiro IDE',
+  demo: 'Demo',
+};
+
+interface DossierProps {
+  snapshot: Snapshot;
+  sessionId: string;
+  onClose: () => void;
+}
+
+export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
+  const session = snapshot.sessions.find((candidate) => candidate.id === sessionId);
+  // A session that is signed off leaves the snapshot, and its dossier closes.
+  useEffect(() => {
+    if (!session) onClose();
+  }, [session, onClose]);
+  if (!session) return null;
+
+  const name = nameOf(session.id);
+  const room = snapshot.rooms.find((candidate) => candidate.id === session.roomId);
+  const note = snapshot.notes.find((candidate) => candidate.sessionId === session.id);
+  const status = roomStatus([session]);
+  const working = isStillWorking(session.state);
+  const waiting = session.state === 'waiting-approval';
+  const fill = contextFill(session);
+
+  const files = Object.keys(session.diff);
+  for (const file of session.touched) {
+    if (!files.includes(file)) files.push(file);
+  }
+  const added = Object.values(session.diff).reduce((sum, d) => sum + d.added, 0);
+  const removed = Object.values(session.diff).reduce((sum, d) => sum + d.removed, 0);
+  const hasDiff = Object.keys(session.diff).length > 0;
+  const report = session.log.length > 0 ? session.log[session.log.length - 1] : session.statusLine;
+
+  return (
+    <aside className="dossier ui-layer" role="complementary" aria-label={`Dossier of ${name}`}>
+      <header className="dossier-head">
+        <Portrait sessionId={session.id} />
+        <div className="dossier-who">
+          <h2 className="dossier-name">{name}</h2>
+          <p className="dossier-role">
+            {note?.persona || 'Builder'} &middot; {room ? room.name : 'no room'}/ &middot; {RUNNER_LABEL[session.runner]}
+          </p>
+          <span className="pill" style={{ '--lamp': STATUS_COLOURS[status] } as CSSProperties}>
+            <Lamp status={status} size={10} />
+            {sessionLabel(status)}
+          </span>
+        </div>
+        <button type="button" className="icon-close" aria-label="Close the dossier" onClick={onClose}>
+          <CloseIcon />
+        </button>
+      </header>
+
+      <div className="dossier-body">
+        <section className="dossier-section">
+          <h3 className="section-label">The task</h3>
+          <p className="dossier-task">{note?.title ?? session.task}</p>
+          {note && note.title !== note.prompt ? <p className="dossier-prompt">{note.prompt}</p> : null}
+        </section>
+
+        <section className="dossier-section dossier-context">
+          <BurningCandle fill={fill} />
+          <div>
+            <h3 className="section-label">Context window</h3>
+            <p className="dossier-big">{Math.round(fill * 100)}% full</p>
+            <p className="dossier-small">The candle burns down as the window fills.</p>
+          </div>
+        </section>
+
+        <section className="dossier-section">
+          <h3 className="section-label">Changes</h3>
+          {files.length === 0 ? (
+            <p className="dossier-small">No changes yet.</p>
+          ) : (
+            <p className="dossier-big">
+              <span className="plus">+{added}</span> / <span className="minus">&minus;{removed}</span>
+              <span className="dossier-across">
+                {' '}
+                across {files.length} {files.length === 1 ? 'file' : 'files'}
+              </span>
+            </p>
+          )}
+          <div className="dossier-buttons">
+            <button type="button" className="button-outline" disabled={!hasDiff} onClick={() => send({ type: 'review:diff', sessionId: session.id })}>
+              Open diff
+            </button>
+            <UndoButton disabled={!hasDiff} onConfirm={() => send({ type: 'review:undo', sessionId: session.id })} />
+          </div>
+        </section>
+
+        {files.length > 0 ? (
+          <section className="dossier-section">
+            <h3 className="section-label">Files touched</h3>
+            <ul className="files">
+              {files.map((file) => {
+                const stat = session.diff[file];
+                return (
+                  <li key={file}>
+                    <button type="button" className="file-link" onClick={() => send({ type: 'file:open', path: file })} title={`Open ${file}`}>
+                      {file}
+                    </button>
+                    {stat ? (
+                      <span className="file-stat">
+                        <span className="plus">+{stat.added}</span> <span className="minus">&minus;{stat.removed}</span>
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
+
+        <section className="dossier-section">
+          <h3 className="section-label">The agent&rsquo;s report</h3>
+          <p className="dossier-report">{report || 'Nothing to report yet.'}</p>
+        </section>
+
+        <section className="dossier-section">
+          <h3 className="section-label">Timeline</h3>
+          {session.log.length === 0 ? (
+            <p className="dossier-small">Nothing has been written yet.</p>
+          ) : (
+            <ol className="timeline">
+              {session.log.map((line, index) => (
+                <li key={index}>{line}</li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
+
+      <footer className="dossier-foot">
+        {waiting ? (
+          <div className="dossier-ask">
+            <p className="dossier-ask-text">
+              {name} asks to run <code>{session.pendingApproval?.command ?? 'a command'}</code>
+            </p>
+            <div className="dossier-buttons">
+              <button type="button" className="button-candle" onClick={() => send({ type: 'approval:answer', sessionId: session.id, allow: true })}>
+                Approve
+              </button>
+              <button type="button" className="button-outline button-rose" onClick={() => send({ type: 'approval:answer', sessionId: session.id, allow: false })}>
+                Deny
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <FollowUp sessionId={session.id} />
+
+        {!working ? (
+          <div className="dossier-buttons dossier-buttons-wrap">
+            <button type="button" className="button-candle" onClick={() => { send({ type: 'session:signoff', sessionId: session.id }); onClose(); }}>
+              Approve &amp; sign off
+            </button>
+            <button type="button" className="button-outline" onClick={() => send({ type: 'session:handoff', sessionId: session.id })}>
+              Hand to reviewer
+            </button>
+            <button type="button" className="button-ghost" onClick={() => { send({ type: 'session:keep', sessionId: session.id }); onClose(); }}>
+              Keep {name} at the table
+            </button>
+          </div>
+        ) : (
+          <div className="dossier-buttons">
+            <button type="button" className="button-outline button-rose" onClick={() => send({ type: 'session:stop', sessionId: session.id })}>
+              Stop agent
+            </button>
+          </div>
+        )}
+      </footer>
+    </aside>
+  );
+}
+
+/** Undo asks to be pressed twice. The second press sends the message. */
+function UndoButton({ disabled, onConfirm }: { disabled: boolean; onConfirm: () => void }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return undefined;
+    const id = window.setTimeout(() => setArmed(false), 4000);
+    return () => window.clearTimeout(id);
+  }, [armed]);
+  return (
+    <button
+      type="button"
+      className={`button-outline button-rose${armed ? ' button-armed' : ''}`}
+      disabled={disabled}
+      onClick={() => {
+        if (armed) {
+          setArmed(false);
+          onConfirm();
+        } else {
+          setArmed(true);
+        }
+      }}
+    >
+      {armed ? 'Confirm undo' : 'Undo'}
+    </button>
+  );
+}
+
+function FollowUp({ sessionId }: { sessionId: Session['id'] }) {
+  const [text, setText] = useState('');
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    const line = text.trim();
+    if (line === '') return;
+    send({ type: 'session:followup', sessionId, text: line });
+    setText('');
+  };
+  return (
+    <form className="followup" onSubmit={submit}>
+      <input
+        className="input"
+        type="text"
+        placeholder="A follow-up for the familiar"
+        aria-label="Follow-up prompt"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <button type="submit" className="button-outline" disabled={text.trim() === ''}>
+        Send
+      </button>
+    </form>
+  );
+}

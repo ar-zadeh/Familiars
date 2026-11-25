@@ -6,6 +6,29 @@ import type { HostAdapter } from './hostAdapter';
 
 /** The open Panel, or undefined when none is open. */
 let panel: vscode.WebviewPanel | undefined;
+/** True once the webview has sent ready, so it can take effects. */
+let webviewReady = false;
+/** A room to frame as soon as the webview can. Set by focusRoom. */
+let pendingRoomId: string | undefined;
+
+/** True while the Panel is open, visible and the active editor. */
+export function isPanelActive(): boolean {
+  return panel !== undefined && panel.visible && panel.active;
+}
+
+/** Opens the Panel and frames a room in it. The room is framed when the webview is ready. */
+export function focusRoom(extensionUri: vscode.Uri, core: StudioCore, host: HostAdapter, roomId: string): void {
+  pendingRoomId = roomId;
+  openPanel(extensionUri, core, host);
+  flushPendingRoom(host);
+}
+
+function flushPendingRoom(host: HostAdapter): void {
+  if (webviewReady && pendingRoomId !== undefined) {
+    host.post({ type: 'effect:focus-room', roomId: pendingRoomId });
+    pendingRoomId = undefined;
+  }
+}
 
 /**
  * Opens the Panel in the editor area, or reveals it when one is already open.
@@ -41,6 +64,7 @@ export function openPanel(extensionUri: vscode.Uri, core: StudioCore, host: Host
   // Registered before the HTML is set, so the reference clears on close even if a later step throws.
   created.onDidDispose(() => {
     panel = undefined;
+    webviewReady = false;
     host.attachPanel(undefined);
   });
 
@@ -50,6 +74,10 @@ export function openPanel(extensionUri: vscode.Uri, core: StudioCore, host: Host
   });
   webview.onDidReceiveMessage((message: unknown) => {
     core.handle(message);
+    if (typeof message === 'object' && message !== null && (message as { type?: unknown }).type === 'ready') {
+      webviewReady = true;
+      flushPendingRoom(host);
+    }
   });
 
   const parts: PanelHtmlParts = {

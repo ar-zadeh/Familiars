@@ -28,6 +28,13 @@ export type Slot = 0 | 1 | 2 | 3;
 
 export type NoteState = 'queued' | 'started' | 'signed-off';
 
+/** Which engine runs a note. Kiro CLI needs the runner, which is not connected yet. */
+export type Engine = 'kiro-cli' | 'demo';
+
+export type NoteMode = 'default' | 'spec';
+
+export type Ambience = 'off' | 'hearth' | 'rain';
+
 export interface Room {
   id: string;
   name: string;
@@ -46,6 +53,14 @@ export interface Note {
   state: NoteState;
   /** True lets the note start past the Rule of 4. */
   overdrive: boolean;
+  engine: Engine;
+  mode: NoteMode;
+  /** Name of an agent persona from .kiro/agents. Empty for the default agent. */
+  persona: string;
+  /** True asks for a reviewer to join the builder when it finishes. The handoff comes later. */
+  review: boolean;
+  /** The reviewer persona for a Build to Review handoff. */
+  reviewer: string;
   createdAt: number;
   sessionId?: string;
 }
@@ -95,6 +110,7 @@ export type GameStateMap = Record<string, Record<string, unknown>>;
 export interface Preferences {
   reducedMotion: boolean;
   soundEnabled: boolean;
+  ambience: Ambience;
 }
 
 /** Values of the kiroFamiliars settings declared in package.json. */
@@ -108,9 +124,30 @@ export interface Config {
   approvalGate: boolean;
 }
 
+export type NotificationKind = 'done' | 'error' | 'approval';
+
+/** A calling card: an agent finished, hit a snag or needs an answer. */
 export interface Notification {
   id: string;
+  kind: NotificationKind;
   text: string;
+  roomId: string;
+  sessionId: string;
+  /** First name of the agent. */
+  name: string;
+  task: string;
+  /** For approval cards, the command the agent wants to run. */
+  action?: string;
+  /** Milliseconds since the epoch. */
+  at: number;
+}
+
+/** Whether an engine can start runs right now. */
+export interface EngineInfo {
+  engine: Engine;
+  available: boolean;
+  /** Short reason shown when the engine is not available. */
+  note: string;
 }
 
 /** The complete state posted to the webview as one state:snapshot message. */
@@ -123,4 +160,11 @@ export interface Snapshot {
   stats: FocusStats;
   prefs: Preferences;
   config: Config;
+  engines: EngineInfo[];
+  /** Persona names found in .kiro/agents. Empty until that feature is built. */
+  personas: string[];
+  /** Workspace folders that are not rooms, so they can be pinned into a slot. */
+  otherFolders: string[];
+  /** Name of the workspace folder. */
+  workspaceName: string;
 }

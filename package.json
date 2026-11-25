@@ -43,8 +43,41 @@
       {
         "command": "kiroFamiliars.demoAgent",
         "title": "Kiro Familiars: Add Demo Agent"
+      },
+      {
+        "command": "kiroFamiliars.connectHooks",
+        "title": "Kiro Familiars: Connect Hooks"
+      },
+      {
+        "command": "kiroFamiliars.jumpToRoom",
+        "title": "Kiro Familiars: Jump to Room"
       }
     ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "kiroFamiliars.jumpToRoom",
+          "when": "false"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "kiroFamiliars",
+          "title": "Kiro Familiars",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "kiroFamiliars": [
+        {
+          "id": "kiroFamiliars.view",
+          "name": "Familiars"
+        }
+      ]
+    },
     "configuration": {
       "title": "Kiro Familiars",
       "properties": {

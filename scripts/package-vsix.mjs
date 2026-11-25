@@ -35,6 +35,7 @@ const REQUIRED_PATHS = [
   'dist/webview/assets/OFL-@fontsource+cormorant-garamond.txt',
   'dist/webview/assets/OFL-@fontsource+alegreya-sans.txt',
   'dist/webview/assets/OFL-@fontsource+jetbrains-mono.txt',
+  'media/activity.svg',
 ];
 
 // Optional: may be listed, but need not be. Its absence is not an error.

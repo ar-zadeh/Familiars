@@ -33,6 +33,9 @@ function createPreviewAdapter(target: Window): Adapter {
     async createFolder(): Promise<void> {
       // Nothing is written to disk in the preview. The core adds the Room itself.
     },
+    async openFile(path: string): Promise<void> {
+      target.postMessage({ type: 'effect:toast', text: `The preview cannot open ${path}.` }, target.location.origin);
+    },
     startRunner(session, _note, hooks) {
       // The preview has no kiro-cli, so every run is the demo runner.
       runnerStarts += 1;

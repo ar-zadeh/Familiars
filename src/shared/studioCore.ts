@@ -5,14 +5,18 @@
 import { startDemo } from './demoRunner';
 import { isWebviewMessage } from './protocol';
 import type { HostToWebview, WebviewToHost } from './protocol';
+import { generateCharacter } from './characterGen';
 import { SKIPPED, buildRooms, cleanRoomName, pinRoom, themeOf } from './rooms';
 import { isStillWorking } from './status';
 import type {
+  Ambience,
   Config,
+  EngineInfo,
   FocusStats,
   GameStateMap,
   Note,
   Notification,
+  NotificationKind,
   Preferences,
   Room,
   Runner,
@@ -50,6 +54,8 @@ export interface Adapter {
   listFolders(): Promise<{ rootName: string; folders: string[] }>;
   /** Creates a folder in the workspace. Rejects when the folder cannot be made. */
   createFolder(name: string): Promise<void>;
+  /** Opens a file of the workspace, given its path relative to the workspace root. Rejects when it cannot be opened. */
+  openFile(path: string): Promise<void>;
   /** Starts a runner for a session. The core applies the hooks' calls to state. */
   startRunner(session: Session, note: Note, hooks: RunnerHooks): RunnerHandle;
   /** Current kiroFamiliars settings. Missing values fall back to the defaults. */
@@ -87,7 +93,21 @@ const DEFAULT_CONFIG: Config = {
 const DEFAULT_PREFERENCES: Preferences = {
   reducedMotion: false,
   soundEnabled: true,
+  ambience: 'hearth',
 };
+
+const AMBIENCES: readonly Ambience[] = ['off', 'hearth', 'rain'];
+
+/** Calling cards kept at once. The webview shows the newest two. */
+const MAX_NOTIFICATIONS = 8;
+
+const DEFAULT_REVIEWER = 'semantic_reviewer';
+
+/** The kiro-cli runner is not connected yet, so only the demo engine can start runs. */
+const ENGINES: readonly EngineInfo[] = [
+  { engine: 'kiro-cli', available: false, note: 'not found' },
+  { engine: 'demo', available: true, note: '' },
+];
 
 /** Local day as YYYY-MM-DD. */
 function localDayKey(ms: number): string {
@@ -211,6 +231,10 @@ export class StudioCore {
 
   private rooms: Room[] = [];
   private roomsBuilt = false;
+  private rootName = '';
+  /** Top-level folders that can be rooms: no dot folders and none of the SKIPPED names. */
+  private folders: string[] = [];
+  private notificationCount = 0;
   private notes: Note[] = [];
   private sessions: Session[] = [];
   private notifications: Notification[] = [];
@@ -241,6 +265,12 @@ export class StudioCore {
       stats: this.stats,
       prefs: this.prefs,
       config: this.config(),
+      engines: [...ENGINES],
+      personas: [],
+      otherFolders: this.folders.filter(
+        (folder) => !this.rooms.some((room) => !room.isRoot && room.folder === folder),
+      ),
+      workspaceName: this.rootName,
     };
     return structuredClone(state);
   }
@@ -295,6 +325,9 @@ export class StudioCore {
       case 'room:pin':
         this.pinRoomTo(message.roomId, message.slot);
         return;
+      case 'room:pin-folder':
+        this.pinFolder(message.folder, message.slot);
+        return;
       case 'room:create':
         this.runAsync(() => this.createRoom(message.name));
         return;
@@ -321,7 +354,7 @@ export class StudioCore {
         this.patchGame(message.game, message.patch);
         return;
       case 'prefs:set':
-        this.setPrefs(message.reducedMotion);
+        this.setPrefs(message);
         return;
 
       // ---- 4.2 Demo: demo:add and approval:answer, with the demo count and the Rule of 4 bypass.
@@ -330,6 +363,45 @@ export class StudioCore {
         return;
       case 'approval:answer':
         this.answerApproval(message.sessionId, message.allow);
+        return;
+
+      // ---- Panels: calling cards, the dossier and the menu.
+      case 'notification:dismiss':
+        this.notifications = this.notifications.filter((card) => card.id !== message.id);
+        return;
+      case 'session:stop':
+        this.stopSession(message.sessionId);
+        return;
+      case 'session:signoff':
+        this.signOffSession(message.sessionId);
+        return;
+      case 'session:keep':
+        this.requireSession(message.sessionId);
+        this.dropNotifications(message.sessionId, ['done', 'error']);
+        return;
+      case 'session:followup':
+        this.followUp(message.sessionId, message.text);
+        return;
+      case 'session:handoff':
+        this.requireSession(message.sessionId);
+        this.toast('Handing work to a reviewer is coming soon.');
+        return;
+      case 'review:diff':
+        this.requireSession(message.sessionId);
+        this.toast('The diff view is coming soon.');
+        return;
+      case 'review:undo':
+        this.requireSession(message.sessionId);
+        this.toast('Undo is coming soon.');
+        return;
+      case 'file:open':
+        if (typeof message.path !== 'string' || message.path.trim() === '') {
+          throw new UserError('That file path is not valid.');
+        }
+        this.runAsync(() => this.adapter.openFile(message.path));
+        return;
+      case 'hooks:connect':
+        this.toast('Connecting Kiro hooks is coming soon.');
         return;
 
       default:
@@ -347,6 +419,10 @@ export class StudioCore {
       return;
     }
     const { rootName, folders } = await this.adapter.listFolders();
+    this.rootName = rootName;
+    this.folders = folders.filter(
+      (folder) => !folder.startsWith('.') && !(SKIPPED as readonly string[]).includes(folder),
+    );
     this.rooms = buildRooms(rootName, folders);
     this.roomsBuilt = true;
   }
@@ -362,6 +438,40 @@ export class StudioCore {
     this.rooms = pinRoom(this.rooms, roomId, slot as Slot);
   }
 
+  /**
+   * Pins a workspace folder that is not a room into a slot. A room that holds the slot steps
+   * out, and its folder joins the other folders. A room with agents or queued notes cannot step out.
+   */
+  private pinFolder(folder: unknown, slot: unknown): void {
+    if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 0 || slot > 3) {
+      throw new UserError('That slot does not exist. Pick a slot from 0 to 3.');
+    }
+    if (typeof folder !== 'string' || !this.folders.includes(folder)) {
+      throw new UserError('That folder is not in the workspace.');
+    }
+    if (this.rooms.some((room) => !room.isRoot && room.folder === folder)) {
+      throw new UserError('That folder is already a room.');
+    }
+    const holder = this.rooms.find((room) => room.slot === slot);
+    if (holder !== undefined) {
+      this.requireEmptyRoom(holder);
+    }
+    this.rooms = [
+      ...this.rooms.filter((room) => room.slot !== slot),
+      { id: `folder:${folder}`, name: folder, folder, slot: slot as Slot, theme: themeOf(folder), isRoot: false },
+    ];
+  }
+
+  /** Throws a UserError when a room still has agents or queued notes. */
+  private requireEmptyRoom(room: Room): void {
+    const busy =
+      this.sessions.some((session) => session.roomId === room.id) ||
+      this.notes.some((note) => note.roomId === room.id && note.state !== 'signed-off');
+    if (busy) {
+      throw new UserError(`${room.name} still has agents or notes. Finish them first.`);
+    }
+  }
+
   /** Creates the Room folder through the Adapter, then adds the Room to a free Slot. */
   private async createRoom(rawName: string): Promise<void> {
     const name = cleanRoomName(typeof rawName === 'string' ? rawName : '');
@@ -369,8 +479,11 @@ export class StudioCore {
     await this.adapter.createFolder(name);
     // Other messages can run while the folder is made, so the checks run again.
     const slot = this.freeSlotFor(name);
+    if (!this.folders.includes(name)) {
+      this.folders.push(name);
+    }
     this.rooms = [
-      ...this.rooms,
+      ...this.rooms.filter((room) => room.slot !== slot),
       {
         id: `folder:${name}`,
         name,
@@ -399,6 +512,12 @@ export class StudioCore {
     const taken = new Set(this.rooms.map((room) => room.slot));
     const free = ([0, 1, 2, 3] as const).find((slot) => !taken.has(slot));
     if (free === undefined) {
+      // The (root) room gives its slot to a new folder when nothing is happening in it.
+      const root = this.rooms.find((room) => room.isRoot);
+      if (root !== undefined) {
+        this.requireEmptyRoom(root);
+        return root.slot;
+      }
       throw new UserError('All four slots are taken. Move a room out of a slot first.');
     }
     return free;
@@ -415,6 +534,7 @@ export class StudioCore {
     }
     const title = typeof message.title === 'string' ? message.title.trim() : '';
     this.noteCount += 1;
+    const reviewer = typeof message.reviewer === 'string' ? message.reviewer.trim() : '';
     const note: Note = {
       id: `note-${this.noteCount}`,
       roomId: message.roomId,
@@ -422,6 +542,11 @@ export class StudioCore {
       prompt,
       state: 'queued',
       overdrive: message.overdrive === true,
+      engine: message.engine === 'demo' ? 'demo' : 'kiro-cli',
+      mode: message.mode === 'spec' ? 'spec' : 'default',
+      persona: typeof message.persona === 'string' ? message.persona.trim() : '',
+      review: message.review === true,
+      reviewer: reviewer !== '' ? reviewer : DEFAULT_REVIEWER,
       createdAt: this.adapter.now(),
     };
     this.notes.push(note);
@@ -493,10 +618,13 @@ export class StudioCore {
       }
     }
 
-    const session = this.createSession(note.roomId, note.prompt, 'kiro-cli');
+    const demo = note.engine === 'demo';
+    const session = this.createSession(note.roomId, note.prompt, demo ? 'demo' : 'kiro-cli');
     let handle: RunnerHandle;
     try {
-      handle = this.adapter.startRunner(session, note, this.hooksFor(session.id));
+      handle = demo
+        ? this.launchDemo(session)
+        : this.adapter.startRunner(session, note, this.hooksFor(session.id));
     } catch (error) {
       this.removeSession(session.id);
       throw error;
@@ -527,6 +655,7 @@ export class StudioCore {
   /** Removes a Session and cancels its runner. */
   private removeSession(sessionId: string): void {
     this.sessions = this.sessions.filter((session) => session.id !== sessionId);
+    this.notifications = this.notifications.filter((card) => card.sessionId !== sessionId);
     this.handles.get(sessionId)?.cancel();
     this.handles.delete(sessionId);
   }
@@ -552,6 +681,9 @@ export class StudioCore {
   private loadSaved(): void {
     this.games = gamesOf(this.adapter.load(KEYS.games));
     this.prefs = mergeDefaults(DEFAULT_PREFERENCES, this.adapter.load(KEYS.prefs));
+    if (!AMBIENCES.includes(this.prefs.ambience)) {
+      this.prefs.ambience = DEFAULT_PREFERENCES.ambience;
+    }
     const rawStats = this.adapter.load(KEYS.stats);
     this.stats = {
       ...mergeDefaults(emptyStats(this.adapter.now()), rawStats),
@@ -606,12 +738,23 @@ export class StudioCore {
     this.saveGames();
   }
 
-  /** Sets the reduced-motion preference. */
-  private setPrefs(reducedMotion: unknown): void {
-    if (typeof reducedMotion !== 'boolean') {
+  /** Sets the preferences that the message carries. A value of the wrong kind is refused. */
+  private setPrefs(message: Extract<WebviewToHost, { type: 'prefs:set' }>): void {
+    const { reducedMotion, soundEnabled, ambience } = message;
+    if (reducedMotion !== undefined && typeof reducedMotion !== 'boolean') {
       throw new UserError('That setting is not valid.');
     }
-    this.prefs = { ...this.prefs, reducedMotion };
+    if (soundEnabled !== undefined && typeof soundEnabled !== 'boolean') {
+      throw new UserError('That setting is not valid.');
+    }
+    if (ambience !== undefined && !AMBIENCES.includes(ambience)) {
+      throw new UserError('That setting is not valid.');
+    }
+    this.prefs = {
+      reducedMotion: reducedMotion ?? this.prefs.reducedMotion,
+      soundEnabled: soundEnabled ?? this.prefs.soundEnabled,
+      ambience: ambience ?? this.prefs.ambience,
+    };
     this.savePrefs();
   }
 
@@ -626,20 +769,26 @@ export class StudioCore {
     if (!this.rooms.some((room) => room.id === roomId)) {
       throw new UserError('That room is not on the map.');
     }
-    const demoIndex = this.demoCount + 1;
     const session = this.createSession(roomId, 'Demo agent', 'demo');
     let handle: RunnerHandle;
     try {
-      handle = startDemo(session, this.hooksFor(session.id), {
-        demoIndex,
-        setTimer: (fn, ms) => this.adapter.setTimer(fn, ms),
-      });
+      handle = this.launchDemo(session);
     } catch (error) {
       this.removeSession(session.id);
       throw error;
     }
-    this.demoCount = demoIndex;
     this.handles.set(session.id, handle);
+  }
+
+  /** Starts the demo runner for a session. The demo count is 1-based and includes this demo. */
+  private launchDemo(session: Session): RunnerHandle {
+    const demoIndex = this.demoCount + 1;
+    const handle = startDemo(session, this.hooksFor(session.id), {
+      demoIndex,
+      setTimer: (fn, ms) => this.adapter.setTimer(fn, ms),
+    });
+    this.demoCount = demoIndex;
+    return handle;
   }
 
   /** Forwards the user's answer to the session's runner. Only a session waiting for an answer accepts one. */
@@ -653,6 +802,126 @@ export class StudioCore {
       throw new UserError('That agent is not waiting for an answer.');
     }
     handle.answer(allow);
+  }
+
+  // ---- Calling cards and the dossier's actions.
+
+  private toast(text: string): void {
+    this.adapter.post({ type: 'effect:toast', text });
+  }
+
+  /** Finds a session by id. Throws a UserError when it is gone. */
+  private requireSession(sessionId: unknown): Session {
+    const session = this.sessions.find((candidate) => candidate.id === sessionId);
+    if (session === undefined) {
+      throw new UserError('That agent is gone.');
+    }
+    return session;
+  }
+
+  /** Removes a session's calling cards of the given kinds. */
+  private dropNotifications(sessionId: string, kinds: readonly NotificationKind[]): void {
+    this.notifications = this.notifications.filter(
+      (card) => !(card.sessionId === sessionId && kinds.includes(card.kind)),
+    );
+  }
+
+  /**
+   * Adds or removes calling cards when a session's state changed. Done, error and approval each
+   * get a card, and a card rings the room's bell. An approval card goes away when the answer comes.
+   */
+  private cardsForChange(session: Session, before: SessionState): void {
+    const after = session.state;
+    if (after === before) {
+      return;
+    }
+    if (before === 'waiting-approval') {
+      this.dropNotifications(session.id, ['approval']);
+    }
+    if (session.roomId === null) {
+      return;
+    }
+    if (after === 'waiting-approval') {
+      this.addNotification(session, 'approval', session.pendingApproval?.command);
+    } else if (after === 'done') {
+      this.addNotification(session, 'done');
+    } else if (after === 'error-recovery') {
+      this.addNotification(session, 'error');
+    }
+  }
+
+  private addNotification(session: Session, kind: NotificationKind, command?: string): void {
+    if (session.roomId === null) {
+      return;
+    }
+    const name = generateCharacter(session.id).firstName;
+    const note = this.notes.find((candidate) => candidate.sessionId === session.id);
+    const raw = note?.title ?? session.task;
+    const task = raw.length > 60 ? `${raw.slice(0, 59)}\u2026` : raw;
+    const action = command === undefined ? undefined : `run ${command}`;
+    const text =
+      kind === 'done'
+        ? `${name} has finished '${task}'`
+        : kind === 'error'
+          ? `${name} hit a snag on '${task}'`
+          : `${name} asks to ${action ?? 'continue'}`;
+    this.notificationCount += 1;
+    const card: Notification = {
+      id: `card-${this.notificationCount}`,
+      kind,
+      text,
+      roomId: session.roomId,
+      sessionId: session.id,
+      name,
+      task,
+      at: this.adapter.now(),
+    };
+    if (action !== undefined) {
+      card.action = action;
+    }
+    this.notifications = [...this.notifications, card].slice(-MAX_NOTIFICATIONS);
+    this.adapter.post({ type: 'effect:bell', roomId: session.roomId });
+  }
+
+  /** Stops a working agent. Its runner is cancelled and it waits at the table as done. */
+  private stopSession(sessionId: unknown): void {
+    const session = this.requireSession(sessionId);
+    if (!isStillWorking(session.state)) {
+      throw new UserError('That agent has already finished.');
+    }
+    this.handles.get(session.id)?.cancel();
+    this.handles.delete(session.id);
+    this.pushLog(session, 'Stopped by you.');
+    this.setState(session, 'done', 'Stopped by you');
+    this.dropNotifications(session.id, ['approval', 'error']);
+  }
+
+  /** Signs off a finished agent. When a note started it, the note is signed off too. */
+  private signOffSession(sessionId: unknown): void {
+    const session = this.requireSession(sessionId);
+    const note = this.notes.find((candidate) => candidate.sessionId === session.id);
+    if (note !== undefined) {
+      this.signOffNote(note.id);
+      return;
+    }
+    if (isStillWorking(session.state)) {
+      throw new UserError('This agent is still working. Sign off when it is done.');
+    }
+    if (session.roomId !== null) {
+      this.recordCompleted(session.roomId);
+    }
+    this.removeSession(session.id);
+  }
+
+  /** Logs a follow-up prompt. The runner cannot take it yet. */
+  private followUp(sessionId: unknown, text: unknown): void {
+    const session = this.requireSession(sessionId);
+    const line = typeof text === 'string' ? text.trim() : '';
+    if (line === '') {
+      throw new UserError('Write a follow-up first.');
+    }
+    this.pushLog(session, `You: ${line}`);
+    this.toast('Noted. Follow-ups reach the agent once the runner is connected.');
   }
 
   // ---- 3.2 Sessions. The protocol has no session message, so this code is not reached from
@@ -686,7 +955,9 @@ export class StudioCore {
       if (session === undefined) {
         return;
       }
+      const before = session.state;
       apply(session);
+      this.cardsForChange(session, before);
       this.emit();
     };
     return {

@@ -185,6 +185,7 @@ export class World {
 
   private visible = true;
   private externallyPaused = false;
+  private modal = false;
   private disposed = false;
   private readonly resizeObserver: ResizeObserver;
   private readonly intersectionObserver: IntersectionObserver | null;
@@ -238,6 +239,43 @@ export class World {
   /** Space the UI covers over the canvas, so the camera frames the free area. */
   setInsets(insets: Partial<Insets>): void {
     this.camera.setInsets(insets);
+  }
+
+  /** Frames one room, or toasts when its wing is closed. */
+  focusRoom(slot: Slot): void {
+    this.jumpToRoom(slot);
+  }
+
+  /** Frames the room of a familiar and walks the player to its table. */
+  visit(sessionId: string): void {
+    const actor = this.actors.get(sessionId);
+    if (!actor) {
+      return;
+    }
+    this.camera.focusRoom(actor.slot);
+    this.walkTo(actor.standAt ?? actor.pos, null);
+  }
+
+  /** Leaves room focus or the atrium for the overview. Returns false when there was nothing to leave. */
+  back(): boolean {
+    if (this.camera.mode === 'room' || this.camera.mode === 'atrium') {
+      this.camera.overview();
+      return true;
+    }
+    return false;
+  }
+
+  /** True while the camera frames one room or the atrium. */
+  isFocused(): boolean {
+    return this.camera.mode === 'room' || this.camera.mode === 'atrium';
+  }
+
+  /** While a modal panel is open, the world ignores the keyboard. */
+  setModal(open: boolean): void {
+    this.modal = open;
+    if (open) {
+      this.keys.clear();
+    }
   }
 
   /** Stops drawing, for example while a full-screen game is open. */
@@ -424,8 +462,11 @@ export class World {
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
       return;
     }
+    if (this.modal) {
+      return;
+    }
     // Keys pressed inside the debug drawer belong to the drawer.
-    if (target && typeof target.closest === 'function' && target.closest('.debug-drawer')) {
+    if (target && typeof target.closest === 'function' && target.closest('.debug-drawer, .ui-layer')) {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) {
@@ -472,9 +513,6 @@ export class World {
         e.preventDefault();
         this.goToNextDone(e.shiftKey ? -1 : 1);
         break;
-      case 'Escape':
-        this.closeTop();
-        break;
       default:
         break;
     }
@@ -518,12 +556,6 @@ export class World {
       return;
     }
     this.camera.focusRoom(slot);
-  }
-
-  private closeTop(): void {
-    if (this.camera.mode === 'room' || this.camera.mode === 'atrium') {
-      this.camera.overview();
-    }
   }
 
   /** Tab: the next familiar that is done, in snapshot order. */

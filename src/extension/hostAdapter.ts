@@ -2,6 +2,7 @@
 // the kiroFamiliars settings, the open panel, and timers. Only src/extension imports vscode.
 
 import * as vscode from 'vscode';
+import * as path from 'node:path';
 import { UserError } from '../shared/studioCore';
 import type { Adapter, RunnerHandle } from '../shared/studioCore';
 import type { HostToWebview } from '../shared/protocol';
@@ -93,6 +94,21 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
       }
       const root = firstWorkspaceFolder();
       await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(root.uri, name));
+    },
+
+    async openFile(relativePath: string): Promise<void> {
+      const root = firstWorkspaceFolder();
+      const rootPath = path.resolve(root.uri.fsPath);
+      const target = path.resolve(rootPath, relativePath);
+      // A path that leaves the workspace folder is refused.
+      if (target !== rootPath && !target.startsWith(rootPath + path.sep)) {
+        throw new UserError('That file is outside the workspace.');
+      }
+      try {
+        await vscode.window.showTextDocument(vscode.Uri.file(target), { preview: true, viewColumn: vscode.ViewColumn.Beside });
+      } catch {
+        throw new UserError(`Could not open ${relativePath}.`);
+      }
     },
 
     startRunner(): RunnerHandle {

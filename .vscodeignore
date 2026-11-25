@@ -11,3 +11,4 @@
 !dist/webview/assets/*.woff2
 !dist/webview/assets/OFL-*.txt
 !media/icon.png
+!media/activity.svg

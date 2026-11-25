@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { openPanel, closePanel } from './panel';
+import { openPanel, closePanel, focusRoom, isPanelActive } from './panel';
+import { FamiliarsView } from './familiarsView';
 import { createHostAdapter } from './hostAdapter';
 import { StudioCore } from '../shared/studioCore';
 import { isStillWorking, roomStatus } from '../shared/status';
@@ -30,8 +31,32 @@ export function activate(context: vscode.ExtensionContext): void {
   statusBarItem.text = statusBarText(core.getSnapshot());
   statusBarItem.show();
 
+  const view = new FamiliarsView(() => core.getSnapshot());
+  const viewRegistration = vscode.window.registerTreeDataProvider('kiroFamiliars.view', view);
+
+  // Cards that exist at start-up have been announced already.
+  const announced = new Set<string>(core.getSnapshot().notifications.map((card) => card.id));
+
   const unsubscribe = core.onChange((snapshot) => {
     statusBarItem.text = statusBarText(snapshot);
+    view.refresh();
+    for (const card of snapshot.notifications) {
+      if (announced.has(card.id)) {
+        continue;
+      }
+      announced.add(card.id);
+      // The calling card is already in front of the user when the panel is the active editor.
+      if (card.kind !== 'done' || isPanelActive()) {
+        continue;
+      }
+      const room = snapshot.rooms.find((candidate) => candidate.id === card.roomId);
+      const where = room ? ` in ${room.name}/` : '';
+      void vscode.window.showInformationMessage(`${card.text}${where}`, 'Jump to room').then((choice) => {
+        if (choice) {
+          void vscode.commands.executeCommand('kiroFamiliars.jumpToRoom', card.roomId);
+        }
+      });
+    }
   });
 
   const openCommand = vscode.commands.registerCommand('kiroFamiliars.open', () => {
@@ -52,6 +77,18 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
+  const jumpCommand = vscode.commands.registerCommand('kiroFamiliars.jumpToRoom', (roomId?: unknown) => {
+    if (typeof roomId === 'string') {
+      focusRoom(context.extensionUri, core, host, roomId);
+    } else {
+      openPanel(context.extensionUri, core, host);
+    }
+  });
+
+  const hooksCommand = vscode.commands.registerCommand('kiroFamiliars.connectHooks', () => {
+    void vscode.window.showInformationMessage('Connecting Kiro hooks is coming soon.');
+  });
+
   // Reads the workspace folders now, so the demo command has rooms. The core ignores a repeat.
   core.handle({ type: 'ready' });
 
@@ -61,6 +98,10 @@ export function activate(context: vscode.ExtensionContext): void {
     statusBarItem,
     openCommand,
     demoCommand,
+    jumpCommand,
+    hooksCommand,
+    viewRegistration,
+    view,
     panelDisposable,
     new vscode.Disposable(unsubscribe),
   );

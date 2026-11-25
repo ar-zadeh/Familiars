@@ -13,4 +13,20 @@
   --done: #93e2b6;
   --rose: #ff8da2;
   --spectral: #b9aaff;
+
+  --serif: 'Cormorant Garamond', Georgia, serif;
+  --sans: 'Alegreya Sans', 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', Consolas, monospace;
+
+  --ink-line: #150f13;
+  --parchment: linear-gradient(180deg, #f5ead2 0%, #e8d7b2 100%);
+  --parchment-text: #2b1d14;
+  --parchment-kicker: #8a6440;
+  --candle-button: linear-gradient(180deg, #f7c977 0%, #e09b3d 100%);
+  --candle-button-text: #24160c;
+  --seal-done: radial-gradient(circle at 35% 30%, #6fcf9c 0%, #2f7a55 55%, #1d5038 100%);
+  --seal-error: radial-gradient(circle at 35% 30%, #f0866c 0%, #b8402b 55%, #6e2217 100%);
+  --seal-approval: radial-gradient(circle at 35% 30%, #ffa7b8 0%, #d4566f 55%, #7d2a3d 100%);
+  --top-bar-height: 56px;
+  --drawer-width: 392px;
 }

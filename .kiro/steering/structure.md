@@ -17,7 +17,7 @@ src/
   bridge/      hookBridge.ts → dist/hook-bridge.cjs
 scripts/       quiet-check.mjs, package-vsix.mjs, preview-server.mjs
 tests/         *.test.ts, *.pbt.test.ts, fixtures/
-media/         the extension icon only
+media/         the extension icon and the Activity Bar icon
 .kiro/         steering, specs, hooks, agents, skills, settings (all committed)
 ```
 

@@ -1,27 +1,51 @@
 // Typed messages between the webview and the studio core. Both hosts use these unions.
 // Plain TypeScript: no vscode, no DOM, no node: imports.
 
-import type { Slot, Snapshot } from './types';
+import type { Ambience, Engine, NoteMode, Slot, Snapshot } from './types';
 
 /** Messages the webview sends to the host. The only way the webview asks for a change. */
 export type WebviewToHost =
   | { type: 'ready' }
   | { type: 'panel:open' }
   | { type: 'room:pin'; roomId: string; slot: Slot }
+  | { type: 'room:pin-folder'; folder: string; slot: Slot }
   | { type: 'room:create'; name: string }
-  | { type: 'note:create'; roomId: string; title?: string; prompt: string; startNow: boolean; overdrive?: boolean }
+  | {
+      type: 'note:create';
+      roomId: string;
+      title?: string;
+      prompt: string;
+      startNow: boolean;
+      overdrive?: boolean;
+      engine?: Engine;
+      mode?: NoteMode;
+      persona?: string;
+      review?: boolean;
+      reviewer?: string;
+    }
   | { type: 'note:start'; noteId: string }
   | { type: 'note:delete'; noteId: string }
   | { type: 'note:signoff'; noteId: string }
   | { type: 'demo:add'; roomId: string }
   | { type: 'approval:answer'; sessionId: string; allow: boolean }
-  | { type: 'prefs:set'; reducedMotion: boolean }
+  | { type: 'notification:dismiss'; id: string }
+  | { type: 'session:stop'; sessionId: string }
+  | { type: 'session:signoff'; sessionId: string }
+  | { type: 'session:keep'; sessionId: string }
+  | { type: 'session:followup'; sessionId: string; text: string }
+  | { type: 'session:handoff'; sessionId: string }
+  | { type: 'review:diff'; sessionId: string }
+  | { type: 'review:undo'; sessionId: string }
+  | { type: 'file:open'; path: string }
+  | { type: 'hooks:connect' }
+  | { type: 'prefs:set'; reducedMotion?: boolean; soundEnabled?: boolean; ambience?: Ambience }
   | { type: 'minigame:patch'; game: string; patch: Record<string, unknown> };
 
 /** Messages the host sends to the webview. */
 export type HostToWebview =
   | { type: 'state:snapshot'; state: Snapshot }
   | { type: 'effect:bell'; roomId: string }
+  | { type: 'effect:focus-room'; roomId: string }
   | { type: 'effect:toast'; text: string };
 
 /** Every type in WebviewToHost. The Record forces this table to list each one. */
@@ -29,6 +53,7 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   ready: true,
   'panel:open': true,
   'room:pin': true,
+  'room:pin-folder': true,
   'room:create': true,
   'note:create': true,
   'note:start': true,
@@ -36,6 +61,16 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   'note:signoff': true,
   'demo:add': true,
   'approval:answer': true,
+  'notification:dismiss': true,
+  'session:stop': true,
+  'session:signoff': true,
+  'session:keep': true,
+  'session:followup': true,
+  'session:handoff': true,
+  'review:diff': true,
+  'review:undo': true,
+  'file:open': true,
+  'hooks:connect': true,
   'prefs:set': true,
   'minigame:patch': true,
 };

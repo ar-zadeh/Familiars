@@ -1,36 +1,58 @@
 // Mounts the canvas world. It passes snapshots in and routes what the player uses to one function.
+// The App gets a small handle to frame rooms, visit a table and tell the world a modal is open.
 
-import { memo, useEffect, useRef } from 'react';
-import type { Snapshot } from '../../shared/types';
+import { memo, useEffect, useRef, type MutableRefObject } from 'react';
+import type { Slot, Snapshot } from '../../shared/types';
 import { World } from '../engine/world';
-import { openInteraction } from '../interactions';
+import type { Interaction } from '../engine/interactables';
+
+/** What the panels may ask of the world. None of it changes studio state. */
+export interface WorldHandle {
+  focusRoom(slot: Slot): void;
+  visit(sessionId: string): void;
+  /** Leaves room focus. Returns false when the camera was not framing a room. */
+  back(): boolean;
+  setModal(open: boolean): void;
+}
 
 interface WorldViewProps {
   snapshot: Snapshot | null;
   toast: (text: string) => void;
-  /** Screen pixels at the right edge that other UI covers. */
+  onInteract: (target: Interaction) => void;
+  handle: MutableRefObject<WorldHandle | null>;
+  /** Screen pixels at the edges that other UI covers. */
+  insetTop: number;
   insetRight: number;
 }
 
-export const WorldView = memo(function WorldView({ snapshot, toast, insetRight }: WorldViewProps) {
+export const WorldView = memo(function WorldView({ snapshot, toast, onInteract, handle, insetTop, insetRight }: WorldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const toastRef = useRef(toast);
   toastRef.current = toast;
+  const interactRef = useRef(onInteract);
+  interactRef.current = onInteract;
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const world = new World(canvas, {
-      onInteract: (target) => openInteraction(target, { toast: (text) => toastRef.current(text) }),
+      onInteract: (target) => interactRef.current(target),
       onToast: (text) => toastRef.current(text),
     });
     worldRef.current = world;
+    handle.current = {
+      focusRoom: (slot) => world.focusRoom(slot),
+      visit: (sessionId) => world.visit(sessionId),
+      back: () => world.back(),
+      setModal: (open) => world.setModal(open),
+    };
     return () => {
+      handle.current = null;
       world.dispose();
       worldRef.current = null;
     };
-  }, []);
+  }, [handle]);
 
   useEffect(() => {
     if (snapshot) {
@@ -39,8 +61,8 @@ export const WorldView = memo(function WorldView({ snapshot, toast, insetRight }
   }, [snapshot]);
 
   useEffect(() => {
-    worldRef.current?.setInsets({ right: insetRight });
-  }, [insetRight]);
+    worldRef.current?.setInsets({ top: insetTop, right: insetRight });
+  }, [insetTop, insetRight]);
 
   return (
     <div className="world">

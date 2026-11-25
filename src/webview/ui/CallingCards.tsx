@@ -1,0 +1,73 @@
+// Calling cards: the snapshot's notifications as parchment cards at the top centre. At most two
+// show, newest on top. They never hide on their own. Later dismisses a card.
+
+import { send } from '../bridge';
+import type { Notification, Snapshot } from '../../shared/types';
+import { Seal } from './glyphs';
+import { formatAgo, useNow } from './hooks';
+
+const MAX_VISIBLE = 2;
+
+interface CallingCardsProps {
+  snapshot: Snapshot;
+  onVisit: (card: Notification) => void;
+}
+
+export function CallingCards({ snapshot, onVisit }: CallingCardsProps) {
+  const now = useNow();
+  const cards = snapshot.notifications.slice(-MAX_VISIBLE).reverse();
+  if (cards.length === 0) return null;
+
+  return (
+    <div className="cards ui-layer" aria-live="polite">
+      {cards.map((card) => {
+        const room = snapshot.rooms.find((candidate) => candidate.id === card.roomId);
+        return (
+          <article key={card.id} className={`card card-${card.kind}`}>
+            <Seal kind={card.kind} />
+            <div className="card-body">
+              <p className="card-kicker">
+                {room ? room.name : 'a room'}/ &middot; {formatAgo(card.at, now)}
+              </p>
+              <p className="card-text">{card.text}</p>
+              {card.kind === 'approval' ? <p className="card-command">{card.action}</p> : null}
+              <div className="card-actions">
+                {card.kind === 'approval' ? (
+                  <>
+                    <button
+                      type="button"
+                      className="button-candle"
+                      onClick={() => send({ type: 'approval:answer', sessionId: card.sessionId, allow: true })}
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      className="button-paper button-paper-deny"
+                      onClick={() => send({ type: 'approval:answer', sessionId: card.sessionId, allow: false })}
+                    >
+                      Deny
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="button-candle" onClick={() => onVisit(card)}>
+                      Visit the table
+                    </button>
+                    <button
+                      type="button"
+                      className="button-paper"
+                      onClick={() => send({ type: 'notification:dismiss', id: card.id })}
+                    >
+                      Later
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
