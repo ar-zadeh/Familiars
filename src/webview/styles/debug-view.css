@@ -1,0 +1,133 @@
+/* Debug_View: plain debug surface. Data in mono, actions in the candle button, no card chrome. */
+
+.debug-view {
+  padding-bottom: 2rem;
+  margin-bottom: 2rem;
+  border-bottom: 1px solid var(--hair);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8125rem;
+  color: var(--bone-2);
+}
+
+.debug-title {
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 600;
+  font-size: 1.75rem;
+  color: var(--bone);
+  margin: 0 0 0.5rem;
+}
+
+.debug-heading {
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 600;
+  font-size: 1.25rem;
+  color: var(--brass);
+  margin: 1.5rem 0 0.5rem;
+}
+
+.debug-muted {
+  color: var(--muted);
+}
+
+.debug-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.debug-row {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--hair);
+}
+
+.debug-name {
+  color: var(--bone);
+}
+
+.debug-status {
+  color: var(--candle);
+}
+
+.debug-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+  border: 1px solid #150f13;
+  vertical-align: middle;
+}
+
+.debug-state {
+  margin-top: 0.25rem;
+}
+
+.debug-approval {
+  margin-top: 0.5rem;
+  color: var(--rose);
+}
+
+.debug-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.debug-form {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.debug-field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.debug-input {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8125rem;
+  color: var(--bone);
+  background: var(--ink-3);
+  border: 1px solid var(--hair-strong);
+  border-radius: 2px;
+  padding: 0.25rem 0.4rem;
+}
+
+.debug-button {
+  font-family: 'Alegreya Sans', sans-serif;
+  font-weight: 700;
+  font-size: 0.875rem;
+  color: #24160c;
+  background: linear-gradient(#f7c977, #e09b3d);
+  border: 2px solid #150f13;
+  border-radius: 2px;
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+}
+
+.debug-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.debug-button-deny {
+  color: var(--rose);
+  background: var(--ink-3);
+}
+
+.debug-details {
+  margin-top: 1.5rem;
+}
+
+.debug-pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--bone-2);
+  background: var(--ink-2);
+  border: 1px solid var(--hair);
+  padding: 0.5rem;
+  max-height: 24rem;
+  overflow: auto;
+}

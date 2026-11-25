@@ -23,7 +23,7 @@
     "test": "node esbuild.config.mjs --tests && node --test --test-reporter=dot dist-tests/*.test.cjs",
     "package": "node scripts/package-vsix.mjs",
     "check": "node scripts/quiet-check.mjs",
-    "preview": "node -e \"console.error('The browser preview is not available yet.'); process.exit(1)\""
+    "preview": "node scripts/preview-server.mjs"
   },
   "activationEvents": [
     "onStartupFinished"
@@ -39,6 +39,10 @@
       {
         "command": "kiroFamiliars.open",
         "title": "Kiro Familiars: Open"
+      },
+      {
+        "command": "kiroFamiliars.demoAgent",
+        "title": "Kiro Familiars: Add Demo Agent"
       }
     ],
     "configuration": {

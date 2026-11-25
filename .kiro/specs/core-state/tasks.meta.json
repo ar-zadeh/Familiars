@@ -1,0 +1,282 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Create `src/shared/types.ts` with the data models from design.md": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317477
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572320352
+      }
+    ],
+    "1.2 Create `src/shared/status.ts` with `isStillWorking`, `ROOM_STATUS_PRIORITY`, `roomStatus`, `STATUS_COLOURS`, `plaqueText` and `classifyTool`": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317485
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572353110
+      }
+    ],
+    "1.3 Create `src/shared/protocol.ts` with both message unions and `isWebviewMessage`": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317492
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572353195
+      }
+    ],
+    "2. Rooms module": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317499
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572395670
+      }
+    ],
+    "3.1 Create `src/shared/studioCore.ts` with the `Adapter` interface, `StudioCore` class, `emit()` snapshot posting, `handle()` dispatch with error toast, and `onChange` listener": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317506
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572443320
+      }
+    ],
+    "3.2 Add session handling: creation, state changes, log cap of 60, touched files, diff stats, runner hooks": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317512
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572517406
+      }
+    ],
+    "3.3 Add room handling (`init`, `room:pin`, `room:create`) and note handling (`note:create`, `note:start`, `note:delete`, `note:signoff`, queue auto-start)": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317519
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572581640
+      }
+    ],
+    "3.4 Add the Rule of 4 check in `startNote`, with the Overdrive bypass and the queue fallback": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317527
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572743635
+      }
+    ],
+    "3.5 Add persistence: versioned keys, `mergeDefaults`, `minigame:patch`, day-change reset, focus stat updates, `prefs:set`": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317534
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572782535
+      }
+    ],
+    "4.1 Create `src/shared/demoRunner.ts` with the chained timers, approval pause, approve and deny paths, fake diff counts, and `cancel()`": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317541
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572879101
+      }
+    ],
+    "4.2 Wire `demo:add` and `approval:answer` in the core, with the demo count and the Rule of 4 bypass": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317548
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572947643
+      }
+    ],
+    "5.1 Create `src/extension/hostAdapter.ts` from `workspaceState`, workspace folders and the `kiroFamiliars` configuration": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317554
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573016162
+      }
+    ],
+    "5.2 Update `src/extension/panel.ts` to route webview messages into the core and post snapshots": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317562
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573110298
+      }
+    ],
+    "5.3 Update `src/extension/extension.ts` and `package.json`: create the core, add the command `kiroFamiliars.demoAgent`, add the status bar item (\"N ready\" or \"N/M working\") that opens the panel": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317569
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573237634
+      }
+    ],
+    "6.1 Create `src/webview/bridge.ts` that sends messages and receives host messages in VS Code and in the preview": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317576
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572517428
+      }
+    ],
+    "6.2 Create `src/webview/ui/DebugView.tsx` and render it above `PlaceholderPage` in `main.tsx`": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317583
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573016559
+      }
+    ],
+    "7.1 Create `src/preview/browserHost.ts` with the in-memory adapter and the four sample rooms": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317590
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573016985
+      }
+    ],
+    "7.2 Add a `--preview` mode to `esbuild.config.mjs`, create `scripts/preview-server.mjs`, and set the `preview` script in `package.json`": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317597
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573110339
+      }
+    ],
+    "8.1 Run `npm run build` once and confirm it succeeds": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795572317604
+      },
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573295660
+      }
+    ],
+    "1. Shared types, protocol and status rules": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573383469
+      }
+    ],
+    "3. Studio core": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573383483
+      }
+    ],
+    "4. Demo runner": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573383495
+      }
+    ],
+    "5. Extension host wiring": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573383508
+      }
+    ],
+    "6. Webview debug view": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573383818
+      }
+    ],
+    "7. Browser preview": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573384268
+      }
+    ],
+    "8. Final check": [
+      {
+        "executionId": "771bfbda-97c4-40ee-85e3-0eb50185c005",
+        "chatSessionId": "sess_59e06471-97b5-489b-a72e-59b7a5cf08cf",
+        "timestamp": 1795573389065
+      }
+    ]
+  }
+}

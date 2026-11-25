@@ -1,6 +1,7 @@
 // esbuild.config.mjs: bundles the extension host and the webview into dist/.
 // No flag runs build mode. --watch runs watch mode. --tests runs tests mode,
-// which bundles tests/*.test.ts into dist-tests/.
+// which bundles tests/*.test.ts into dist-tests/. --preview runs preview mode,
+// which bundles the browser preview into dist/preview/ and leaves the rest of dist/ alone.
 // Every path resolves from the folder that holds this file.
 import {
   copyFileSync,
@@ -55,6 +56,27 @@ const htmlOptions = {
   entryPoints: { index: 'src/webview/index.html' },
   outdir: 'dist/webview',
   loader: { '.html': 'copy' },
+};
+
+// Browser preview bundle: one IIFE that holds the preview host and the webview. The entry is a
+// virtual file that imports the host first, so the host's message listener exists before the
+// webview sends its ready message. The bundle goes to dist/preview/ only.
+const previewOptions = {
+  absWorkingDir: root,
+  stdin: {
+    contents: "import './preview/browserHost';\nimport './webview/main';\n",
+    resolveDir: path.join(root, 'src'),
+    sourcefile: 'preview-entry.ts',
+    loader: 'ts',
+  },
+  outfile: 'dist/preview/bundle.js',
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2022',
+  jsx: 'automatic',
+  loader: { '.woff2': 'file' },
+  assetNames: 'assets/[name]',
 };
 
 // OFL licence copies for the bundled fonts. Each entry copies the LICENSE file of one
@@ -223,6 +245,28 @@ async function runWatch() {
   await htmlContext.watch();
 }
 
+// Preview mode: production build of the browser preview into dist/preview/. It clears only
+// that folder, so the extension's output in dist/ is kept. The page is the webview's
+// template with the bundle names filled in. {{CSP}} and {{NONCE}} stay in the file:
+// scripts/preview-server.mjs fills them, with a new nonce for each response.
+async function runPreview() {
+  const previewDir = path.join(root, 'dist', 'preview');
+  rmSync(previewDir, { recursive: true, force: true });
+
+  await build({
+    ...previewOptions,
+    minify: true,
+    define: { 'process.env.NODE_ENV': '"production"' },
+  });
+
+  const template = readFileSync(path.join(root, 'src', 'webview', 'index.html'), 'utf8');
+  const page = template
+    .replaceAll('{{STYLE_URI}}', () => 'bundle.css')
+    .replaceAll('{{SCRIPT_URI}}', () => 'bundle.js');
+  mkdirSync(previewDir, { recursive: true });
+  writeFileSync(path.join(previewDir, 'index.html'), page);
+}
+
 // Tests mode: bundles tests/*.test.ts into dist-tests/. It builds no other target.
 async function runTests() {
   rmSync(path.join(root, 'dist-tests'), { recursive: true, force: true });
@@ -255,13 +299,16 @@ async function runTests() {
 
 async function main() {
   const flags = new Set(process.argv.slice(2));
-  if (flags.has('--watch') && flags.has('--tests')) {
-    throw new Error('Pass --watch or --tests, not both.');
+  const modes = ['--watch', '--tests', '--preview'].filter((flag) => flags.has(flag));
+  if (modes.length > 1) {
+    throw new Error('Pass one of --watch, --tests or --preview.');
   }
   if (flags.has('--tests')) {
     await runTests();
   } else if (flags.has('--watch')) {
     await runWatch();
+  } else if (flags.has('--preview')) {
+    await runPreview();
   } else {
     await runBuild();
   }
