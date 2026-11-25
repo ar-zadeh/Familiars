@@ -72,6 +72,10 @@ export interface DiffStat {
 
 export interface PendingApproval {
   command: string;
+  /** One-line text such as "edit src/app.ts" or "run `npm test`". Set for hook approvals. */
+  action?: string;
+  /** Id of the approval request that the Bridge_Script is waiting on. */
+  requestId?: string;
 }
 
 export interface Session {

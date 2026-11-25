@@ -1,8 +1,11 @@
 import * as vscode from 'vscode';
-import { openPanel, closePanel, focusRoom, isPanelActive } from './panel';
+import { openPanel, closePanel, focusDossier, focusRoom, isPanelActive, isPanelOpen, onPanelStateChange } from './panel';
 import { FamiliarsView } from './familiarsView';
 import { createHostAdapter } from './hostAdapter';
 import { stopAllKiroRunners } from './kiroCliRunner';
+import { ApprovalNotifier } from './approvalGate';
+import * as installer from './hooks/installer';
+import { HookRuntime } from './hooks/runtime';
 import { StudioCore } from '../shared/studioCore';
 import { isStillWorking, roomStatus } from '../shared/status';
 import type { Snapshot } from '../shared/types';
@@ -10,6 +13,14 @@ import type { Snapshot } from '../shared/types';
 /** A room in the Demo_Agent picker. */
 interface RoomPick extends vscode.QuickPickItem {
   roomId: string;
+}
+
+/** The hook runtime of the active extension, so deactivate can stop it. */
+let activeRuntime: HookRuntime | undefined;
+
+/** The kiroFamiliars.approvalGate setting. Defaults to on, as package.json says. */
+function approvalGateSetting(): boolean {
+  return vscode.workspace.getConfiguration('kiroFamiliars').get<boolean>('approvalGate', true);
 }
 
 /** "N ready" while any session is done, otherwise "N/M working" with M from maxFocusSlots. */
@@ -86,9 +97,44 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   });
 
-  const hooksCommand = vscode.commands.registerCommand('kiroFamiliars.connectHooks', () => {
-    void vscode.window.showInformationMessage('Connecting Kiro hooks is coming soon.');
+  // Kiro hooks. The runtime writes the heartbeat and reads the event log while the hooks are installed.
+  const runtime = new HookRuntime({
+    root: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+    state: () => ({ approvalGate: approvalGateSetting(), panelOpen: isPanelOpen() }),
+    deliver: (event) => host.emitHookEvent(event),
   });
+  activeRuntime = runtime;
+  host.setHookRuntime(runtime);
+  if (installer.isInstalled()) {
+    runtime.start();
+  }
+
+  const connectCommand = vscode.commands.registerCommand('kiroFamiliars.connectHooks', async () => {
+    await host.connectHooks?.();
+  });
+
+  const removeCommand = vscode.commands.registerCommand('kiroFamiliars.removeHooks', async () => {
+    await host.removeHooks?.();
+  });
+
+  // The heartbeat reports the panel and the setting, so each change is written at once.
+  const panelStateSubscription = onPanelStateChange(() => runtime.refresh());
+  const settingSubscription = vscode.workspace.onDidChangeConfiguration((event) => {
+    if (event.affectsConfiguration('kiroFamiliars.approvalGate')) {
+      installer.syncApprovalHook();
+      runtime.refresh();
+    }
+  });
+
+  // An approval request raises a notification. Approve, Deny and Open answer through the core and the panel.
+  const notifier = new ApprovalNotifier(
+    (sessionId, allow) => core.handle({ type: 'approval:answer', sessionId, allow }),
+    (sessionId) => {
+      const roomId = core.getSnapshot().sessions.find((session) => session.id === sessionId)?.roomId ?? null;
+      focusDossier(context.extensionUri, core, host, roomId, sessionId);
+    },
+  );
+  const unsubscribeNotifier = core.onChange((snapshot) => notifier.update(snapshot));
 
   // Reads the workspace folders now, so the demo command has rooms. The core ignores a repeat.
   core.handle({ type: 'ready' });
@@ -100,14 +146,21 @@ export function activate(context: vscode.ExtensionContext): void {
     openCommand,
     demoCommand,
     jumpCommand,
-    hooksCommand,
+    connectCommand,
+    removeCommand,
+    panelStateSubscription,
+    settingSubscription,
     viewRegistration,
     view,
     panelDisposable,
     new vscode.Disposable(stopAllKiroRunners),
     new vscode.Disposable(unsubscribe),
+    new vscode.Disposable(unsubscribeNotifier),
   );
 }
 
-/** The subscriptions pushed in activate release everything, so there is nothing to do here. */
-export function deactivate(): void {}
+/** Stops the hook runtime, which deletes the heartbeat. The subscriptions pushed in activate release the rest. */
+export function deactivate(): void {
+  activeRuntime?.stop();
+  activeRuntime = undefined;
+}

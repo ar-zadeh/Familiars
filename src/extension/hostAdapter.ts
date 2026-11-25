@@ -5,17 +5,29 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { UserError } from '../shared/studioCore';
 import type { Adapter, RunnerHandle } from '../shared/studioCore';
+import type { BridgeEvent } from '../shared/hookEvents';
 import type { HostToWebview } from '../shared/protocol';
 import type { Config, EngineInfo } from '../shared/types';
 import { listPersonas, probeKiroCli, startKiroCliRunner } from './kiroCliRunner';
+import * as approvalGate from './approvalGate';
+import * as installer from './hooks/installer';
+import type { HookRuntime } from './hooks/runtime';
 
-/** The Adapter the extension host gives the core, plus a way to connect the open panel. */
+/** The Adapter the extension host gives the core, plus a way to connect the open panel and the hook runtime. */
 export interface HostAdapter extends Adapter {
   /**
    * Sets where post() sends messages: the open panel's postMessage, or undefined once the
    * panel closes. Messages posted while no panel is attached are dropped.
    */
   attachPanel(post: ((message: HostToWebview) => void) | undefined): void;
+  /**
+   * Gives the adapter the HookRuntime that connectHooks starts and removeHooks stops. The
+   * extension builds the runtime and passes it here. Until this is called, connect and remove
+   * only change files.
+   */
+  setHookRuntime(runtime: HookRuntime | undefined): void;
+  /** Delivers one hook event to every subscribed listener. The HookRuntime calls this for each event it reads. */
+  emitHookEvent(event: BridgeEvent): void;
 }
 
 const CONFIG_SECTION = 'kiroFamiliars';
@@ -56,6 +68,8 @@ function firstWorkspaceFolder(): vscode.WorkspaceFolder {
 /** Builds the core's Adapter on top of one extension context. */
 export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter {
   let panelPost: ((message: HostToWebview) => void) | undefined;
+  let hookRuntime: HookRuntime | undefined;
+  const hookListeners = new Set<(event: BridgeEvent) => void>();
 
   return {
     post(message: HostToWebview): void {
@@ -147,6 +161,60 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
 
     attachPanel(post: ((message: HostToWebview) => void) | undefined): void {
       panelPost = post;
+    },
+
+    setHookRuntime(runtime: HookRuntime | undefined): void {
+      hookRuntime = runtime;
+    },
+
+    emitHookEvent(event: BridgeEvent): void {
+      // Copy the set first, so a listener that unsubscribes during the call cannot skip another listener.
+      for (const listener of [...hookListeners]) {
+        try {
+          listener(event);
+        } catch (error) {
+          // One bad listener must not stop the runtime's watcher or the other listeners.
+          console.error('Kiro Familiars could not handle a hook event:', error);
+        }
+      }
+    },
+
+    onHookEvent(listener: (event: BridgeEvent) => void): () => void {
+      hookListeners.add(listener);
+      return () => {
+        hookListeners.delete(listener);
+      };
+    },
+
+    writeDecision(requestId: string, allow: boolean): void {
+      try {
+        const folder = vscode.workspace.workspaceFolders?.[0];
+        if (!folder) {
+          throw new Error('No workspace folder is open.');
+        }
+        approvalGate.writeDecision(folder.uri.fsPath, requestId, allow);
+      } catch (error) {
+        console.error('Kiro Familiars could not write an approval decision:', error);
+        throw new UserError('Could not send your answer to Kiro. Try again.');
+      }
+    },
+
+    async connectHooks(): Promise<void> {
+      const connected = await installer.connectHooks(context.extensionUri);
+      // The runtime is started only when connect succeeded, and never twice.
+      if (connected && hookRuntime && !hookRuntime.running) {
+        hookRuntime.start();
+      }
+    },
+
+    async removeHooks(): Promise<void> {
+      // Remove always stops the runtime and so deletes the heartbeat (Requirement 2.4), even when
+      // installer.removeHooks returned false or threw.
+      try {
+        await installer.removeHooks();
+      } finally {
+        hookRuntime?.stop();
+      }
     },
   };
 }

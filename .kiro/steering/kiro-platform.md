@@ -4,9 +4,9 @@ name: kiro-platform
 description: Kiro hook files and payloads, the PermissionRequest answer format, kiro-cli launch flags and stream-json events, and Kiro spec file conventions. Use when building or changing anything that talks to Kiro - the hook bridge or installer, the kiro-cli runner, the approval gate, spec parsing or check-off.
 ---
 
-# Kiro platform facts (Kiro IDE 1.5, kiro-cli 3.5)
+# Kiro platform facts (Kiro IDE 1.5, kiro-cli 3.6)
 
-Before relying on field names, record real payloads and streams with the `capture-kiro-fixtures` skill.
+Real payloads and streams are in `tests/fixtures/` (see its README). They override anything below that disagrees.
 
 ## Hooks
 - Files: `.kiro/hooks/<name>.json` with this shape:
@@ -15,12 +15,16 @@ Before relying on field names, record real payloads and streams with the `captur
   - `action` is `{ "type": "command", "command" }` or `{ "type": "agent", "prompt" }`.
 - Triggers: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, PreTaskExec, PostTaskExec, Stop, PostFileCreate, PostFileSave, PostFileDelete, PreCompact, PostCompact. The CLI also has SessionEnd.
 - `matcher` is a regex on the tool id, a category (`read`, `write`, `shell`, `web`, `spec`), `@mcp` for MCP tools, or `@<server>` for one server. Use one PreToolUse hook per category and pass the category to the bridge as an argument, so the bridge never guesses from tool names.
-- Command hooks run in the project root and get JSON on stdin, with snake_case fields: `hook_event_name`, `cwd`, `session_id`, `tool_name`, `tool_input`, and `permission` on PermissionRequest. The UserPromptSubmit prompt is in the `USER_PROMPT` environment variable. The file path inside `tool_input` varies: `path`, `file_path`, `filePath`, `target_path` or `paths[]`.
+- Command hooks get JSON on stdin with snake_case fields: `hook_event_name`, `cwd` (absolute workspace root), `session_id` (`sess_<uuid>`, the same id the kiro-cli stream uses), `tool_name`, `tool_input`, and `permission` on PermissionRequest. PostToolUse adds `tool_response` (a string).
+- The UserPromptSubmit prompt is `payload.prompt`. The `USER_PROMPT` environment variable was not set.
+- Tool ids are the agent's own (`read_file`, `str_replace`, `execute_pwsh`), so classify by hook category. File paths are `tool_input.path`, relative to `cwd`. Shell commands are `tool_input.command`. Other key names (`file_path`, `paths[]`) were not seen; accept them but don't rely on them.
+- PreTaskExec and PostTaskExec were never recorded: a plain chat prompt doesn't fire them.
 - Exit 0 adds stdout to the agent's context, so the bridge prints nothing. A non-zero exit can block PreToolUse and UserPromptSubmit, so the bridge always exits 0. Command hooks cost no credits; agent hooks do.
 - File triggers also fire on the user's own saves, and may carry no session id. Drop events without a session id.
 
 ## PermissionRequest (the approval gate)
-- It fires only when Kiro would really show a permission prompt (IDE 1.4.236 or later, CLI 3.4.0 or later). Give the hook `"timeout": 600`.
+- It fires when Kiro would show a permission prompt (IDE 1.4.236 or later, CLI 3.4.0 or later), **including under `--trust-all-tools`**: the shell fixture comes from a trust-all run. So the flag doesn't keep a launched run out of the gate. The bridge must skip approval itself for our own runs when trustAllTools is on (the runner passes that in the environment). Give the hook `"timeout": 600`.
+- Payload: `tool_name`, `tool_input` and `permission`. `permission` is `{capability: "shell", resource: <command>, command: <command>}` or `{capability: "fs_write", resource: <relative path>}`.
 - Answer on stdout and exit 0:
   - allow: `{"hookSpecificOutput":{"decision":{"behavior":"allow"}}}`;
   - deny: `{"hookSpecificOutput":{"decision":{"behavior":"deny","message":"Denied from Kiro Familiars"}}}`;
@@ -35,16 +39,13 @@ Before relying on field names, record real payloads and streams with the `captur
   `kiro-cli chat --v3 --output-format stream-json --trust-workspace [--trust-all-tools] [--mode spec] [--agent <name>] [--resume-id <id>] "<prompt>"`
 - Always pass `--v3`. Without it, stream-json falls back to engine v2, which has no spec mode, no `--trust-workspace` and no PermissionRequest. Exit code 4 means the agent doesn't offer the requested mode.
 - stream-json gives one JSON object per line; ignore lines that aren't JSON:
+  - Every line is an envelope `{"type", "data": {...}}`. Nothing but `type` and `data` is at the top level.
   - `runStarted`;
-  - `runFinished` with `{sessionId, status, finalText, error}`;
-  - `error` with `{message}`;
-  - `sessionUpdate` with `{sessionId, update: {sessionUpdate, …}}`, where `sessionUpdate` is one of:
-    - `agent_message_chunk`;
-    - `agent_thought_chunk`;
-    - `plan`;
-    - `tool_call` or `tool_call_update`, with `kind`, `status`, `title`, `locations[].path` and `rawInput`;
-    - `session_info_update`, which carries context usage when `_meta.kiro.kind === 'context_usage'` (`usagePercentage`);
-    - `turn_start`.
+  - `runFinished` with `data: {sessionId, status, stopReason, finalText, finalTextTruncated}`. `status` was `success` even when every write was denied, so don't read it as proof of work;
+  - `sessionUpdate` with `data: {sessionId, update: {sessionUpdate, …}}`, where `sessionUpdate` is one of: `agent_message_chunk`, `agent_thought_chunk` (text in `content.text`), `tool_call`, `tool_call_update`, `session_info_update`, `config_option_update`, `available_commands_update`.
+  - `tool_call` has `toolCallId`, `kind`, `title` and `rawInput`. `tool_call_update` has `status` (`pending`, `in_progress`, `completed`, `failed`) but no `kind`, so remember `kind` by `toolCallId`. `locations[].path` is absolute. `execute` calls have no `locations`.
+  - A denied tool ends as `tool_call_update` with `status: "failed"`. The run carries on.
+  - `session_info_update` hides its meaning in `_meta.kiro.kind`: `context_usage` (`usagePercentage`, 0 to 100), `focus_update`, `turn_start`, `turn_end`, `hook_update` and others. A permission ask is `_meta.kiro.pendingInteraction` (`toolCallId`, `interactionType: "tool_approval"`), followed by `focus_update` with `status: "waiting_on_user"`.
 - Classify tool activity by the ACP `kind`, or by the hook category:
   - read, search, fetch: reading;
   - edit, delete, move: editing;

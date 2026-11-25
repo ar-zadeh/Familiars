@@ -2,11 +2,18 @@
 // show, newest on top. They never hide on their own. Later dismisses a card.
 
 import { send } from '../bridge';
-import type { Notification, Snapshot } from '../../shared/types';
+import { nameOf } from '../../shared/roomText';
+import type { Notification, PendingApproval, Snapshot } from '../../shared/types';
 import { Seal } from './glyphs';
 import { formatAgo, useNow } from './hooks';
 
 const MAX_VISIBLE = 2;
+
+/** The request text of an approval card: its action, or "run <command>" for demo approvals. */
+function approvalText(pending: PendingApproval | undefined, card: Notification): string {
+  if (pending !== undefined) return pending.action ?? `run ${pending.command}`;
+  return card.action ?? 'continue';
+}
 
 interface CallingCardsProps {
   snapshot: Snapshot;
@@ -22,6 +29,7 @@ export function CallingCards({ snapshot, onVisit }: CallingCardsProps) {
     <div className="cards ui-layer" aria-live="polite">
       {cards.map((card) => {
         const room = snapshot.rooms.find((candidate) => candidate.id === card.roomId);
+        const session = snapshot.sessions.find((candidate) => candidate.id === card.sessionId);
         return (
           <article key={card.id} className={`card card-${card.kind}`}>
             <Seal kind={card.kind} />
@@ -29,8 +37,11 @@ export function CallingCards({ snapshot, onVisit }: CallingCardsProps) {
               <p className="card-kicker">
                 {room ? room.name : 'a room'}/ &middot; {formatAgo(card.at, now)}
               </p>
-              <p className="card-text">{card.text}</p>
-              {card.kind === 'approval' ? <p className="card-command">{card.action}</p> : null}
+              <p className="card-text">
+                {card.kind === 'approval'
+                  ? `${nameOf(card.sessionId)} asks to ${approvalText(session?.pendingApproval, card)}`
+                  : card.text}
+              </p>
               <div className="card-actions">
                 {card.kind === 'approval' ? (
                   <>

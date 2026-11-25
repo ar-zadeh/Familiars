@@ -118,3 +118,29 @@ export function pinRoom(rooms: readonly Room[], roomId: string, slot: Slot): Roo
     return { ...room };
   });
 }
+
+/**
+ * The room that owns a workspace-relative path with `/` separators. A folder room matches when
+ * the path equals its folder or starts with `folder/`, compared case-insensitively. The longest
+ * matching folder wins. With no folder match, the (root) room is returned, or `undefined` when
+ * there is none.
+ */
+export function roomForPath(rooms: readonly Room[], relPath: string): Room | undefined {
+  const target = relPath.toLowerCase();
+  let best: Room | undefined;
+  let bestLength = -1;
+  for (const room of rooms) {
+    if (room.isRoot) {
+      continue;
+    }
+    const folder = room.folder.toLowerCase();
+    if (target !== folder && !target.startsWith(`${folder}/`)) {
+      continue;
+    }
+    if (folder.length > bestLength) {
+      best = room;
+      bestLength = folder.length;
+    }
+  }
+  return best ?? rooms.find((room) => room.isRoot);
+}

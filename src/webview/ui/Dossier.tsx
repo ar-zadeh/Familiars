@@ -4,7 +4,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { send } from '../bridge';
 import { isStillWorking, roomStatus, STATUS_COLOURS } from '../../shared/status';
-import type { Runner, Session, Snapshot } from '../../shared/types';
+import type { PendingApproval, Runner, Session, Snapshot } from '../../shared/types';
 import { contextFill } from '../engine/placement';
 import { BurningCandle, CloseIcon, Lamp } from './glyphs';
 import { Portrait } from './Portrait';
@@ -16,6 +16,12 @@ const RUNNER_LABEL: Record<Runner, string> = {
   'kiro-hook': 'Kiro IDE',
   demo: 'Demo',
 };
+
+/** The request text of a pending approval: its action, or "run <command>" for demo approvals. */
+function approvalText(pending: PendingApproval | undefined): string {
+  if (pending === undefined) return 'continue';
+  return pending.action ?? `run ${pending.command}`;
+}
 
 interface DossierProps {
   snapshot: Snapshot;
@@ -150,7 +156,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
         {waiting ? (
           <div className="dossier-ask">
             <p className="dossier-ask-text">
-              {name} asks to run <code>{session.pendingApproval?.command ?? 'a command'}</code>
+              {name} asks to {approvalText(session.pendingApproval)}
             </p>
             <div className="dossier-buttons">
               <button type="button" className="button-candle" onClick={() => send({ type: 'approval:answer', sessionId: session.id, allow: true })}>

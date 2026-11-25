@@ -105,3 +105,45 @@ export function classifyTool(nameOrKind: string): ToolKind {
   }
   return 'thinking';
 }
+
+/**
+ * The tool kind for a hook category. Classifies by category only, never by tool name or title:
+ * `read` and `web` read, `write` edits, `shell` runs a command. Any other category is thinking.
+ */
+export function hookToolKind(category: string): ToolKind {
+  switch (category) {
+    case 'read':
+    case 'web':
+      return 'reading';
+    case 'write':
+      return 'editing';
+    case 'shell':
+      return 'running-command';
+    default:
+      return 'thinking';
+  }
+}
+
+const COMMAND_MAX = 60;
+
+function shortCommand(command: string): string {
+  const first = command.split(/\r?\n/)[0].replace(/\s+/g, ' ').trim();
+  return first.length > COMMAND_MAX ? `${first.slice(0, COMMAND_MAX - 1)}\u2026` : first;
+}
+
+/**
+ * The status line for a tool activity. `file` is the path to show, `command` the command to show.
+ * Thinking has no target.
+ */
+export function toolStatusLine(kind: ToolKind, target: { file?: string; command?: string } = {}): string {
+  switch (kind) {
+    case 'reading':
+      return target.file ? `Reading ${target.file}` : 'Reading the code';
+    case 'editing':
+      return target.file ? `Editing ${target.file}` : 'Editing files';
+    case 'running-command':
+      return target.command ? `Running \`${shortCommand(target.command)}\`` : 'Running a command';
+    case 'thinking':
+      return 'Thinking it through';
+  }
+}

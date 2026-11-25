@@ -57,7 +57,8 @@ export class FamiliarsView implements vscode.TreeDataProvider<Node> {
       return [
         { kind: 'action', label: 'Open the panel', icon: 'eye', command: 'kiroFamiliars.open' },
         { kind: 'action', label: 'Run a demo agent', icon: 'play', command: 'kiroFamiliars.demoAgent' },
-        { kind: 'action', label: 'Connect hooks', icon: 'plug', command: 'kiroFamiliars.connectHooks' },
+        { kind: 'action', label: 'Connect Kiro hooks', icon: 'plug', command: 'kiroFamiliars.connectHooks' },
+        { kind: 'action', label: 'Remove Kiro hooks', icon: 'debug-disconnect', command: 'kiroFamiliars.removeHooks' },
         { kind: 'rooms' },
       ];
     }

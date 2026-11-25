@@ -5,6 +5,9 @@
 import { classifyTool } from '../shared/status';
 import type { ToolKind } from '../shared/status';
 
+// The status line moved to shared/status.ts. Re-exported so existing imports keep working.
+export { toolStatusLine } from '../shared/status';
+
 export type ToolStatus = 'pending' | 'in_progress' | 'completed' | 'failed';
 
 export type StreamEvent =
@@ -252,26 +255,3 @@ export function summaryOf(finalText: string): string {
   return first.length > SUMMARY_MAX ? `${first.slice(0, SUMMARY_MAX - 1)}\u2026` : first;
 }
 
-const COMMAND_MAX = 60;
-
-function shortCommand(command: string): string {
-  const first = command.split(/\r?\n/)[0].replace(/\s+/g, ' ').trim();
-  return first.length > COMMAND_MAX ? `${first.slice(0, COMMAND_MAX - 1)}\u2026` : first;
-}
-
-/**
- * The status line for a tool activity. `file` is the path to show, `command` the command to show.
- * Thinking has no target.
- */
-export function toolStatusLine(kind: ToolKind, target: { file?: string; command?: string } = {}): string {
-  switch (kind) {
-    case 'reading':
-      return target.file ? `Reading ${target.file}` : 'Reading the code';
-    case 'editing':
-      return target.file ? `Editing ${target.file}` : 'Editing files';
-    case 'running-command':
-      return target.command ? `Running \`${shortCommand(target.command)}\`` : 'Running a command';
-    case 'thinking':
-      return 'Thinking it through';
-  }
-}

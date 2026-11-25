@@ -95,7 +95,18 @@ export function RoomMenu({ snapshot, onNewRoomFolder }: RoomMenuProps) {
                   close();
                 }}
               >
-                Connect hooks
+                Connect Kiro hooks
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item"
+                onClick={() => {
+                  send({ type: 'hooks:remove' });
+                  close();
+                }}
+              >
+                Remove Kiro hooks
               </button>
             </>
           ) : view.name === 'pin' ? (

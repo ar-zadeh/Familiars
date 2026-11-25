@@ -1,7 +1,8 @@
-// esbuild.config.mjs: bundles the extension host and the webview into dist/.
+// esbuild.config.mjs: bundles the extension host, the webview and the hook bridge into dist/.
 // No flag runs build mode. --watch runs watch mode. --tests runs tests mode,
-// which bundles tests/*.test.ts into dist-tests/. --preview runs preview mode,
-// which bundles the browser preview into dist/preview/ and leaves the rest of dist/ alone.
+// which bundles tests/*.test.ts into dist-tests/ and the hook bridge into dist/hook-bridge.cjs.
+// --preview runs preview mode, which bundles the browser preview into dist/preview/ and leaves
+// the rest of dist/ alone.
 // Every path resolves from the folder that holds this file.
 import {
   copyFileSync,
@@ -30,6 +31,19 @@ const extensionOptions = {
   target: 'node18',
   external: ['vscode'],
   metafile: true,
+};
+
+// Hook bridge: the Bridge_Script that Kiro runs for each hook event. It bundles only Node
+// built-ins and the two shared helper files, so it has no metafile and no notices entry.
+// Each mode adds its own minify setting.
+const bridgeOptions = {
+  absWorkingDir: root,
+  entryPoints: ['src/bridge/hookBridge.ts'],
+  outfile: 'dist/hook-bridge.cjs',
+  bundle: true,
+  format: 'cjs',
+  platform: 'node',
+  target: 'node18',
 };
 
 // Webview bundle: one IIFE. Font files go to assets/. Each mode adds its own
@@ -99,18 +113,6 @@ const oflCopies = [
     target: 'OFL-@fontsource+jetbrains-mono.txt',
   },
 ];
-
-// Writes the hook bridge placeholder, dist/hook-bridge.cjs. esbuild does not build
-// this file. Build and watch mode call this after they clear dist/. mkdirSync
-// creates dist/ when esbuild has not written it yet.
-function writeHookBridgePlaceholder() {
-  const distDir = path.join(root, 'dist');
-  mkdirSync(distDir, { recursive: true });
-  writeFileSync(
-    path.join(distDir, 'hook-bridge.cjs'),
-    '// Kiro Familiars hook bridge: added in a later spec.\n',
-  );
-}
 
 // Copies the OFL licence of each font package into dist/webview/assets/. Build mode
 // calls this after the webview and HTML builds. mkdirSync creates the assets folder
@@ -209,9 +211,10 @@ function writeThirdPartyNotices(extensionMeta, webviewMeta) {
 async function runBuild() {
   // Clear the previous output, so no stale file stays in dist/.
   rmSync(path.join(root, 'dist'), { recursive: true, force: true });
-  writeHookBridgePlaceholder();
 
   const extensionResult = await build({ ...extensionOptions, minify: true });
+
+  await build({ ...bridgeOptions, minify: true });
 
   const webviewResult = await build({
     ...webviewOptions,
@@ -230,9 +233,9 @@ async function runBuild() {
 // per target. Each context rebuilds on save, and the process keeps running.
 async function runWatch() {
   rmSync(path.join(root, 'dist'), { recursive: true, force: true });
-  writeHookBridgePlaceholder();
 
   const extensionContext = await context({ ...extensionOptions, minify: false });
+  const bridgeContext = await context({ ...bridgeOptions, minify: false });
   const webviewContext = await context({
     ...webviewOptions,
     minify: false,
@@ -241,6 +244,7 @@ async function runWatch() {
   const htmlContext = await context(htmlOptions);
 
   await extensionContext.watch();
+  await bridgeContext.watch();
   await webviewContext.watch();
   await htmlContext.watch();
 }
@@ -267,9 +271,13 @@ async function runPreview() {
   writeFileSync(path.join(previewDir, 'index.html'), page);
 }
 
-// Tests mode: bundles tests/*.test.ts into dist-tests/. It builds no other target.
+// Tests mode: bundles tests/*.test.ts into dist-tests/ and the hook bridge into dist/hook-bridge.cjs,
+// unminified. It clears only dist-tests/, so dist/ is not cleared. It builds no other target.
 async function runTests() {
   rmSync(path.join(root, 'dist-tests'), { recursive: true, force: true });
+
+  // The bridge test spawns this file, so it is built before the test list is checked.
+  await build({ ...bridgeOptions, minify: false });
 
   // List tests/*.test.ts without recursion. A missing tests/ folder has no test files.
   const testsDir = path.join(root, 'tests');

@@ -395,7 +395,11 @@ export function startKiroCliRunner(
     try {
       proc = spawn(options.cliPath, args, {
         cwd: options.root,
-        env: { ...process.env, KIRO_FAMILIARS_SESSION: session.id },
+        env: {
+          ...process.env,
+          KIRO_FAMILIARS_SESSION: session.id,
+          KIRO_FAMILIARS_TRUST_ALL: options.trustAllTools ? '1' : '0',
+        },
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
         detached: process.platform !== 'win32',

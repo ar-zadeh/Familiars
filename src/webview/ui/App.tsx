@@ -107,6 +107,10 @@ export function App() {
         applyPendingFocus();
         return;
       }
+      if (message.type === 'effect:open-dossier') {
+        openDossier(message.sessionId);
+        return;
+      }
       if (message.type === 'effect:toast') {
         toast(message.text);
       }
@@ -117,7 +121,7 @@ export function App() {
     // The core builds the Rooms on the first ready and posts a snapshot back.
     send({ type: 'ready' });
     return stop;
-  }, [toast, applyPendingFocus]);
+  }, [toast, applyPendingFocus, openDossier]);
 
   useEffect(() => {
     if (snapshot) applyPendingFocus();

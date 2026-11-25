@@ -3,11 +3,13 @@
 // config and time. Plain TypeScript: no vscode, no DOM, no node: imports.
 
 import { startDemo } from './demoRunner';
+import { approvalAction } from './hookEvents';
+import type { ApprovalNeededLine, BridgeEvent, HookLine } from './hookEvents';
 import { isWebviewMessage } from './protocol';
 import type { HostToWebview, WebviewToHost } from './protocol';
 import { generateCharacter } from './characterGen';
-import { SKIPPED, buildRooms, cleanRoomName, pinRoom, themeOf } from './rooms';
-import { isStillWorking } from './status';
+import { SKIPPED, buildRooms, cleanRoomName, pinRoom, roomForPath, themeOf } from './rooms';
+import { hookToolKind, isStillWorking, toolStatusLine } from './status';
 import type {
   Ambience,
   Config,
@@ -17,6 +19,7 @@ import type {
   Note,
   Notification,
   NotificationKind,
+  PendingApproval,
   Preferences,
   Room,
   Runner,
@@ -25,6 +28,17 @@ import type {
   Slot,
   Snapshot,
 } from './types';
+
+/** One approval request that waits for an answer. A session's queue holds them earliest first. */
+interface PendingRequest {
+  requestId: string;
+  /** The command from the hook, or '' when the request has none. */
+  command: string;
+  /** One-line text such as "edit src/app.ts". */
+  action: string;
+  /** The state the agent was in before the first request. Restored when the queue empties. */
+  priorState: SessionState;
+}
 
 /** Handed to a runner so it can report progress. The core applies each call and emits a snapshot. */
 export interface RunnerHooks {
@@ -75,6 +89,20 @@ export interface Adapter {
   now(): number;
   /** Runs fn after ms milliseconds. Returns a function that cancels it. */
   setTimer(fn: () => void, ms: number): () => void;
+  /**
+   * Delivers each hook event read from the runtime event log. Returns a function that stops
+   * delivery. Hosts without Kiro hooks, such as the browser preview, leave it out.
+   */
+  onHookEvent?(listener: (event: BridgeEvent) => void): () => void;
+  /**
+   * Writes the decision file that answers an approval request. Throws a UserError when the
+   * write fails, and the core then keeps the request pending.
+   */
+  writeDecision?(requestId: string, allow: boolean): void;
+  /** Installs the Kiro hooks in the workspace. Hosts without hooks leave it out. */
+  connectHooks?(): Promise<void>;
+  /** Removes the Kiro hooks that Kiro Familiars installed. Hosts without hooks leave it out. */
+  removeHooks?(): Promise<void>;
 }
 
 /**
@@ -233,6 +261,19 @@ function reasonFor(error: unknown): string {
   return error instanceof UserError ? error.message : GENERIC_FAILURE;
 }
 
+/** The status line for a state that is back in place after an approval. The line the agent had before is not kept, so this gives the general line for the state. */
+function restoredStatus(state: SessionState): string {
+  switch (state) {
+    case 'reading':
+    case 'editing':
+    case 'running-command':
+    case 'thinking':
+      return toolStatusLine(state);
+    default:
+      return toolStatusLine('thinking');
+  }
+}
+
 export class StudioCore {
   private readonly listeners = new Set<(snapshot: Snapshot) => void>();
 
@@ -254,6 +295,10 @@ export class StudioCore {
   private demoCount = 0;
   /** Runner handles by session id, so answers and cancels reach the right runner. */
   private readonly handles = new Map<string, RunnerHandle>();
+  /** Hook session id -> core session id. */
+  private readonly hookLinks = new Map<string, string>();
+  /** Core session id -> approval requests waiting for an answer, earliest first. */
+  private readonly approvals = new Map<string, PendingRequest[]>();
   /** What the last Kiro CLI check found. A host with no check stays unavailable. */
   private kiroCli: EngineInfo;
   private personas: string[] = [];
@@ -267,6 +312,7 @@ export class StudioCore {
     };
     this.stats = emptyStats(adapter.now());
     this.loadSaved();
+    adapter.onHookEvent?.((event) => this.applyHookEvent(event));
   }
 
   /** The complete state. Each call returns a fresh copy, so callers cannot change the core. */
@@ -322,6 +368,260 @@ export class StudioCore {
     this.adapter.post({ type: 'state:snapshot', state: snapshot });
     for (const listener of this.listeners) {
       listener(snapshot);
+    }
+  }
+
+  /**
+   * Applies one event from the runtime event log: a hook event, or an approval request or expiry.
+   * An event with no session id changes nothing.
+   */
+  private applyHookEvent(event: BridgeEvent): void {
+    if (event.sid === '') {
+      return;
+    }
+    if (event.ev === 'approval_expired') {
+      this.expireApproval(event.rid);
+      return;
+    }
+    if (event.ev === 'approval_needed') {
+      this.addApproval(event);
+      return;
+    }
+    const hook: HookLine = event;
+    const sessionId = this.sessionFor(hook);
+    this.changeSession(sessionId, (session) => {
+      // Only a hook session moves between rooms and changes state. An Own_Session keeps the
+      // state and room its runner set, and gets only its touched files and log lines.
+      const external = session.runner === 'kiro-hook';
+      if (external) {
+        this.placeSession(session, hook);
+      }
+      switch (hook.trg) {
+        case 'UserPromptSubmit':
+          if (external && session.state === 'done') {
+            this.dropNotifications(session.id, ['done', 'error']);
+            this.setState(session, 'thinking', toolStatusLine('thinking'));
+          }
+          if (external && session.task === 'Kiro chat' && hook.prompt !== '') {
+            session.task = hook.prompt;
+          }
+          if (hook.prompt !== '') {
+            this.pushLog(session, `You: ${hook.prompt}`);
+          }
+          return;
+        case 'PreToolUse': {
+          const kind = hookToolKind(hook.cat);
+          const file = hook.paths[0];
+          const line = toolStatusLine(kind, { file, command: hook.cmd });
+          if (external && session.state !== 'done') {
+            this.setState(session, kind, line);
+          }
+          if (hook.cat === 'write') {
+            for (const path of hook.paths) {
+              this.touchFile(session, path);
+            }
+          }
+          this.pushLog(session, line);
+          return;
+        }
+        case 'PreTaskExec':
+          this.pushLog(session, 'Task started');
+          return;
+        case 'PostTaskExec':
+          this.pushLog(session, 'Task finished');
+          return;
+        case 'Stop':
+          this.denyAll(session.id);
+          if (external) {
+            this.setState(session, 'done', 'Finished');
+          }
+          return;
+        default:
+          // SessionStart only creates the session, and the other triggers change nothing.
+          return;
+      }
+    });
+  }
+
+  /**
+   * The core session for a hook event. Uses the session this hook session is linked to, else the
+   * Own_Session that the event names, else a new familiar that starts thinking at once.
+   */
+  private sessionFor(event: { sid: string; own: string; prompt?: string }): string {
+    const linked = this.hookLinks.get(event.sid);
+    if (linked !== undefined && this.sessions.some((session) => session.id === linked)) {
+      return linked;
+    }
+    if (event.own !== '') {
+      const own = this.sessions.find(
+        (session) => session.id === event.own && session.runner === 'kiro-cli',
+      );
+      if (own !== undefined) {
+        this.hookLinks.set(event.sid, own.id);
+        return own.id;
+      }
+    }
+    const session = this.createSession(null, event.prompt || 'Kiro chat', 'kiro-hook');
+    this.setState(session, 'thinking', toolStatusLine('thinking'));
+    this.hookLinks.set(event.sid, session.id);
+    return session.id;
+  }
+
+  /**
+   * Gives a hook session its room. A session with no room takes the first room that any of the
+   * event's paths falls in. A write moves the session to the room of its first path when that
+   * room differs. Other categories never move it.
+   */
+  private placeSession(session: Session, event: { cat: string; paths: string[] }): void {
+    if (session.roomId === null) {
+      for (const path of event.paths) {
+        const room = roomForPath(this.rooms, path);
+        if (room !== undefined) {
+          session.roomId = room.id;
+          break;
+        }
+      }
+    }
+    if (event.cat === 'write' && event.paths.length > 0) {
+      const room = roomForPath(this.rooms, event.paths[0]);
+      if (room !== undefined) {
+        session.roomId = room.id;
+      }
+    }
+  }
+
+  /**
+   * Adds an approval request to its session's queue (13.10). A request whose id is already queued
+   * is ignored. The first request in the queue becomes the pending approval and gets its card.
+   */
+  private addApproval(event: ApprovalNeededLine): void {
+    if (this.findApproval(event.rid) !== undefined) {
+      return;
+    }
+    const sessionId = this.sessionFor(event);
+    this.changeSession(sessionId, (session) => {
+      if (session.runner === 'kiro-hook') {
+        this.placeSession(session, event);
+      }
+      const queue = this.approvals.get(session.id) ?? [];
+      const action =
+        event.summary !== '' ? event.summary : approvalAction(event.tool, event.paths, event.cmd);
+      queue.push({
+        requestId: event.rid,
+        command: event.cmd,
+        action,
+        // A request behind another one keeps the state from before the first request.
+        priorState: queue.length > 0 ? queue[0].priorState : session.state,
+      });
+      this.approvals.set(session.id, queue);
+      if (queue.length === 1) {
+        session.pendingApproval = { command: event.cmd || action, action, requestId: event.rid };
+        session.state = 'waiting-approval';
+        session.statusLine = 'Waiting for your nod';
+      }
+    });
+  }
+
+  /** Drops a request whose bridge stopped waiting (13.9). A request behind the head only leaves the queue. */
+  private expireApproval(requestId: string): void {
+    const found = this.findApproval(requestId);
+    if (found === undefined) {
+      return;
+    }
+    this.changeSession(found.sessionId, (session) => {
+      const queue = this.approvals.get(session.id) ?? [];
+      const [removed] = queue.splice(found.index, 1);
+      if (found.index === 0 && removed !== undefined) {
+        this.settleApprovals(session, removed);
+      }
+    });
+  }
+
+  /** Finds the queued request with this id, in any session. */
+  private findApproval(requestId: string): { sessionId: string; index: number } | undefined {
+    for (const [sessionId, queue] of this.approvals) {
+      const index = queue.findIndex((request) => request.requestId === requestId);
+      if (index !== -1) {
+        return { sessionId, index };
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Answers the head request of a session's queue through its decision file (13.7). A failed
+   * write throws, so the request stays pending and the error is shown.
+   */
+  private answerQueued(sessionId: string, allow: boolean): void {
+    const queue = this.approvals.get(sessionId) ?? [];
+    const head = queue[0];
+    if (this.adapter.writeDecision === undefined) {
+      throw new UserError('This answer cannot be sent from here. Use the Kiro Familiars panel in VS Code.');
+    }
+    this.adapter.writeDecision(head.requestId, allow);
+    queue.shift();
+    const session = this.sessions.find((candidate) => candidate.id === sessionId);
+    if (session === undefined) {
+      this.approvals.delete(sessionId);
+      return;
+    }
+    this.settleApprovals(session, head);
+  }
+
+  /**
+   * Runs after the head request has left the queue. The next request becomes the pending approval
+   * with a new card (13.10). When none is left, the session returns to the state it had (13.8).
+   */
+  private settleApprovals(session: Session, answered: PendingRequest): void {
+    const queue = this.approvals.get(session.id) ?? [];
+    if (queue.length === 0) {
+      this.approvals.delete(session.id);
+      this.restoreFromApproval(session, answered.priorState);
+      return;
+    }
+    const next = queue[0];
+    // The next request takes over the saved state, so the restore after it is current.
+    next.priorState = answered.priorState;
+    session.pendingApproval = {
+      command: next.command || next.action,
+      action: next.action,
+      requestId: next.requestId,
+    };
+    session.state = 'waiting-approval';
+    session.statusLine = 'Waiting for your nod';
+    this.dropNotifications(session.id, ['approval']);
+    this.addNotification(session, 'approval', session.pendingApproval);
+  }
+
+  /** Puts a session back in the state it had before its approvals, and removes its approval card. */
+  private restoreFromApproval(session: Session, priorState: SessionState): void {
+    delete session.pendingApproval;
+    session.state = priorState;
+    session.statusLine = restoredStatus(priorState);
+    this.dropNotifications(session.id, ['approval']);
+  }
+
+  /**
+   * Denies every queued approval of a session through its decision files, then clears the queue
+   * (13.11, 13.12). A failed write is ignored: the bridge then expires that request on its own.
+   */
+  private denyAll(sessionId: string): void {
+    const queue = this.approvals.get(sessionId);
+    if (queue === undefined) {
+      return;
+    }
+    this.approvals.delete(sessionId);
+    for (const request of queue) {
+      try {
+        this.adapter.writeDecision?.(request.requestId, false);
+      } catch {
+        // A failed write is ignored: the bridge expires the request when no decision comes.
+      }
+    }
+    const session = this.sessions.find((candidate) => candidate.id === sessionId);
+    const head = queue[0];
+    if (session !== undefined && head !== undefined && session.state === 'waiting-approval') {
+      this.restoreFromApproval(session, head.priorState);
     }
   }
 
@@ -421,7 +721,10 @@ export class StudioCore {
         this.runAsync(() => this.adapter.openFile(message.path));
         return;
       case 'hooks:connect':
-        this.toast('Connecting Kiro hooks is coming soon.');
+        this.runHookAction('connectHooks');
+        return;
+      case 'hooks:remove':
+        this.runHookAction('removeHooks');
         return;
 
       default:
@@ -705,10 +1008,16 @@ export class StudioCore {
     return note;
   }
 
-  /** Removes a Session and cancels its runner. */
+  /** Removes a Session, its hook links and its runner. */
   private removeSession(sessionId: string): void {
+    this.denyAll(sessionId);
     this.sessions = this.sessions.filter((session) => session.id !== sessionId);
     this.notifications = this.notifications.filter((card) => card.sessionId !== sessionId);
+    for (const [hookSession, linked] of this.hookLinks) {
+      if (linked === sessionId) {
+        this.hookLinks.delete(hookSession);
+      }
+    }
     this.handles.get(sessionId)?.cancel();
     this.handles.delete(sessionId);
   }
@@ -725,6 +1034,21 @@ export class StudioCore {
       .finally(() => {
         this.emit();
       });
+  }
+
+  /**
+   * Runs the host's connect or remove action. A host without that action, such as the browser
+   * preview, shows a toast instead.
+   */
+  private runHookAction(action: 'connectHooks' | 'removeHooks'): void {
+    this.runAsync(async () => {
+      const run = this.adapter[action];
+      if (run === undefined) {
+        this.toast('Kiro hooks need the VS Code extension.');
+        return;
+      }
+      await run.call(this.adapter);
+    });
   }
 
   // ---- 3.5 Persistence. Only Game_State, Focus_Stats and Preferences are saved, each under a
@@ -844,10 +1168,17 @@ export class StudioCore {
     return handle;
   }
 
-  /** Forwards the user's answer to the session's runner. Only a session waiting for an answer accepts one. */
+  /**
+   * Answers the session's pending approval. A queued request is answered through its decision file.
+   * Otherwise the answer goes to the session's runner, and only a session waiting for an answer accepts one.
+   */
   private answerApproval(sessionId: unknown, allow: unknown): void {
     if (typeof allow !== 'boolean') {
       throw new UserError('That answer is not valid.');
+    }
+    if (typeof sessionId === 'string' && (this.approvals.get(sessionId)?.length ?? 0) > 0) {
+      this.answerQueued(sessionId, allow);
+      return;
     }
     const session = this.sessions.find((candidate) => candidate.id === sessionId);
     const handle = typeof sessionId === 'string' ? this.handles.get(sessionId) : undefined;
@@ -895,7 +1226,7 @@ export class StudioCore {
       return;
     }
     if (after === 'waiting-approval') {
-      this.addNotification(session, 'approval', session.pendingApproval?.command);
+      this.addNotification(session, 'approval', session.pendingApproval);
     } else if (after === 'done') {
       this.addNotification(session, 'done');
     } else if (after === 'error-recovery') {
@@ -903,7 +1234,7 @@ export class StudioCore {
     }
   }
 
-  private addNotification(session: Session, kind: NotificationKind, command?: string): void {
+  private addNotification(session: Session, kind: NotificationKind, approval?: PendingApproval): void {
     if (session.roomId === null) {
       return;
     }
@@ -911,7 +1242,8 @@ export class StudioCore {
     const note = this.notes.find((candidate) => candidate.sessionId === session.id);
     const raw = note?.title ?? session.task;
     const task = raw.length > 60 ? `${raw.slice(0, 59)}\u2026` : raw;
-    const action = command === undefined ? undefined : `run ${command}`;
+    const action =
+      approval === undefined ? undefined : (approval.action ?? `run ${approval.command}`);
     const text =
       kind === 'done'
         ? `${name} has finished '${task}'`
@@ -942,6 +1274,7 @@ export class StudioCore {
     if (!isStillWorking(session.state)) {
       throw new UserError('That agent has already finished.');
     }
+    this.denyAll(session.id);
     this.handles.get(session.id)?.cancel();
     this.handles.delete(session.id);
     this.pushLog(session, 'Stopped by you.');
@@ -1006,20 +1339,26 @@ export class StudioCore {
   }
 
   /**
+   * Applies a change to one session, then updates its calling cards and posts a snapshot.
+   * A session that no longer exists is left alone.
+   */
+  private changeSession(sessionId: string, apply: (session: Session) => void): void {
+    const session = this.sessions.find((candidate) => candidate.id === sessionId);
+    if (session === undefined) {
+      return;
+    }
+    const before = session.state;
+    apply(session);
+    this.cardsForChange(session, before);
+    this.emit();
+  }
+
+  /**
    * The hooks a runner uses to report on one session. Each call that changes a session emits a
    * snapshot. A call for a session that no longer exists changes nothing.
    */
   private hooksFor(sessionId: string): RunnerHooks {
-    const change = (apply: (session: Session) => void): void => {
-      const session = this.sessions.find((candidate) => candidate.id === sessionId);
-      if (session === undefined) {
-        return;
-      }
-      const before = session.state;
-      apply(session);
-      this.cardsForChange(session, before);
-      this.emit();
-    };
+    const change = (apply: (session: Session) => void): void => this.changeSession(sessionId, apply);
     return {
       setState: (state, statusLine) => change((session) => this.setState(session, state, statusLine)),
       log: (line) => change((session) => this.pushLog(session, line)),
@@ -1038,17 +1377,28 @@ export class StudioCore {
         if (summary !== undefined && summary !== '') {
           this.pushLog(session, summary);
         }
+        this.denyAll(session.id);
         this.setState(session, 'done', summary);
       }),
       fail: (message) => change((session) => {
         this.pushLog(session, message);
+        this.denyAll(session.id);
         this.setState(session, 'error-recovery', message);
       }),
     };
   }
 
-  /** Sets the state, and the status line when one is given. Leaving approval clears the pending command. */
+  /**
+   * Sets the state, and the status line when one is given. Leaving approval clears the pending command.
+   * While approval requests are queued, a working state only becomes the state to restore later,
+   * so the rose lantern stays on.
+   */
   private setState(session: Session, state: SessionState, statusLine?: string): void {
+    const queue = this.approvals.get(session.id);
+    if (queue !== undefined && queue.length > 0 && state !== 'waiting-approval' && isStillWorking(state)) {
+      queue[0].priorState = state;
+      return;
+    }
     session.state = state;
     if (statusLine !== undefined) {
       session.statusLine = statusLine;

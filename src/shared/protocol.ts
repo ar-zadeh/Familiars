@@ -40,6 +40,7 @@ export type WebviewToHost =
   | { type: 'review:undo'; sessionId: string }
   | { type: 'file:open'; path: string }
   | { type: 'hooks:connect' }
+  | { type: 'hooks:remove' }
   | { type: 'prefs:set'; reducedMotion?: boolean; soundEnabled?: boolean; ambience?: Ambience }
   | { type: 'minigame:patch'; game: string; patch: Record<string, unknown> };
 
@@ -48,6 +49,7 @@ export type HostToWebview =
   | { type: 'state:snapshot'; state: Snapshot }
   | { type: 'effect:bell'; roomId: string }
   | { type: 'effect:focus-room'; roomId: string }
+  | { type: 'effect:open-dossier'; sessionId: string }
   | { type: 'effect:toast'; text: string };
 
 /** Every type in WebviewToHost. The Record forces this table to list each one. */
@@ -74,6 +76,7 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   'review:undo': true,
   'file:open': true,
   'hooks:connect': true,
+  'hooks:remove': true,
   'prefs:set': true,
   'minigame:patch': true,
 };

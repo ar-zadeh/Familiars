@@ -26,7 +26,8 @@
     "preview": "node scripts/preview-server.mjs"
   },
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "workspaceContains:.kiro/hooks/kiro-familiars-bridge.json"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -46,7 +47,11 @@
       },
       {
         "command": "kiroFamiliars.connectHooks",
-        "title": "Kiro Familiars: Connect Hooks"
+        "title": "Kiro Familiars: Connect Kiro hooks"
+      },
+      {
+        "command": "kiroFamiliars.removeHooks",
+        "title": "Kiro Familiars: Remove Kiro hooks"
       },
       {
         "command": "kiroFamiliars.jumpToRoom",
@@ -58,6 +63,12 @@
         {
           "command": "kiroFamiliars.jumpToRoom",
           "when": "false"
+        },
+        {
+          "command": "kiroFamiliars.connectHooks"
+        },
+        {
+          "command": "kiroFamiliars.removeHooks"
         }
       ]
     },
@@ -123,7 +134,7 @@
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "description": "Holds agent actions until you approve them. A later feature reads this setting."
+          "description": "Holds agent actions until you approve them."
         }
       }
     }
