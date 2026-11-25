@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HostToWebview } from '../../shared/protocol';
 import type { Notification, Room, Snapshot } from '../../shared/types';
 import { onMessage, send } from '../bridge';
+import { playBell, playSound, setAmbience, setSoundEnabled } from '../audio/sounds';
 import { TOP_BAR_HEIGHT, DRAWER_WIDTH } from '../engine/camera';
 import type { Interaction } from '../engine/interactables';
 import { openInteraction } from '../interactions';
@@ -83,17 +84,30 @@ export function App() {
     [],
   );
 
-  const openBoard = useCallback((roomId: string) => openLayer({ kind: 'board', roomId }), [openLayer]);
+  const openBoard = useCallback(
+    (roomId: string) => {
+      playSound('wood-tap');
+      openLayer({ kind: 'board', roomId });
+    },
+    [openLayer],
+  );
   const openBook = useCallback(() => openLayer({ kind: 'book' }), [openLayer]);
   const openDossier = useCallback(
     (sessionId: string) => {
+      playSound('wood-tap');
       // The board covers the table. Opening an agent from it puts the board away.
       setLayers((stack) => pushLayer(stack.filter((item) => item.kind !== 'board'), { kind: 'dossier', sessionId }));
     },
     [],
   );
   const closeDossier = useCallback(() => closeKind('dossier'), [closeKind]);
-  const openGame = useCallback((gameId: string) => openLayer({ kind: 'game', gameId }), [openLayer]);
+  const openGame = useCallback(
+    (gameId: string) => {
+      playSound('wood-tap');
+      openLayer({ kind: 'game', gameId });
+    },
+    [openLayer],
+  );
 
   const focusRoom = useCallback((room: Room) => world.current?.focusRoom(room.slot), []);
 
@@ -123,8 +137,14 @@ export function App() {
       }
       if (message.type === 'effect:handoff') {
         world.current?.handoff(message.fromSessionId, message.toSessionId);
+        playSound('paper-slide');
         setEffects((previous) => [...previous, `golden note from ${message.fromSessionId} to ${message.toSessionId}`].slice(-EFFECT_LOG_LENGTH));
         return;
+      }
+      if (message.type === 'effect:bell') {
+        // Each room rings its own pitch. The room is found in the last snapshot the webview holds.
+        const room = snapshotRef.current?.rooms.find((candidate) => candidate.id === message.roomId);
+        if (room) playBell(room.slot);
       }
       if (message.type === 'effect:toast') {
         toast(message.text);
@@ -182,6 +202,33 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.reducedMotion = String(reducedMotion);
   }, [reducedMotion]);
+
+  // Sound and ambience follow their settings. Each effect runs only when its own setting changes, so
+  // a snapshot that leaves the settings alone starts and stops nothing.
+  const soundEnabled = snapshot?.prefs.soundEnabled;
+  useEffect(() => {
+    if (soundEnabled !== undefined) setSoundEnabled(soundEnabled);
+  }, [soundEnabled]);
+  const ambience = snapshot?.prefs.ambience;
+  useEffect(() => {
+    if (ambience === undefined) return;
+    setAmbience(ambience);
+    world.current?.setRain(ambience === 'rain');
+  }, [ambience]);
+
+  // A familiar whose hood lifts shimmers. The first snapshot only records each state, so reloading
+  // the house does not replay the arrivals already on the table.
+  const seenStates = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!snapshot) return;
+    const previous = seenStates.current;
+    seenStates.current = new Map(snapshot.sessions.map((session): [string, string] => [session.id, session.state]));
+    if (previous === null) return;
+    const arrived = snapshot.sessions.some(
+      (session) => session.state === 'hood-reveal' && previous.get(session.id) !== 'hood-reveal',
+    );
+    if (arrived) playSound('hood-shimmer');
+  }, [snapshot]);
 
   // While the board, the Book or the new-room dialog is open, the world ignores the keyboard.
   const gameLayer = layers.find((layer) => layer.kind === 'game');

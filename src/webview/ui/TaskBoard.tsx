@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { send } from '../bridge';
+import { playSound } from '../audio/sounds';
 import { isStillWorking } from '../../shared/status';
 import type { Engine, Note, NoteMode, Room, Session, Snapshot } from '../../shared/types';
 import type { SpecModel, SpecTask } from '../../shared/specModel';
@@ -131,7 +132,14 @@ export function TaskBoard({ snapshot, roomId, onClose, onOpenDossier }: TaskBoar
               {queued.map((note) => (
                 <Slip key={note.id} note={note}>
                   <div className="slip-actions">
-                    <button type="button" className="button-paper" onClick={() => send({ type: 'note:start', noteId: note.id })}>
+                    <button
+                      type="button"
+                      className="button-paper"
+                      onClick={() => {
+                        playSound('chalk-pin');
+                        send({ type: 'note:start', noteId: note.id });
+                      }}
+                    >
                       Start now
                     </button>
                     <button type="button" className="button-paper button-paper-deny" onClick={() => send({ type: 'note:delete', noteId: note.id })}>
@@ -303,6 +311,7 @@ function NoteForm({
   const create = (startNow: boolean): void => {
     if (!hasPrompt) return;
     const link = specLink !== undefined && title.trim() === specLink.title ? specLink : undefined;
+    playSound('chalk-pin');
     send({
       type: 'note:create',
       roomId: room.id,

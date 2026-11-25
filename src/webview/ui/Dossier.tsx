@@ -3,6 +3,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { send } from '../bridge';
+import { playSound } from '../audio/sounds';
 import { isStillWorking, roomStatus, STATUS_COLOURS } from '../../shared/status';
 import type { PendingApproval, Runner, Session, Snapshot } from '../../shared/types';
 import { contextFill } from '../engine/placement';
@@ -253,6 +254,7 @@ function FollowUp({ sessionId }: { sessionId: Session['id'] }) {
     event.preventDefault();
     const line = text.trim();
     if (line === '') return;
+    playSound('chalk-pin');
     send({ type: 'session:followup', sessionId, text: line });
     setText('');
   };

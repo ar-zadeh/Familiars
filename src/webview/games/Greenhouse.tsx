@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { nameOf } from '../../shared/roomText';
 import { isStillWorking } from '../../shared/status';
+import { playSound } from '../audio/sounds';
 import { drawPlant, PLANT_H, PLANT_W, type PlantKind } from './plantArt';
 import type { GameProps } from './types';
 import { useSaved } from './useSaved';
@@ -147,7 +148,10 @@ export function Greenhouse({ state, patch, snapshot, frozen, onDeliver }: GamePr
 
   const changePlant = (kind: PlantKind, change: (plant: Plant) => Plant): void => {
     const now = readPlants(current().plants);
-    save({ plants: { ...now, [kind]: change(now[kind]) } });
+    const next = change(now[kind]);
+    // A plant that reaches full growth gets the finishing arpeggio.
+    if (next.stage === MAX_STAGE && now[kind].stage < MAX_STAGE) playSound('arpeggio');
+    save({ plants: { ...now, [kind]: next } });
   };
 
   const agents = useMemo(
@@ -202,7 +206,10 @@ export function Greenhouse({ state, patch, snapshot, frozen, onDeliver }: GamePr
             blurb={blurb}
             plant={plants[kind]}
             frozen={frozen}
-            onMist={() => changePlant(kind, mist)}
+            onMist={() => {
+              changePlant(kind, mist);
+              playSound('mist');
+            }}
             onPrune={() => changePlant(kind, prune)}
           />
         ))}
@@ -242,7 +249,16 @@ export function Greenhouse({ state, patch, snapshot, frozen, onDeliver }: GamePr
             </button>
           </p>
         ) : (
-          <button type="button" className="button-candle" disabled={frozen} onClick={() => save({ brew: brew + 1 })}>
+          <button
+            type="button"
+            className="button-candle"
+            disabled={frozen}
+            onClick={() => {
+              // The last step finishes the mug, so it gets the arpeggio rather than a bubble.
+              playSound(brew + 1 === BREW_STAGES.length ? 'arpeggio' : 'brew');
+              save({ brew: brew + 1 });
+            }}
+          >
             {BREW_VERBS[brew]}
           </button>
         )}

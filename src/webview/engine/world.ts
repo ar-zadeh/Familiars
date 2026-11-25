@@ -82,6 +82,8 @@ export interface WorldHooks {
 }
 
 const FRAME_MS = 1000 / 30;
+/** Rain streaks per north window. */
+const RAIN_STREAKS = 16;
 const MAX_PIXELS = 1920 * 1080;
 const LAYER_SCALE = 1.5;
 const PLAYER_SPEED = 118;
@@ -177,6 +179,8 @@ export class World {
   private time = 0;
   private mist = 0;
   private mistTarget = 0;
+  /** True while the ambience is rain. Streaks run down the north windows. */
+  private rain = false;
   private reduced = false;
   private maxFocus = 4;
 
@@ -311,6 +315,11 @@ export class World {
   setPaused(paused: boolean): void {
     this.externallyPaused = paused;
     this.syncLoop();
+  }
+
+  /** Rain streaks on the north windows while the ambience is rain. */
+  setRain(on: boolean): void {
+    this.rain = on;
   }
 
   setSnapshot(snapshot: Snapshot): void {
@@ -849,7 +858,8 @@ export class World {
     const still = this.reduced;
     const lively = still ? 0 : t;
 
-    // 3. Wisps and the door lanterns.
+    // 3. Rain on the north windows, then the wisps and the door lanterns.
+    this.drawRain(ctx, t, still);
     drawWisps(ctx, t, still);
     this.drawDoorLanterns(ctx, lively);
 
@@ -898,6 +908,38 @@ export class World {
         drawDoorLantern(ctx, slot, this.roomInfo[slot].status, t);
       }
     }
+  }
+
+  /**
+   * Streaks of rain on each north window of each open room. Each streak is a short slanted line
+   * that falls and starts again at the top of its window. Clipped to the window. Off under reduced motion.
+   */
+  private drawRain(ctx: Ctx, t: number, still: boolean): void {
+    if (!this.rain || still) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(143,166,255,0.42)';
+    ctx.lineWidth = 0.9;
+    ctx.lineCap = 'round';
+    for (const slot of SLOTS) {
+      if (!this.specs[slot]) continue;
+      for (const win of roomLayout(slot).windows) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(win.x, win.y, win.w, win.h);
+        ctx.clip();
+        ctx.beginPath();
+        for (let i = 0; i < RAIN_STREAKS; i += 1) {
+          const x = win.x + 2 + ((i * 7.3) % Math.max(1, win.w - 4));
+          const speed = 38 + (i % 5) * 6;
+          const y = win.y + ((t * speed + i * 13.7) % win.h);
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - 1.5, y + 4);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
   }
 
   /** Brass plaques with their status text, and the notice on a closed wing. */

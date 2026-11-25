@@ -15,6 +15,8 @@ export interface WorldHandle {
   setModal(open: boolean): void;
   /** Stops drawing completely, and starts again. Used while a game is open. */
   setPaused(paused: boolean): void;
+  /** Rain streaks on the north windows. On while the ambience is rain. */
+  setRain(on: boolean): void;
   /** A steaming mug appears by an agent's laptop, and the camera goes there. */
   deliverMug(sessionId: string): void;
   /** A golden note slides from the builder's seat to the reviewer's seat. */
@@ -53,6 +55,7 @@ export const WorldView = memo(function WorldView({ snapshot, toast, onInteract, 
       back: () => world.back(),
       setModal: (open) => world.setModal(open),
       setPaused: (paused) => world.setPaused(paused),
+      setRain: (on) => world.setRain(on),
       deliverMug: (sessionId) => world.deliverMug(sessionId),
       handoff: (from, to) => world.handoff(from, to),
     };

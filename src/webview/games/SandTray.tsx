@@ -5,6 +5,7 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { GameProps } from './types';
 import { useSaved } from './useSaved';
+import { playSound } from '../audio/sounds';
 
 type Tool = 'rake5' | 'rake3' | 'paddle';
 
@@ -434,7 +435,15 @@ export function SandTray({ state, patch, frozen }: GameProps) {
         >
           Gentle wave
         </button>
-        <button type="button" className="button-outline" disabled={frozen} onClick={() => save({ strokes: [] })}>
+        <button
+          type="button"
+          className="button-outline"
+          disabled={frozen}
+          onClick={() => {
+            playSound('sand-hush');
+            save({ strokes: [] });
+          }}
+        >
           Smooth tray
         </button>
       </div>

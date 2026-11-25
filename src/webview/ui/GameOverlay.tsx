@@ -93,11 +93,9 @@ export function GameOverlay({ snapshot, gameId, onSelect, onClose, onVisit, onDe
   const curtain = readCurtain(snapshot);
   const frozen = curtain.frozen;
 
-  // The opening sound plays when a game opens, and when the tab changes.
-  const soundOn = useRef(snapshot.prefs.soundEnabled);
-  soundOn.current = snapshot.prefs.soundEnabled;
+  // The game's opening sound plays when the game opens, and when the tab changes.
   useEffect(() => {
-    playSound(game.sound, soundOn.current);
+    playSound(game.sound);
   }, [game.sound]);
 
   // Protected wait time: every 5 seconds the game is open, not frozen, and an agent works.
