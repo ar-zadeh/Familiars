@@ -115,6 +115,8 @@ export interface Session {
   review?: ReviewInfo;
   /** True once a reviewer was called for this builder. A builder gets one. */
   handedOff?: boolean;
+  /** True once a brewed mug was left by this agent's laptop. It stays until the agent leaves. */
+  mug?: boolean;
 }
 
 export interface FocusStats {

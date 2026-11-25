@@ -142,8 +142,11 @@ export function SpiritSweeper({ state, patch, frozen }: GameProps) {
     if (cell === undefined) return;
     if (cell === 1) {
       chordAt(now, index);
+    } else if (now.firstReveal && !right) {
+      // A left click on a fresh board always reveals, in either mode. It opens the 3x3 block around the click.
+      revealAt(now, index);
     } else if (right || now.mode === 'flag') {
-      // No flags before the first reveal, so that reveal always opens the 3x3 block around the click.
+      // No flags before the first reveal.
       if (now.firstReveal) return;
       save({ cells: toggleFlag(now.cells, index) });
     } else if (cell === 0) {

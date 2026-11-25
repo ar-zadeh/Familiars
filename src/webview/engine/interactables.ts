@@ -44,6 +44,8 @@ export const INTERACT_RANGE = 52;
 export function staticInteractables(rooms: readonly Room[]): Interactable[] {
   const list: Interactable[] = [];
   for (const room of rooms) {
+    // A room whose folder is gone has no working board. Its wing offers a new folder instead.
+    if (room.missing) continue;
     const layout = roomLayout(room.slot);
     const b = layout.board;
     list.push({
@@ -56,8 +58,9 @@ export function staticInteractables(rooms: readonly Room[]): Interactable[] {
     });
   }
   for (const slot of SLOTS) {
-    if (!rooms.some((room) => room.slot === slot)) {
-      list.push(...closedWingInteractables(slot));
+    const held = rooms.find((room) => room.slot === slot);
+    if (held === undefined || held.missing) {
+      list.push(...closedWingInteractables(slot, held !== undefined));
     }
   }
   list.push({
@@ -95,10 +98,10 @@ export function staticInteractables(rooms: readonly Room[]): Interactable[] {
  * anywhere in the room does too. The room-wide click target comes first, so the board and the
  * doorway win where they overlap it.
  */
-function closedWingInteractables(slot: Slot): Interactable[] {
+function closedWingInteractables(slot: Slot, missing: boolean): Interactable[] {
   const layout = roomLayout(slot);
   const target: Interaction = { kind: 'open-wing', slot };
-  const label = 'Open this wing';
+  const label = missing ? 'Assign a folder' : 'Open this wing';
   const b = layout.board;
   const d = layout.doorWall;
   const room = layout.rect;

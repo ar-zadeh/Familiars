@@ -33,9 +33,9 @@ const PLANT_KINDS: ReadonlyArray<{ kind: PlantKind; name: string; blurb: string 
 ];
 
 const FLAVOURS = ['Spiced Matcha', 'Midnight Pour-Over', 'Chamomile Mist'] as const;
-/** The five stages of a brew. The button names the next one. */
-const BREW_STAGES = ['grind', 'steep', 'pour', 'garnish', 'ready'] as const;
-const BREW_VERBS = ['Grind the leaves', 'Let it steep', 'Pour', 'Garnish', 'Call it ready'] as const;
+/** The four stages of a brew, four presses. The button names the next one, and the last press makes the mug ready. */
+const BREW_STAGES = ['grind', 'steep', 'pour', 'garnish'] as const;
+const BREW_VERBS = ['Grind the leaves', 'Let it steep', 'Pour', 'Garnish'] as const;
 
 export const GREENHOUSE_DEFAULTS: Record<string, unknown> = {
   plants: {
@@ -44,7 +44,7 @@ export const GREENHOUSE_DEFAULTS: Record<string, unknown> = {
     lanternmoss: { stage: 1, hydration: 30, trimmed: false },
   },
   flavour: FLAVOURS[0],
-  /** How many brew stages are done, 0 to 5. */
+  /** How many brew stages are done, 0 to 4. */
   brew: 0,
   note: '',
 };
@@ -181,14 +181,24 @@ export function Greenhouse({ state, patch, snapshot, frozen, onDeliver }: GamePr
       pendingNote.current = null;
     }, NOTE_SAVE_MS);
   };
-  // Closing the game saves what was typed.
-  useEffect(
-    () => () => {
+  // Closing the game, or hiding the panel, saves what was typed. A hidden panel is torn down without an unmount.
+  useEffect(() => {
+    const flush = (): void => {
       window.clearTimeout(timer.current);
       if (pendingNote.current !== null) patchRef.current({ note: pendingNote.current });
-    },
-    [],
-  );
+      pendingNote.current = null;
+    };
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
 
   const ready = brew >= BREW_STAGES.length;
   return (

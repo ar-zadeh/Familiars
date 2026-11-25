@@ -8,7 +8,12 @@ import './styles/abyssal.css';
 import './styles/debug-view.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Kiro Familiars: the #root element is missing.');
-createRoot(root).render(<App />);
+createRoot(root).render(
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>,
+);

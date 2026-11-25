@@ -29,7 +29,7 @@ import {
   type Actor,
 } from './actors';
 import { Camera, type Insets } from './camera';
-import { GHOST_SECONDS, STUCK_SECONDS, separate, steer, type Body } from './crowd';
+import { BODY_R, GHOST_SECONDS, STUCK_SECONDS, separate, steer, type Body } from './crowd';
 import { CANVAS_CLEAR } from './palette';
 import { drawFigure, drawGhostSheet, type FigureState } from './characterRenderer';
 import {
@@ -163,6 +163,10 @@ export class World {
   /** True once the player has stood inside the focused room, so walking out can end the focus. */
   private playerInFocusRoom = false;
   private focusRoomSlot: Slot | null = null;
+  /** Slots whose room has lost its folder. They are drawn as closed wings with their own plaque. */
+  private missingSlots: boolean[] = [false, false, false, false];
+  /** False until the first snapshot has been applied, so a reload does not replay the arrivals. */
+  private sessionsSeen = false;
   private playerStuck = 0;
   private playerGhosting = 0;
   /** Agents with a steaming mug by their laptop. It stays until the agent leaves. */
@@ -433,6 +437,7 @@ export class World {
   private applyRooms(rooms: Room[]): void {
     this.rooms = rooms;
     this.specs = roomSpecs(rooms);
+    this.missingSlots = SLOTS.map((slot) => rooms.some((room) => room.slot === slot && room.missing));
     this.open = SLOTS.map((slot) => this.specs[slot] !== null);
     this.ensureLayers();
 
@@ -469,11 +474,15 @@ export class World {
         seen.add(session.id);
         this.roomSessionIds[room.slot].push(session.id);
         this.sessionInfo.set(session.id, { fill: contextFill(session) });
+        // The mug is part of the session, so it survives hiding and showing the panel.
+        if (session.mug) this.mugs.add(session.id);
         const existing = this.actors.get(session.id);
         if (existing) {
           syncActor(existing, session, room.slot, layout, order, room.id, personaOf(snapshot.notes, session.id));
         } else {
-          this.actors.set(session.id, createActor(session, room.slot, layout, order, room.id, personaOf(snapshot.notes, session.id)));
+          // A chat seen through Kiro's hooks, new after the first snapshot, comes in through the door.
+          const arrive = this.sessionsSeen && session.runner === 'kiro-hook' && session.state !== 'spawning' && session.state !== 'hood-reveal';
+          this.actors.set(session.id, createActor(session, room.slot, layout, order, room.id, personaOf(snapshot.notes, session.id), arrive));
         }
       });
     }
@@ -489,6 +498,7 @@ export class World {
         sendOut(actor, roomLayout(actor.slot));
       }
     }
+    this.sessionsSeen = true;
   }
 
   // -------------------------------------------------------------------------------------------
@@ -508,7 +518,7 @@ export class World {
       return;
     }
     // Keys pressed inside the debug drawer belong to the drawer.
-    if (target && typeof target.closest === 'function' && target.closest('.debug-drawer, .ui-layer')) {
+    if (target && typeof target.closest === 'function' && target.closest('.debug-drawer')) {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) {
@@ -638,17 +648,42 @@ export class World {
     player.pending = path ? then : null;
   }
 
+  /** Where the player stops to inspect a familiar: in front of it, never on it. */
+  private inspectStop(actor: Actor): Vec {
+    const gap = BODY_R * 2 + 3;
+    const from = this.player.pos;
+    const candidates: Vec[] = [];
+    if (actor.standAt) candidates.push(actor.standAt);
+    for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
+      candidates.push({ x: actor.pos.x + dx * gap, y: actor.pos.y + dy * gap });
+    }
+    let best: Vec | null = null;
+    let bestDistance = Infinity;
+    for (const spot of candidates) {
+      if (Math.hypot(spot.x - actor.pos.x, spot.y - actor.pos.y) < BODY_R * 2) continue;
+      if (!this.nav.isOpen(spot)) continue;
+      const d = Math.hypot(spot.x - from.x, spot.y - from.y);
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = spot;
+      }
+    }
+    return best ?? actor.standAt ?? { x: actor.pos.x, y: actor.pos.y + gap };
+  }
+
   private allInteractables(): Interactable[] {
     const list = [...this.statics];
     for (const actor of this.actors.values()) {
       if (actor.phase === 'ghost' || actor.leaving || actor.fade < 0.4) continue;
+      // A familiar who is celebrating or leaving cannot be inspected.
+      if (actor.state === 'celebrating' || actor.state === 'departing') continue;
       const name = actor.look.firstName;
       const drop = this.seatDrop(actor);
       list.push({
         target: { kind: 'agent', sessionId: actor.id, name },
         label: `Inspect ${name}`,
         at: { x: actor.pos.x, y: actor.pos.y - 10 },
-        stand: actor.standAt ?? actor.pos,
+        stand: this.inspectStop(actor),
         anchor: { x: actor.pos.x, y: actor.pos.y - 46 + drop },
         hit: { x: actor.pos.x - 10, y: actor.pos.y - 38 + drop, w: 20, h: 42 },
       });
@@ -872,6 +907,10 @@ export class World {
           if (this.playerStuck > STUCK_SECONDS) {
             this.playerStuck = 0;
             this.playerGhosting = GHOST_SECONDS;
+            // Walls too: plan again from here, or from the nearest open spot when against a wall.
+            const fresh = this.nav.unstick(moved, p.path[p.path.length - 1]);
+            moved = fresh.pos;
+            p.path = fresh.path;
           }
         } else {
           this.playerStuck = Math.max(0, this.playerStuck - dt);
@@ -959,7 +998,7 @@ export class World {
     const snapshot = this.snapshot;
     const quill = snapshot?.specsQuill;
     if (snapshot && quill) {
-      drawQuill(ctx, lively, quillLabel(snapshot, quill));
+      drawQuill(ctx, lively, quillLabel(quill));
     }
     this.drawTags(ctx);
   }
@@ -1007,8 +1046,9 @@ export class World {
     for (const slot of SLOTS) {
       const spec = this.specs[slot];
       if (!spec) {
-        drawClosedPlaque(ctx, slot);
-        drawClosedNotice(ctx, roomLayout(slot));
+        const missing = this.missingSlots[slot];
+        drawClosedPlaque(ctx, slot, missing);
+        drawClosedNotice(ctx, roomLayout(slot), missing);
         continue;
       }
       const info = this.roomInfo[slot];
@@ -1342,11 +1382,7 @@ function activeSpecFolders(snapshot: Snapshot): Set<string> {
   return folders;
 }
 
-const QUILL_NAME_CHARS = 40;
-
-/** The Quill_Plaque text: the file Kiro is writing and the spec it belongs to. */
-function quillLabel(snapshot: Snapshot, quill: NonNullable<Snapshot['specsQuill']>): string {
-  const name = snapshot.specs.find((spec) => spec.folder === quill.spec)?.name ?? quill.spec;
-  const shown = name.length > QUILL_NAME_CHARS ? `${name.slice(0, QUILL_NAME_CHARS - 1)}\u2026` : name;
-  return `Kiro is writing ${quill.file}.md for ${shown}`;
+/** The Quill_Plaque text: which spec file Kiro is writing. */
+function quillLabel(quill: NonNullable<Snapshot['specsQuill']>): string {
+  return `KIRO IS WRITING ${quill.file.toUpperCase()}`;
 }

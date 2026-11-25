@@ -1959,6 +1959,7 @@ export class StudioCore {
       throw new UserError('That agent is not at a table.');
     }
     const name = typeof flavour === 'string' ? plainText(flavour).trim().slice(0, 40) : '';
+    session.mug = true;
     this.pushLog(session, `A steaming mug of ${name || 'tea'} was left by the laptop.`);
     this.stats = { ...this.stats, mugs: this.stats.mugs + 1 };
     this.saveStats();

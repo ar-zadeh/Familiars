@@ -13,10 +13,11 @@ export interface RoomSpec {
   name: string;
 }
 
-/** The room in each slot, or null for a closed wing. */
+/** The room in each slot, or null for a closed wing. A room whose folder is gone is drawn closed too. */
 export function roomSpecs(rooms: readonly Room[]): Array<RoomSpec | null> {
   const specs: Array<RoomSpec | null> = [null, null, null, null];
   for (const room of rooms) {
+    if (room.missing) continue;
     specs[room.slot] = { theme: room.theme, name: room.name };
   }
   return specs;

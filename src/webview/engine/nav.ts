@@ -7,6 +7,8 @@ const CELL = 8;
 const COLS = Math.ceil(WORLD_W / CELL);
 const ROWS = Math.ceil(WORLD_H / CELL);
 const SQRT2 = Math.SQRT2;
+/** A cell is open only when a character can stand on all of it with this much room to spare, so routes keep off walls. */
+const CLEARANCE = 4;
 
 /** A binary min-heap of cells. Each entry keeps the score it was pushed with, so stale entries are harmless. */
 class Heap {
@@ -63,11 +65,21 @@ export class NavGrid {
   constructor(private readonly world: NavWorld) {
     for (let row = 0; row < ROWS; row += 1) {
       for (let col = 0; col < COLS; col += 1) {
-        if (canStand(world, col * CELL + CELL / 2, row * CELL + CELL / 2)) {
+        if (this.clearAt(col * CELL + CELL / 2, row * CELL + CELL / 2)) {
           this.open[row * COLS + col] = 1;
         }
       }
     }
+  }
+
+  /** True when a character can stand at (x, y) and also CLEARANCE away in every direction. */
+  private clearAt(x: number, y: number): boolean {
+    for (let ix = -1; ix <= 1; ix += 1) {
+      for (let iy = -1; iy <= 1; iy += 1) {
+        if (!canStand(this.world, x + ix * CLEARANCE, y + iy * CLEARANCE)) return false;
+      }
+    }
+    return true;
   }
 
   /** Moves by (dx, dy), sliding along walls. */
@@ -85,9 +97,14 @@ export class NavGrid {
     return { x: (cell % COLS) * CELL + CELL / 2, y: Math.floor(cell / COLS) * CELL + CELL / 2 };
   }
 
+  /** True when p is on an open cell, with room to spare around it. */
+  isOpen(p: Vec): boolean {
+    return this.open[this.cellOf(p)] === 1 && canStand(this.world, p.x, p.y);
+  }
+
   /** The walkable point nearest to p, or null when nothing is within about 90 units. */
   nearestWalkable(p: Vec): Vec | null {
-    if (canStand(this.world, p.x, p.y)) {
+    if (this.open[this.cellOf(p)] && canStand(this.world, p.x, p.y)) {
       return { x: p.x, y: p.y };
     }
     const start = this.cellOf(p);
@@ -116,6 +133,16 @@ export class NavGrid {
       }
     }
     return null;
+  }
+
+  /**
+   * For a walker that has made no headway: a fresh route to goal from where it stands. A walker
+   * that is not on an open cell (against a wall or in a corner) is first moved to the nearest one.
+   */
+  unstick(pos: Vec, goal: Vec): { pos: Vec; path: Vec[] } {
+    const here = this.open[this.cellOf(pos)] ? { x: pos.x, y: pos.y } : (this.nearestWalkable(pos) ?? { x: pos.x, y: pos.y });
+    const path = this.findPath(here, goal) ?? [this.nearestWalkable(goal) ?? goal];
+    return { pos: here, path };
   }
 
   /** True when the straight line from a to b crosses only open cells. */

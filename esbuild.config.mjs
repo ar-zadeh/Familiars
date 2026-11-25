@@ -220,7 +220,7 @@ async function runBuild() {
   const webviewResult = await build({
     ...webviewOptions,
     minify: true,
-    define: { 'process.env.NODE_ENV': '"production"' },
+    define: { 'process.env.NODE_ENV': '"production"', __DEBUG_VIEW__: 'false' },
   });
 
   await build(htmlOptions);
@@ -240,7 +240,7 @@ async function runWatch() {
   const webviewContext = await context({
     ...webviewOptions,
     minify: false,
-    define: { 'process.env.NODE_ENV': '"development"' },
+    define: { 'process.env.NODE_ENV': '"development"', __DEBUG_VIEW__: 'true' },
   });
   const htmlContext = await context(htmlOptions);
 
@@ -279,6 +279,8 @@ async function buildPreviewBundle(outDir, pagesDemo) {
     define: {
       'process.env.NODE_ENV': '"production"',
       __PAGES_DEMO__: pagesDemo ? 'true' : 'false',
+      // The debug view is for the local preview only, not the pages demo.
+      __DEBUG_VIEW__: pagesDemo ? 'false' : 'true',
     },
   });
 }

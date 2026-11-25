@@ -15,6 +15,7 @@ import {
   type SpecModel,
   type SpecTask,
   type Stage,
+  taskPrompt,
 } from '../../shared/specModel';
 import { isStillWorking } from '../../shared/status';
 import type { Snapshot } from '../../shared/types';
@@ -61,6 +62,7 @@ const NO_ACTIVE_FOLDERS: ReadonlySet<string> = new Set<string>();
 interface BookProps {
   snapshot: Snapshot;
   onClose: () => void;
+  toast: (text: string) => void;
 }
 
 /** One station of the phase strip. `file` is undefined for a station with no file to open. */
@@ -597,8 +599,10 @@ function revealCriteria(root: HTMLElement, task: SpecTask): void {
   page.scrollTo({ top: page.scrollTop + delta, behavior: still ? 'auto' : 'smooth' });
 }
 
-export function Book({ snapshot, onClose }: BookProps) {
+export function Book({ snapshot, onClose, toast }: BookProps) {
   const box = useRef<HTMLDivElement>(null);
+  /** Pins sent but not yet in a snapshot, so a quick second click cannot queue the same task twice. */
+  const pinning = useRef(new Set<string>());
   useFocusTrap(box);
   const [pickedFolder, setPickedFolder] = useState<string | undefined>(undefined);
   const [selection, setSelection] = useState<Selection | undefined>(undefined);
@@ -662,6 +666,34 @@ export function Book({ snapshot, onClose }: BookProps) {
     }
   };
 
+  const pinKey = (roomId: string, lineIndex: number): string => `:${spec?.folder ?? ''}:${lineIndex}`;
+  /** True while the task already waits on, or is being worked at, this room's board. */
+  const isPinned = (roomId: string, lineIndex: number): boolean =>
+    pinning.current.has(pinKey(roomId, lineIndex)) ||
+    snapshot.notes.some(
+      (note) =>
+        note.roomId === roomId &&
+        note.state !== 'signed-off' &&
+        note.specTask !== undefined &&
+        note.specTask.spec === spec?.folder &&
+        note.specTask.lineIndex === lineIndex,
+    );
+  const pin = (roomId: string, roomName: string, target: SpecModel, task: SpecTask): void => {
+    if (isPinned(roomId, task.lineIndex)) return;
+    const key = pinKey(roomId, task.lineIndex);
+    pinning.current.add(key);
+    window.setTimeout(() => pinning.current.delete(key), 3000);
+    send({
+      type: 'note:create',
+      roomId,
+      title: task.title,
+      prompt: taskPrompt(task),
+      startNow: false,
+      specLink: { spec: target.folder, lineIndex: task.lineIndex, title: task.title },
+    });
+    toast(`Pinned to ${roomName}`);
+  };
+
   const openStation = (target: SpecModel, station: Station): void => {
     if (station.file === undefined || !station.lit) return;
     send({ type: 'file:open', path: `.kiro/specs/${target.folder}/${station.file}` });
@@ -677,6 +709,11 @@ export function Book({ snapshot, onClose }: BookProps) {
               <p className="book-tags">
                 <span className="book-tag">{spec.workflow}</span>
                 <span className="book-tag">stage: {spec.stage}</span>
+              </p>
+            ) : null}
+            {spec?.stale ? (
+              <p className="book-stale" role="status">
+                Requirements or design changed after tasks.md &mdash; the plan may be out of date.
               </p>
             ) : null}
           </div>
@@ -757,17 +794,10 @@ export function Book({ snapshot, onClose }: BookProps) {
                     key={room.id}
                     type="button"
                     className="button-outline"
-                    onClick={() =>
-                      send({
-                        type: 'note:create',
-                        roomId: room.id,
-                        prompt: selectedTask.title,
-                        startNow: false,
-                        specLink: { spec: spec.folder, lineIndex: selectedTask.lineIndex, title: selectedTask.title },
-                      })
-                    }
+                    disabled={isPinned(room.id, selectedTask.lineIndex)}
+                    onClick={() => pin(room.id, room.name, spec, selectedTask)}
                   >
-                    Pin to a task board <span className="pin-room">{room.name}</span>
+                    {isPinned(room.id, selectedTask.lineIndex) ? 'Pinned to' : 'Pin to a task board'} <span className="pin-room">{room.name}</span>
                   </button>
                 ))}
               </div>

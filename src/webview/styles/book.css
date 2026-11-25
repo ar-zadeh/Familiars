@@ -920,3 +920,13 @@
   color: var(--bone-2);
   font-variant-numeric: lining-nums tabular-nums;
 }
+
+/* The plan may be older than the requirements or design. Candle amber, with its words. */
+.book-stale {
+  margin: 6px 0 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--candle);
+}

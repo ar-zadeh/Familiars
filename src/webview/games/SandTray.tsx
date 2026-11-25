@@ -431,7 +431,11 @@ export function SandTray({ state, patch, frozen }: GameProps) {
           type="button"
           className="button-outline"
           disabled={frozen}
-          onClick={() => save({ strokes: [...readStrokes(current().strokes), gentleWave(readStrokes(current().strokes).length)].slice(-MAX_STROKES) })}
+          onClick={() => {
+            // A full tray drops its oldest stroke. The wave count, not the stroke count, picks the row, so each wave lies in a new place.
+            const waves = Math.max(0, Math.floor(num(current().waves, 0)));
+            save({ strokes: [...readStrokes(current().strokes), gentleWave(waves)].slice(-MAX_STROKES), waves: waves + 1 });
+          }}
         >
           Gentle wave
         </button>

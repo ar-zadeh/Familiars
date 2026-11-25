@@ -27,6 +27,9 @@ import { Toasts, type ToastItem } from './Toasts';
 import { TopBar } from './TopBar';
 import { WorldView, type WorldHandle } from './WorldView';
 
+/** Set by the build: true only in the local preview and watch builds. The packaged extension and the pages demo have no debug view. */
+declare const __DEBUG_VIEW__: boolean;
+
 const EFFECT_LOG_LENGTH = 10;
 const TOAST_MS = 3600;
 /** Width of the debug drawer, in CSS pixels. The camera keeps this much of the canvas clear. */
@@ -106,8 +109,15 @@ export function App() {
     [openLayer],
   );
   const openWing = useCallback((slot: Slot) => send({ type: 'room:assign', slot }), []);
-  const openBook = useCallback(() => openLayer({ kind: 'book' }), [openLayer]);
-  const openLedger = useCallback(() => openLayer({ kind: 'ledger' }), [openLayer]);
+  // The book and the ledger cover the house, so they put the board and the dossier away first.
+  const openBook = useCallback(
+    () => setLayers((stack) => pushLayer(stack.filter((item) => item.kind !== 'board' && item.kind !== 'dossier'), { kind: 'book' })),
+    [],
+  );
+  const openLedger = useCallback(
+    () => setLayers((stack) => pushLayer(stack.filter((item) => item.kind !== 'board' && item.kind !== 'dossier'), { kind: 'ledger' })),
+    [],
+  );
   const openDossier = useCallback(
     (sessionId: string) => {
       playSound('wood-tap');
@@ -204,7 +214,7 @@ export function App() {
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
         return;
       }
-      if (event.key === '`' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (__DEBUG_VIEW__ && event.key === '`' && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         setDebugOpen((open) => !open);
         return;
@@ -367,7 +377,7 @@ export function App() {
   const board = layers.find((layer) => layer.kind === 'board');
   const topLayer = layers[layers.length - 1];
   const newRoom = layers.some((layer) => layer.kind === 'new-room');
-  const debugWidth = debugOpen ? DEBUG_DRAWER_WIDTH : 0;
+  const debugWidth = __DEBUG_VIEW__ && debugOpen ? DEBUG_DRAWER_WIDTH : 0;
   const dossierWidth = dossier ? DRAWER_WIDTH : 0;
 
   return (
@@ -406,7 +416,7 @@ export function App() {
         />
       ) : null}
 
-      {snapshot && topLayer?.kind === 'book' ? <Book snapshot={snapshot} onClose={() => closeKind('book')} /> : null}
+      {snapshot && topLayer?.kind === 'book' ? <Book snapshot={snapshot} onClose={() => closeKind('book')} toast={toast} /> : null}
 
       {snapshot && topLayer?.kind === 'ledger' ? <Ledger snapshot={snapshot} onClose={() => closeKind('ledger')} /> : null}
 
@@ -425,6 +435,7 @@ export function App() {
         />
       ) : null}
 
+      {__DEBUG_VIEW__ ? (
       <button
         type="button"
         className={`debug-toggle${debugOpen ? ' debug-toggle-open' : ''}`}
@@ -434,7 +445,8 @@ export function App() {
       >
         `
       </button>
-      {debugOpen ? (
+      ) : null}
+      {__DEBUG_VIEW__ && debugOpen ? (
         <aside className="debug-drawer" style={{ width: `min(${DEBUG_DRAWER_WIDTH}px, 100%)` }}>
           <DebugView snapshot={snapshot} effects={effects} />
         </aside>

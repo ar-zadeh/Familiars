@@ -242,11 +242,11 @@ export function drawRoomPlaque(ctx: Ctx, slot: Slot, name: string, status: RoomS
 }
 
 /** The plaque of a closed wing: the slot numeral and CLOSED WING, faded to half, with no status beside it. */
-export function drawClosedPlaque(ctx: Ctx, slot: Slot): void {
+export function drawClosedPlaque(ctx: Ctx, slot: Slot, missing = false): void {
   const o = ROOM_ORIGIN[slot];
   const x = o.x + 14;
   const y = o.y + 3;
-  const title = `${NUMERALS[slot]} \u00b7 CLOSED WING`;
+  const title = `${NUMERALS[slot]} \u00b7 ${missing ? 'FOLDER MISSING' : 'CLOSED WING'}`;
   ctx.save();
   ctx.globalAlpha = 0.5;
   ctx.font = '700 12px "Cormorant Garamond", serif';

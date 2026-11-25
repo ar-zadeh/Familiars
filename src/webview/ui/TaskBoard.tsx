@@ -7,7 +7,7 @@ import { send } from '../bridge';
 import { playSound } from '../audio/sounds';
 import { isStillWorking } from '../../shared/status';
 import type { Engine, Note, NoteMode, Room, Session, Snapshot } from '../../shared/types';
-import type { SpecModel, SpecTask } from '../../shared/specModel';
+import { taskPrompt, type SpecModel, type SpecTask } from '../../shared/specModel';
 import { CloseIcon } from './glyphs';
 import { useFocusTrap } from './hooks';
 import { nameOf, workingCount } from '../../shared/roomText';
@@ -42,6 +42,8 @@ interface SpecLink {
 /** A spec task that Load put into the note form. Each Load makes a new object. */
 interface SpecLoad {
   title: string;
+  /** The note's prompt: the title, the detail bullets and the requirement refs. */
+  prompt: string;
   specLink: SpecLink;
 }
 
@@ -54,11 +56,11 @@ interface SpecOffer {
  * Up to six unchecked Leaf_Tasks of the specs, in file order. A Leaf_Task has no sub-tasks. Done
  * and optional tasks are left out. Specs whose readable name matches the room's name come first.
  */
-function specOffers(specs: readonly SpecModel[], roomName: string): SpecOffer[] {
-  const roomKey = roomName.toLowerCase();
-  const ordered = [...specs].sort(
-    (a, b) => Number(b.name.toLowerCase() === roomKey) - Number(a.name.toLowerCase() === roomKey),
-  );
+function specOffers(specs: readonly SpecModel[], room: Room): SpecOffer[] {
+  // A spec belongs to the room when its readable name or its folder name matches the room's name or folder.
+  const roomKeys = new Set([room.name, room.folder.split('/').pop() ?? ''].map((key) => key.toLowerCase()).filter((key) => key !== ''));
+  const matches = (spec: SpecModel): boolean => roomKeys.has(spec.name.toLowerCase()) || roomKeys.has(spec.folder.toLowerCase());
+  const ordered = [...specs].sort((a, b) => Number(matches(b)) - Number(matches(a)));
   const offers: SpecOffer[] = [];
   for (const spec of ordered) {
     const parents = new Set(spec.tasks.map((task) => task.parentIndex));
@@ -104,11 +106,12 @@ export function TaskBoard({ snapshot, roomId, onClose, onOpenDossier }: TaskBoar
   });
   const finished = started.filter((note) => !atWork.includes(note));
   const signedOff = notes.filter((note) => note.state === 'signed-off').slice(-3);
-  const offers = specOffers(snapshot.specs, room.name);
+  const offers = specOffers(snapshot.specs, room);
 
   const loadSpecTask = (offer: SpecOffer): void => {
     setLoaded({
       title: offer.task.title,
+      prompt: taskPrompt(offer.task),
       specLink: { spec: offer.spec.folder, lineIndex: offer.task.lineIndex, title: offer.task.title },
     });
   };
@@ -312,7 +315,7 @@ function NoteForm({
     if (loaded === undefined || loaded === appliedLoad.current) return;
     appliedLoad.current = loaded;
     setTitle(loaded.title);
-    setPrompt(loaded.title);
+    setPrompt(loaded.prompt);
     setSpecLink(loaded.specLink);
   }, [loaded]);
 

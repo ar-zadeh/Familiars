@@ -224,9 +224,16 @@ function createPreviewAdapter(target: Window): Adapter {
     },
     // The sample tasks.md is in memory, so a demo run may tick it and people can see the check-off.
     tickDemoRuns: true,
-    startRunner(session, _note, hooks) {
+    startRunner(session, note, hooks) {
       // The preview has no kiro-cli, so every run is the demo runner.
       runnerStarts += 1;
+      if (note.specTask) {
+        // A note from a spec: the quill writes on the Lectern while the demo agent works.
+        const spec = note.specTask.spec;
+        target.setTimeout(() => {
+          if (previewCore) simulateSpecWrite(previewCore, spec, 'tasks');
+        }, SPEC_WRITE_DELAY_MS);
+      }
       return startDemo(session, hooks, {
         demoIndex: runnerStarts,
         setTimer: (fn, ms) => {
@@ -245,9 +252,15 @@ function createPreviewAdapter(target: Window): Adapter {
   };
 }
 
+/** The running core, so a demo run can ask for the quill. */
+let previewCore: StudioCore | undefined;
+/** When a demo agent that works on a spec task makes the quill write: about when it starts editing. */
+const SPEC_WRITE_DELAY_MS = 12000;
+
 /** Runs the studio core and passes each webview message to it. */
 function startBrowserHost(target: Window): StudioCore {
   const core = new StudioCore(createPreviewAdapter(target));
+  previewCore = core;
   target.addEventListener('message', (event: MessageEvent) => {
     // Only messages from this same window are webview messages. The core ignores anything else.
     if (event.source !== target) {

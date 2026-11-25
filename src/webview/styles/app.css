@@ -119,3 +119,28 @@ body {
 .toast {
   max-width: min(520px, 90vw);
 }
+
+/* The card that replaces the app when a render throws: parchment, because it needs you. */
+.crash-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 28px;
+  background: linear-gradient(#f5ead2, #e8d7b2);
+  color: #2b1d14;
+  border: 2px solid #150f13;
+  border-radius: 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+.crash-card-text {
+  margin: 0;
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 600;
+  font-size: 1.25rem;
+}

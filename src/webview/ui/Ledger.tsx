@@ -28,13 +28,17 @@ function Figure({ value, label, note }: { value: string; label: string; note?: s
   );
 }
 
+/** A room with any completed work gets at least this much bar, so a small count is still visible next to a large one. */
+const MIN_BAR_PERCENT = 6;
+
 export function Ledger({ snapshot, onClose }: { snapshot: Snapshot; onClose: () => void }) {
   const { stats, rooms, specs } = snapshot;
   const returns = stats.returnToCodeMs;
   const average = returns.length > 0 ? returns.reduce((sum, ms) => sum + ms, 0) / returns.length / 1000 : undefined;
   const quick = returns.filter((ms) => ms < QUICK_RETURN_MS).length;
 
-  const counts = rooms.map((room) => ({ room, count: stats.completedByRoom[room.id] ?? 0 }));
+  // Busiest room first. The sort is stable, so rooms with the same count stay in slot order.
+  const counts = rooms.map((room) => ({ room, count: stats.completedByRoom[room.id] ?? 0 })).sort((a, b) => b.count - a.count);
   const busiest = Math.max(1, ...counts.map((entry) => entry.count));
 
   const tasks = specs.flatMap((spec) => spec.tasks);
@@ -81,7 +85,7 @@ export function Ledger({ snapshot, onClose }: { snapshot: Snapshot; onClose: () 
                   <li key={room.id} className="ledger-room">
                     <span className="ledger-room-name">{room.name}</span>
                     <span className="ledger-bar" aria-hidden="true">
-                      <span className="ledger-bar-fill" style={{ width: `${(count / busiest) * 100}%` }} />
+                      <span className="ledger-bar-fill" style={{ width: `${count === 0 ? 0 : Math.max(MIN_BAR_PERCENT, (count / busiest) * 100)}%` }} />
                     </span>
                     <span className="ledger-room-count">{count}</span>
                   </li>

@@ -4,8 +4,8 @@
 
 import { slideMove, type NavWorld, type Vec } from './geometry';
 
-/** Radius of a character's circle on the floor. */
-export const BODY_R = 6.5;
+/** Radius of a character's circle on the floor: about half the width of the hooded figure as drawn. */
+export const BODY_R = 8;
 /** How far ahead a walker looks for someone in its way. */
 const LOOK = 32;
 /** A walker that makes no headway this long walks through others until it is free. */

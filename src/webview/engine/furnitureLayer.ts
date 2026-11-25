@@ -35,6 +35,7 @@ import {
 } from './primitives';
 
 export const CLOSED_WING_TEXT = 'This wing is closed \u2014 assign a folder to open it.';
+export const MISSING_FOLDER_TEXT = 'The folder is gone from disk \u2014 assign a folder to reopen this wing.';
 
 /** What the Lectern shows of the Spec Grimoire. `lecternView` builds it from the snapshot's specs. */
 export interface LecternView {
@@ -605,7 +606,8 @@ function drawClosedWing(ctx: Ctx, layout: RoomLayout): void {
 }
 
 /** The line in the middle of a closed wing's floor. The frame loop draws it unlit, small and faded. */
-export function drawClosedNotice(ctx: Ctx, layout: RoomLayout): void {
+export function drawClosedNotice(ctx: Ctx, layout: RoomLayout, missing = false): void {
+  const text = missing ? MISSING_FOLDER_TEXT : CLOSED_WING_TEXT;
   const cx = layout.floor.x + layout.floor.w / 2;
   const cy = layout.rect.y + 238;
   ctx.save();
@@ -615,9 +617,9 @@ export function drawClosedNotice(ctx: Ctx, layout: RoomLayout): void {
   ctx.lineJoin = 'round';
   ctx.lineWidth = 3;
   ctx.strokeStyle = 'rgba(14,10,15,0.55)';
-  ctx.strokeText(CLOSED_WING_TEXT, cx, cy);
+  ctx.strokeText(text, cx, cy);
   ctx.fillStyle = 'rgba(203,189,164,0.55)';
-  ctx.fillText(CLOSED_WING_TEXT, cx, cy);
+  ctx.fillText(text, cx, cy);
   ctx.restore();
 }
 // ---------------------------------------------------------------------------------------------

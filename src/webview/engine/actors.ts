@@ -40,6 +40,8 @@ export interface Actor {
   /** Place among the room's sessions, in snapshot order. Picks the seat. */
   order: number;
   pos: Vec;
+  /** Where the ghost waits before the hood lifts: just inside the door. */
+  ghostAt: Vec;
   facing: Facing;
   place: Place;
   planKey: string;
@@ -74,12 +76,16 @@ export interface Who {
   reviewer: boolean;
 }
 
-export function createActor(session: Session, slot: Slot, layout: RoomLayout, order: number, roomId: string, who: Who): Actor {
+/**
+ * rrive makes a familiar whose session is already past its arrival (a chat seen through Kiro's
+ * hooks) come in as a ghost at the door, lift its hood and walk to its seat, like any other.
+ */
+export function createActor(session: Session, slot: Slot, layout: RoomLayout, order: number, roomId: string, who: Who, arrive = false): Actor {
   const place = placeFor(session.state, layout, order);
-  const atDoor = startsAtDoor(session.state);
+  const atDoor = startsAtDoor(session.state) || arrive;
   const start = atDoor ? layout.doorway : place.at;
   const seatedNow = !atDoor && place.kind === 'seat';
-  const ghost = session.state === 'spawning' || session.state === 'hood-reveal';
+  const ghost = session.state === 'spawning' || session.state === 'hood-reveal' || arrive;
   return {
     id: session.id,
     look: withCostume(generateCharacter(session.id), who.persona),
@@ -90,6 +96,7 @@ export function createActor(session: Session, slot: Slot, layout: RoomLayout, or
     state: session.state,
     order,
     pos: { x: start.x, y: start.y },
+    ghostAt: { x: layout.doorway.x, y: layout.doorway.y },
     facing: place.facing,
     place,
     planKey: atDoor ? '' : `${place.key}|`,
@@ -184,8 +191,10 @@ function planRoute(actor: Actor, nav: NavGrid, others: readonly Actor[]): void {
   }
   const walkTo = target.approach ?? actor.spot;
   if (distance(from, walkTo) > 1.5) {
-    legs.push({ kind: 'walk', path: nav.findPath(from, walkTo) ?? [walkTo] });
-    from = walkTo;
+    const path = nav.findPath(from, walkTo) ?? [walkTo];
+    legs.push({ kind: 'walk', path });
+    // The route may end a little short of a spot against a wall. Sitting starts from where it ends.
+    from = path[path.length - 1];
   }
   if (target.kind === 'seat') {
     legs.push({ kind: 'sit', from, to: target.at, t: 0 });
@@ -209,7 +218,7 @@ export function stepActor(actor: Actor, dt: number, nav: NavGrid, bodies: readon
   actor.sinceReveal += dt;
 
   if (actor.phase === 'ghost') {
-    actor.pos = { x: actor.place.at.x, y: actor.place.at.y };
+    actor.pos = { x: actor.ghostAt.x, y: actor.ghostAt.y };
     if (actor.state !== 'spawning' && !actor.leaving) {
       actor.phase = 'revealing';
       actor.sinceReveal = 0;
@@ -260,6 +269,10 @@ export function stepActor(actor: Actor, dt: number, nav: NavGrid, bodies: readon
           if (actor.stuck > STUCK_SECONDS) {
             actor.stuck = 0;
             actor.ghosting = GHOST_SECONDS;
+            // Walls too: plan again from here, or from the nearest open spot when against a wall.
+            const fresh = nav.unstick(moved, leg.path[leg.path.length - 1]);
+            moved = fresh.pos;
+            leg.path = fresh.path;
           }
         } else {
           actor.stuck = Math.max(0, actor.stuck - dt);

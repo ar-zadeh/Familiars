@@ -45,6 +45,8 @@ export interface SpecTask {
   parentIndex: number | undefined;
   /** Resolved Criterion ids, for example ["1.1", "1.2", "2.1"]. */
   refs: string[];
+  /** The plain bullet lines under the task, without their markers. */
+  details: string[];
 }
 
 export interface SpecModel {
@@ -272,6 +274,9 @@ export function parseBugfix(text: string): BugfixGroup[] {
 }
 const TASK = /^(\s*)-\s+\[([ \-x~])\](\*?)(?:\s+(.*?))?\s*$/;
 /** Any list item that starts with a checkbox. Used to end a task's `_Requirements_` scope. */
+/** A plain bullet under a task: a detail of that task. */
+const BULLET = /^\s*[-*]\s+(?!\[)(\S.*?)\s*$/;
+const MAX_DETAILS = 12;
 const CHECKBOX_ITEM = /^\s*-\s+\[[^\]]*\]/;
 /** `N.` or `N.M` at the start of a task title. Group 2 is the M part, when present. */
 const TASK_NUMBER = /^(\d+)\.(\d+)?\.?(?:\s+(.*)|$)/;
@@ -365,6 +370,7 @@ export function parseTasks(text: string, requirements: RequirementEntry[]): Spec
         indent,
         parentIndex,
         refs: [],
+        details: [],
       });
       if (number !== undefined) {
         byNumber.set(number, tasks.length - 1);
@@ -379,6 +385,10 @@ export function parseTasks(text: string, requirements: RequirementEntry[]): Spec
     }
 
     const owner = open === undefined ? undefined : tasks[open];
+    const bullet = BULLET.exec(raw);
+    if (owner && bullet && !REQUIREMENTS_LINE.test(raw) && owner.details.length < MAX_DETAILS) {
+      owner.details.push(bullet[1]);
+    }
     if (owner && REQUIREMENTS_LINE.test(raw)) {
       for (const id of resolveRefs(raw, requirements)) {
         if (!owner.refs.includes(id)) {
@@ -388,6 +398,15 @@ export function parseTasks(text: string, requirements: RequirementEntry[]): Spec
     }
   }
   return tasks;
+}
+
+/** The text a note gets for a spec task: its title, its detail bullets and the requirement refs it covers. */
+export function taskPrompt(task: SpecTask): string {
+  const lines = [task.title, ...task.details.map((detail) => `- ${detail}`)];
+  if (task.refs.length > 0) {
+    lines.push(`Requirements: ${task.refs.join(', ')}`);
+  }
+  return lines.join('\n');
 }
 
 /**
