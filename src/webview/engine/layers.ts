@@ -4,7 +4,7 @@
 
 import type { Room, Slot, Theme } from '../../shared/types';
 import { SLOTS, WORLD_H, WORLD_W } from './geometry';
-import { drawFurniture } from './furnitureLayer';
+import { drawFurniture, type LecternView } from './furnitureLayer';
 import { drawGarden } from './gardenLayer';
 import { drawShell } from './shellLayer';
 
@@ -53,9 +53,9 @@ export class StaticLayers {
     this.garden = garden.canvas;
   }
 
-  /** Redraws the shell and furniture when the layout changed. Returns true when it did. */
-  update(specs: ReadonlyArray<RoomSpec | null>): boolean {
-    const signature = layoutSignature(specs);
+  /** Redraws the shell and furniture when the layout or the Lectern's view changed. Returns true when it did. */
+  update(specs: ReadonlyArray<RoomSpec | null>, lectern: LecternView): boolean {
+    const signature = `${layoutSignature(specs)}#${JSON.stringify(lectern)}`;
     if (signature === this.signature) {
       return false;
     }
@@ -63,7 +63,7 @@ export class StaticLayers {
     const shell = createLayer(this.scale);
     drawShell(shell.ctx, specs);
     const furniture = createLayer(this.scale);
-    drawFurniture(furniture.ctx, specs);
+    drawFurniture(furniture.ctx, specs, lectern);
     if (this.shell) freeCanvas(this.shell);
     if (this.furniture) freeCanvas(this.furniture);
     this.shell = shell.canvas;

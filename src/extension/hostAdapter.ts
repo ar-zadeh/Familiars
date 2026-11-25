@@ -9,7 +9,9 @@ import type { Adapter, RunnerHandle } from '../shared/studioCore';
 import type { BridgeEvent } from '../shared/hookEvents';
 import type { HostToWebview } from '../shared/protocol';
 import type { Config, EngineInfo } from '../shared/types';
+import type { SpecSourceFiles } from '../shared/specModel';
 import { runtimeFolder } from '../shared/runtimeKey';
+import { MAX_FILE_BYTES } from './baseline';
 import { listPersonas, probeKiroCli, startKiroCliRunner } from './kiroCliRunner';
 import * as approvalGate from './approvalGate';
 import * as installer from './hooks/installer';
@@ -70,6 +72,131 @@ function firstWorkspaceFolder(): vscode.WorkspaceFolder {
   return folder;
 }
 
+/** The text and last-modified time of one spec file. */
+interface SpecText {
+  text: string;
+  mtime: number;
+}
+
+/**
+ * Reads one spec file as UTF-8. Returns undefined when the file is over 1 MB, cannot be read, or is
+ * not valid UTF-8, so the scanner treats it as missing. A byte order mark stays in the text, so a
+ * write-back keeps it.
+ */
+async function readSpecText(uri: vscode.Uri): Promise<SpecText | undefined> {
+  try {
+    // Check the size before reading, so a large file is never loaded.
+    const stat = await vscode.workspace.fs.stat(uri);
+    if (stat.size > MAX_FILE_BYTES) {
+      return undefined;
+    }
+    const bytes = await vscode.workspace.fs.readFile(uri);
+    if (bytes.byteLength > MAX_FILE_BYTES) {
+      return undefined;
+    }
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    return { text, mtime: stat.mtime };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The files of a folder, keyed by lower-cased name, so a spec file matches case-insensitively.
+ * When two names differ only by case, the first in name order is used. A folder that cannot be
+ * read gives an empty map.
+ */
+async function specFileNames(dir: vscode.Uri): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  let entries: [string, vscode.FileType][];
+  try {
+    entries = await vscode.workspace.fs.readDirectory(dir);
+  } catch {
+    return names;
+  }
+  const files = entries
+    .filter(([, type]) => (type & vscode.FileType.File) !== 0)
+    .map(([name]) => name)
+    .sort();
+  for (const name of files) {
+    const key = name.toLowerCase();
+    if (!names.has(key)) {
+      names.set(key, name);
+    }
+  }
+  return names;
+}
+
+/**
+ * Reads one spec folder. requirements.md is replaced by bugfix.md when bugfix.md can be read. A
+ * spec file that is missing, too large or unreadable is left out, and the rest still load.
+ */
+async function readSpecFolder(dir: vscode.Uri, folder: string): Promise<SpecSourceFiles> {
+  const names = await specFileNames(dir);
+  const read = (wanted: string): Promise<SpecText | undefined> => {
+    const name = names.get(wanted);
+    return name === undefined ? Promise.resolve(undefined) : readSpecText(vscode.Uri.joinPath(dir, name));
+  };
+  const [bugfix, requirements, design, tasks, config] = await Promise.all([
+    read('bugfix.md'),
+    read('requirements.md'),
+    read('design.md'),
+    read('tasks.md'),
+    read('.config.kiro'),
+  ]);
+  const requirementsSource = bugfix ?? requirements;
+  const mtimes: NonNullable<SpecSourceFiles['mtimes']> = {};
+  if (requirementsSource !== undefined) {
+    mtimes.requirements = requirementsSource.mtime;
+  }
+  if (design !== undefined) {
+    mtimes.design = design.mtime;
+  }
+  if (tasks !== undefined) {
+    mtimes.tasks = tasks.mtime;
+  }
+  const source: SpecSourceFiles = { folder, isBugfix: bugfix !== undefined, mtimes };
+  if (requirementsSource !== undefined) {
+    source.requirements = requirementsSource.text;
+  }
+  if (design !== undefined) {
+    source.design = design.text;
+  }
+  if (tasks !== undefined) {
+    source.tasks = tasks.text;
+  }
+  if (config !== undefined) {
+    source.configText = config.text;
+  }
+  return source;
+}
+
+/** Every folder directly under `.kiro/specs/` of the first workspace folder. Empty when there is none. */
+async function listSpecSources(): Promise<SpecSourceFiles[]> {
+  const root = vscode.workspace.workspaceFolders?.[0];
+  if (!root) {
+    return [];
+  }
+  const specsDir = vscode.Uri.joinPath(root.uri, '.kiro', 'specs');
+  let entries: [string, vscode.FileType][];
+  try {
+    entries = await vscode.workspace.fs.readDirectory(specsDir);
+  } catch {
+    // No .kiro/specs folder means no specs.
+    return [];
+  }
+  const folders = entries
+    .filter(([, type]) => (type & vscode.FileType.Directory) !== 0)
+    .map(([name]) => name)
+    .sort();
+  return Promise.all(folders.map((folder) => readSpecFolder(vscode.Uri.joinPath(specsDir, folder), folder)));
+}
+
+/** A spec folder name that cannot leave `.kiro/specs/`. */
+function isSingleFolderName(name: string): boolean {
+  return name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name);
+}
+
 /** Builds the core's Adapter on top of one extension context. */
 export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter {
   let panelPost: ((message: HostToWebview) => void) | undefined;
@@ -122,7 +249,7 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
       await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(root.uri, name));
     },
 
-    async openFile(relativePath: string): Promise<void> {
+    async openFile(relativePath: string, line?: number): Promise<void> {
       const root = firstWorkspaceFolder();
       const rootPath = path.resolve(root.uri.fsPath);
       const target = path.resolve(rootPath, relativePath);
@@ -130,10 +257,60 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
       if (target !== rootPath && !target.startsWith(rootPath + path.sep)) {
         throw new UserError('That file is outside the workspace.');
       }
+      // A zero-based line puts the cursor at column 0 of that line. Any other value is ignored.
+      const selection =
+        line !== undefined && Number.isSafeInteger(line) && line >= 0 ? new vscode.Range(line, 0, line, 0) : undefined;
       try {
-        await vscode.window.showTextDocument(vscode.Uri.file(target), { preview: true, viewColumn: vscode.ViewColumn.Beside });
+        await vscode.window.showTextDocument(vscode.Uri.file(target), {
+          preview: true,
+          viewColumn: vscode.ViewColumn.Beside,
+          selection,
+        });
       } catch {
         throw new UserError(`Could not open ${relativePath}.`);
+      }
+    },
+
+    async listSpecs(): Promise<SpecSourceFiles[]> {
+      return listSpecSources();
+    },
+
+    onSpecsChanged(listener: () => void): () => void {
+      const root = vscode.workspace.workspaceFolders?.[0];
+      if (!root) {
+        return () => undefined;
+      }
+      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '.kiro/specs/**'));
+      // The listener takes no payload: the core rescans everything after each ping.
+      const subscriptions = [
+        watcher.onDidCreate(() => listener()),
+        watcher.onDidChange(() => listener()),
+        watcher.onDidDelete(() => listener()),
+      ];
+      return () => {
+        for (const subscription of subscriptions) {
+          subscription.dispose();
+        }
+        watcher.dispose();
+      };
+    },
+
+    async writeTasksFile(folder: string, text: string): Promise<void> {
+      const failure = new UserError(`Could not write tasks.md in ${folder}.`);
+      // The folder must be one name under .kiro/specs/, so the write cannot leave it.
+      if (!isSingleFolderName(folder)) {
+        throw failure;
+      }
+      const root = vscode.workspace.workspaceFolders?.[0];
+      if (!root) {
+        throw failure;
+      }
+      try {
+        const file = vscode.Uri.joinPath(root.uri, '.kiro', 'specs', folder, 'tasks.md');
+        await vscode.workspace.fs.writeFile(file, new TextEncoder().encode(text));
+      } catch (error) {
+        console.error(`Kiro Familiars could not write tasks.md in ${folder}:`, error);
+        throw failure;
       }
     },
 

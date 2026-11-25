@@ -40,6 +40,7 @@ import {
   drawMist,
   drawNameTag,
   drawPrompt,
+  drawQuill,
   drawReadyTag,
   drawRoomPlaque,
   drawSpeechTag,
@@ -63,7 +64,7 @@ import {
 } from './geometry';
 import { hitTest, nearestInRange, staticInteractables, type Interactable, type Interaction } from './interactables';
 import { StaticLayers, roomSpecs } from './layers';
-import { drawClosedNotice } from './furnitureLayer';
+import { CLOSED_LECTERN, drawClosedNotice, lecternView, type LecternView } from './furnitureLayer';
 import { LightPool, applyLighting, disposeLighting } from './lighting';
 import { lightSpots, moonShafts, type LightSpot, type MoonShaft } from './lightSpots';
 import { NavGrid } from './nav';
@@ -130,6 +131,7 @@ export class World {
 
   private snapshot: Snapshot | null = null;
   private specs = roomSpecs([]);
+  private lectern: LecternView = CLOSED_LECTERN;
   private open: boolean[] = [false, false, false, false];
   private rooms: Room[] = [];
   private nav: NavGrid | null = null;
@@ -297,6 +299,7 @@ export class World {
     this.snapshot = snapshot;
     this.reduced = snapshot.prefs.reducedMotion;
     this.maxFocus = snapshot.config.maxFocusSlots;
+    this.lectern = lecternView(snapshot.specs, activeSpecFolders(snapshot), undefined);
     this.applyRooms(snapshot.rooms);
     this.applySessions(snapshot);
   }
@@ -352,7 +355,7 @@ export class World {
     if (!this.layers) {
       this.layers = new StaticLayers(LAYER_SCALE);
     }
-    this.layers.update(this.specs);
+    this.layers.update(this.specs, this.lectern);
   }
 
   private resize(): void {
@@ -408,7 +411,7 @@ export class World {
       this.player.pending = null;
     }
     this.statics = staticInteractables(rooms);
-    this.lights = lightSpots(this.open);
+    this.lights = lightSpots(this.open, this.lectern.doneFraction);
     this.shafts = moonShafts(this.open);
     this.staticDrawables = this.buildStaticDrawables();
   }
@@ -862,6 +865,11 @@ export class World {
 
     // 7. Labels, drawn last and unlit so they stay readable.
     this.drawRoomLabels(ctx, lively);
+    const snapshot = this.snapshot;
+    const quill = snapshot?.specsQuill;
+    if (snapshot && quill) {
+      drawQuill(ctx, lively, quillLabel(snapshot, quill));
+    }
     this.drawTags(ctx);
   }
 
@@ -1135,4 +1143,29 @@ function setFacing(p: Player, dx: number, dy: number): void {
   } else {
     p.facing = dy > 0 ? 'south' : 'north';
   }
+}
+
+/** Spec folders where a started note's agent is still working on the note's spec task. */
+function activeSpecFolders(snapshot: Snapshot): Set<string> {
+  const folders = new Set<string>();
+  for (const note of snapshot.notes) {
+    if (note.state !== 'started' || !note.specTask || note.sessionId === undefined) {
+      continue;
+    }
+    const sessionId = note.sessionId;
+    const session = snapshot.sessions.find((s) => s.id === sessionId);
+    if (session && isStillWorking(session.state)) {
+      folders.add(note.specTask.spec);
+    }
+  }
+  return folders;
+}
+
+const QUILL_NAME_CHARS = 40;
+
+/** The Quill_Plaque text: the file Kiro is writing and the spec it belongs to. */
+function quillLabel(snapshot: Snapshot, quill: NonNullable<Snapshot['specsQuill']>): string {
+  const name = snapshot.specs.find((spec) => spec.folder === quill.spec)?.name ?? quill.spec;
+  const shown = name.length > QUILL_NAME_CHARS ? `${name.slice(0, QUILL_NAME_CHARS - 1)}\u2026` : name;
+  return `Kiro is writing ${quill.file}.md for ${shown}`;
 }

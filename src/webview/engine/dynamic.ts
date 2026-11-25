@@ -7,6 +7,7 @@ import { STATUS_COLOURS } from '../../shared/status';
 import {
   ATRIUM_BOX,
   HOUSE_RECT,
+  LECTERN,
   ROOM_ORIGIN,
   doorLantern,
   type SeatSpec,
@@ -544,4 +545,52 @@ export function drawReadyTag(ctx: Ctx, x: number, y: number, scale: number): voi
   ctx.scale(scale, scale);
   parchmentTag(ctx, 'Ready for review', 0, 0, '700 11px "Alegreya Sans", sans-serif', 5, 15);
   ctx.restore();
+}
+
+// ---------------------------------------------------------------------------------------------
+// The spectral quill on the Lectern
+// ---------------------------------------------------------------------------------------------
+
+/** Pen positions along one written line. The pen starts the line again after the last one. */
+const QUILL_STEPS = 8;
+/** The written line, across the open book on the Lectern. */
+const QUILL_LEFT = LECTERN.x - 12;
+const QUILL_RIGHT = LECTERN.x + 12;
+const QUILL_Y = LECTERN.y - 17;
+/** Top edge of the Quill_Plaque, under the Lectern's desk. */
+const QUILL_PLAQUE_TOP = LECTERN.y + 24;
+
+/**
+ * The spectral quill writing on the Lectern, and its Quill_Plaque under the desk. The pen moves one
+ * step every third of a second, the same beat the laptop typing lines use. `label` is the plaque
+ * text. The caller draws it only while the snapshot has a specsQuill.
+ */
+export function drawQuill(ctx: Ctx, t: number, label: string): void {
+  const beat = Math.floor(t * 3) % QUILL_STEPS;
+  const nibX = QUILL_LEFT + ((QUILL_RIGHT - QUILL_LEFT) * beat) / (QUILL_STEPS - 1);
+  const nibY = QUILL_Y;
+
+  // The ink already laid down on this line.
+  line(ctx, QUILL_LEFT, nibY, nibX, nibY, 'rgba(43,29,20,0.6)', 0.9);
+
+  // The feather: a glow, a curved vane down one side of the shaft, then the shaft itself.
+  const topX = nibX + 5;
+  const topY = nibY - 13;
+  drawGlow(ctx, (nibX + topX) / 2, (nibY + topY) / 2, 10, '#b9aaff', 0.4);
+  ctx.beginPath();
+  ctx.moveTo(nibX, nibY);
+  ctx.quadraticCurveTo(nibX + 8, nibY - 7, topX, topY);
+  ctx.quadraticCurveTo(nibX + 4, nibY - 4, nibX, nibY);
+  ctx.closePath();
+  fillInk(ctx, '#efe4cc', 1);
+  line(ctx, nibX, nibY, topX, topY, INK, 1.2);
+
+  // The plaque, in the same brass style as the station plaques.
+  ctx.font = '600 11px "Cormorant Garamond", serif';
+  const width = Math.ceil(ctx.measureText(label).width) + 12;
+  rectInk(ctx, LECTERN.x - width / 2, QUILL_PLAQUE_TOP, width, 13, BRASS, 2, 1.5);
+  ctx.fillStyle = '#24160c';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, LECTERN.x, QUILL_PLAQUE_TOP + 6.8);
 }

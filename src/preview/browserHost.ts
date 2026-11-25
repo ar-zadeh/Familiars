@@ -4,16 +4,145 @@
 
 import { startDemo } from '../shared/demoRunner';
 import type { HostToWebview } from '../shared/protocol';
-import { StudioCore } from '../shared/studioCore';
+import type { SpecFileKind, SpecSourceFiles } from '../shared/specModel';
+import { StudioCore, UserError } from '../shared/studioCore';
 import type { Adapter } from '../shared/studioCore';
 
 /** Sample top-level folders. Four folders fill every slot, so no (root) room is added. */
 const SAMPLE_FOLDERS = ['docs', 'frontend', 'backend', 'tests'] as const;
 const SAMPLE_ROOT_NAME = 'studio';
 
-/** The adapter for the browser. Saved data lives in a Map and is lost on reload. */
+/** Joins lines into one file text, with a final line break. */
+function fileText(...rows: string[]): string {
+  return `${rows.join('\n')}\n`;
+}
+
+/** A spec folder with all three files. Tasks 1 and 2.1 are ticked, and 1.1 links to requirement 1. */
+const GHOST_LOGIN_REQUIREMENTS = fileText(
+  '# Requirements Document',
+  '',
+  '## Requirements',
+  '',
+  '### Requirement 1: Sign in',
+  '',
+  '**User Story:** As a user, I want to sign in with my email and password, so that I reach my dashboard.',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN a user submits the sign-in form THEN the system SHALL check the email and password.',
+  '2. IF the password is wrong THEN the system SHALL show an error and keep the email filled in.',
+  '',
+  '### Requirement 2: Session lantern',
+  '',
+  '**User Story:** As a user, I want my session kept for an hour, so that I do not sign in again during a shift.',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN sign-in succeeds THEN the system SHALL store a session token in the workspace state.',
+  '2. WHILE a session is open THEN the system SHALL keep the user signed in.',
+  '3. WHEN one hour has passed THEN the system SHALL end the session.',
+  '',
+  '### Requirement 3: Sign out',
+  '',
+  '**User Story:** As a user, I want to sign out, so that the next person cannot reach my dashboard.',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN a user chooses sign out THEN the system SHALL clear the session token.',
+);
+
+const GHOST_LOGIN_DESIGN = fileText(
+  '# Design Document: ghost-login',
+  '',
+  '## Overview',
+  '',
+  'The sign-in form posts to the local auth helper. The session token goes into the workspace state, and the session ends after one hour.',
+  '',
+  '## Architecture',
+  '',
+  '```mermaid',
+  'flowchart LR',
+  '  Form --> Auth --> Store',
+  '```',
+  '',
+  '## Error Handling',
+  '',
+  '| Condition | Behaviour |',
+  '|---|---|',
+  '| Wrong password | An error line under the form. |',
+);
+
+const GHOST_LOGIN_TASKS = fileText(
+  '# Implementation Plan: ghost-login',
+  '',
+  '- [x] 1. Sign-in form',
+  '  - [x] 1.1 Render the email and password fields',
+  '    - _Requirements: 1.1_',
+  '  - [x] 1.2 Show an error line for a wrong password',
+  '    - _Requirements: 1.2_',
+  '',
+  '- [-] 2. Session lantern',
+  '  - [x] 2.1 Store the session token in the workspace state',
+  '    - _Requirements: 2.1, 2.2_',
+  '  - [-] 2.2 Keep the session open until the hour is up',
+  '    - _Requirements: 2.2, 2.3_',
+  '  - [ ]* 2.3 Add a unit test for the hour limit',
+  '',
+  '- [ ] 3. Sign out',
+  '  - [ ] 3.1 Clear the token and return to the door',
+  '    - _Requirements: 3.1_',
+);
+
+/** A spec folder with only requirements.md, so it has no design and no tasks. */
+const BELL_SEARCH_REQUIREMENTS = fileText(
+  '# Requirements Document',
+  '',
+  '## Requirements',
+  '',
+  '### Requirement 1: Find a book',
+  '',
+  '**User Story:** As a reader, I want to search the shelves by title, so that I find a book quickly.',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN a user types a title THEN the system SHALL list the matching books.',
+  '2. WHEN nothing matches THEN the system SHALL say so in the search line.',
+  '',
+  '### Requirement 2: Keep the search',
+  '',
+  '**User Story:** As a reader, I want my last search kept, so that I can return to it.',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN the user opens the bookshelf THEN the system SHALL show the last search.',
+);
+
+/**
+ * The two sample spec folders. Each adapter gets its own copy, since writeTasksFile changes the
+ * tasks text in place.
+ */
+function createSampleSpecs(): SpecSourceFiles[] {
+  return [
+    {
+      folder: 'ghost-login',
+      isBugfix: false,
+      requirements: GHOST_LOGIN_REQUIREMENTS,
+      design: GHOST_LOGIN_DESIGN,
+      tasks: GHOST_LOGIN_TASKS,
+      configText: '{ "specType": "feature", "workflowType": "requirements-first" }',
+    },
+    {
+      folder: 'bell-search',
+      isBugfix: false,
+      requirements: BELL_SEARCH_REQUIREMENTS,
+    },
+  ];
+}
+
+/** The adapter for the browser. Saved data and sample specs live in memory and are lost on reload. */
 function createPreviewAdapter(target: Window): Adapter {
   const saved = new Map<string, unknown>();
+  const specs = createSampleSpecs();
   // Counts the runs started for notes. Each run is numbered from 1, as the demo runner expects.
   let runnerStarts = 0;
 
@@ -35,6 +164,17 @@ function createPreviewAdapter(target: Window): Adapter {
     },
     async openFile(path: string): Promise<void> {
       target.postMessage({ type: 'effect:toast', text: `The preview cannot open ${path}.` }, target.location.origin);
+    },
+    async listSpecs(): Promise<SpecSourceFiles[]> {
+      return structuredClone(specs);
+    },
+    async writeTasksFile(folder: string, text: string): Promise<void> {
+      const sample = specs.find((spec) => spec.folder === folder);
+      if (sample === undefined) {
+        throw new UserError(`There is no sample spec named ${folder}.`);
+      }
+      // The next listSpecs call returns this text, so the check-off shows on the next snapshot.
+      sample.tasks = text;
     },
     startRunner(session, _note, hooks) {
       // The preview has no kiro-cli, so every run is the demo runner.
@@ -68,6 +208,14 @@ function startBrowserHost(target: Window): StudioCore {
     core.handle(event.data);
   });
   return core;
+}
+
+/**
+ * Simulates a Kiro write to one spec file, so the demo runner can show the quill on the Lectern.
+ * It goes through the same core path as a real hook write.
+ */
+export function simulateSpecWrite(core: StudioCore, spec: string, file: SpecFileKind): void {
+  core.simulateSpecWrite(spec, file);
 }
 
 if (typeof window !== 'undefined') {

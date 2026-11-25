@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { send } from '../bridge';
 import { isStillWorking } from '../../shared/status';
 import type { Engine, Note, NoteMode, Room, Session, Snapshot } from '../../shared/types';
+import type { SpecModel, SpecTask } from '../../shared/specModel';
 import { CloseIcon } from './glyphs';
 import { useFocusTrap } from './hooks';
 import { nameOf, workingCount } from '../../shared/roomText';
@@ -27,6 +28,51 @@ const IDEAS: ReadonlyArray<{ label: string; prompt: string }> = [
 
 const DEFAULT_REVIEWER = 'semantic_reviewer';
 
+/** Most unchecked spec tasks the "From your specs" section lists. */
+const SPEC_TASK_LIMIT = 6;
+
+/** The Spec_Link of a note. Same shape as the `specLink` of note:create in protocol.ts. */
+interface SpecLink {
+  spec: string;
+  lineIndex: number;
+  title: string;
+}
+
+/** A spec task that Load put into the note form. Each Load makes a new object. */
+interface SpecLoad {
+  title: string;
+  specLink: SpecLink;
+}
+
+interface SpecOffer {
+  spec: SpecModel;
+  task: SpecTask;
+}
+
+/**
+ * Up to six unchecked Leaf_Tasks of the specs, in file order. A Leaf_Task has no sub-tasks. Done
+ * and optional tasks are left out. Specs whose readable name matches the room's name come first.
+ */
+function specOffers(specs: readonly SpecModel[], roomName: string): SpecOffer[] {
+  const roomKey = roomName.toLowerCase();
+  const ordered = [...specs].sort(
+    (a, b) => Number(b.name.toLowerCase() === roomKey) - Number(a.name.toLowerCase() === roomKey),
+  );
+  const offers: SpecOffer[] = [];
+  for (const spec of ordered) {
+    const parents = new Set(spec.tasks.map((task) => task.parentIndex));
+    for (const [index, task] of spec.tasks.entries()) {
+      if (offers.length === SPEC_TASK_LIMIT) {
+        return offers;
+      }
+      if (task.status !== 'done' && !task.optional && !parents.has(index)) {
+        offers.push({ spec, task });
+      }
+    }
+  }
+  return offers;
+}
+
 interface TaskBoardProps {
   snapshot: Snapshot;
   roomId: string;
@@ -43,6 +89,8 @@ export function TaskBoard({ snapshot, roomId, onClose, onOpenDossier }: TaskBoar
   useEffect(() => {
     send({ type: 'engines:refresh' });
   }, []);
+  // The spec task last loaded with Load. NoteForm copies it into its fields once.
+  const [loaded, setLoaded] = useState<SpecLoad | undefined>(undefined);
   if (!room) return null;
 
   const notes = snapshot.notes.filter((note) => note.roomId === roomId);
@@ -55,6 +103,14 @@ export function TaskBoard({ snapshot, roomId, onClose, onOpenDossier }: TaskBoar
   });
   const finished = started.filter((note) => !atWork.includes(note));
   const signedOff = notes.filter((note) => note.state === 'signed-off').slice(-3);
+  const offers = specOffers(snapshot.specs, room.name);
+
+  const loadSpecTask = (offer: SpecOffer): void => {
+    setLoaded({
+      title: offer.task.title,
+      specLink: { spec: offer.spec.folder, lineIndex: offer.task.lineIndex, title: offer.task.title },
+    });
+  };
 
   return (
     <div className="backdrop ui-layer" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -103,10 +159,16 @@ export function TaskBoard({ snapshot, roomId, onClose, onOpenDossier }: TaskBoar
               ))}
             </CorkSection>
 
-            <CorkSection title="From your specs" count={0} empty="No specs yet. Unchecked tasks from .kiro/specs will be pinned here." />
+            {offers.length > 0 ? (
+              <CorkSection title="From your specs" count={offers.length} empty="No unchecked tasks.">
+                {offers.map((offer) => (
+                  <SpecOfferSlip key={`${offer.spec.folder}:${offer.task.lineIndex}`} offer={offer} onLoad={loadSpecTask} />
+                ))}
+              </CorkSection>
+            ) : null}
           </div>
 
-          <NoteForm key={room.id} snapshot={snapshot} room={room} onClose={onClose} />
+          <NoteForm key={room.id} snapshot={snapshot} room={room} loaded={loaded} onClose={onClose} />
         </div>
       </div>
     </div>
@@ -175,7 +237,36 @@ function ActiveSlip({
   );
 }
 
-function NoteForm({ snapshot, room, onClose }: { snapshot: Snapshot; room: Room; onClose: () => void }) {
+function SpecOfferSlip({ offer, onLoad }: { offer: SpecOffer; onLoad: (offer: SpecOffer) => void }) {
+  const { spec, task } = offer;
+  return (
+    <div className="slip">
+      <span className="pin" aria-hidden="true" />
+      <p className="slip-title">{task.title}</p>
+      <p className="slip-meta">
+        {spec.name}
+        {task.number !== undefined ? ` \u00b7 task ${task.number}` : ''}
+      </p>
+      <div className="slip-actions">
+        <button type="button" className="button-paper" aria-label={`Load task: ${task.title}`} onClick={() => onLoad(offer)}>
+          Load
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function NoteForm({
+  snapshot,
+  room,
+  loaded,
+  onClose,
+}: {
+  snapshot: Snapshot;
+  room: Room;
+  loaded: SpecLoad | undefined;
+  onClose: () => void;
+}) {
   const firstEngine: Engine = snapshot.engines.find((info) => info.available)?.engine ?? 'demo';
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -188,6 +279,18 @@ function NoteForm({ snapshot, room, onClose }: { snapshot: Snapshot; room: Room;
   const [review, setReview] = useState(false);
   const [reviewer, setReviewer] = useState(DEFAULT_REVIEWER);
   const [overdrive, setOverdrive] = useState(false);
+  // Set by Load. Sent with the note only while the title still matches the task.
+  const [specLink, setSpecLink] = useState<SpecLink | undefined>(undefined);
+  // The load this form has applied. A load made before the form mounted belongs to another room, so
+  // it is not applied here.
+  const appliedLoad = useRef(loaded);
+  useEffect(() => {
+    if (loaded === undefined || loaded === appliedLoad.current) return;
+    appliedLoad.current = loaded;
+    setTitle(loaded.title);
+    setPrompt(loaded.title);
+    setSpecLink(loaded.specLink);
+  }, [loaded]);
 
   const max = snapshot.config.maxFocusSlots;
   const full = workingCount(snapshot) >= max;
@@ -199,6 +302,7 @@ function NoteForm({ snapshot, room, onClose }: { snapshot: Snapshot; room: Room;
 
   const create = (startNow: boolean): void => {
     if (!hasPrompt) return;
+    const link = specLink !== undefined && title.trim() === specLink.title ? specLink : undefined;
     send({
       type: 'note:create',
       roomId: room.id,
@@ -211,12 +315,14 @@ function NoteForm({ snapshot, room, onClose }: { snapshot: Snapshot; room: Room;
       persona,
       review,
       reviewer,
+      specLink: link,
     });
     if (startNow) {
       onClose();
     } else {
       setTitle('');
       setPrompt('');
+      setSpecLink(undefined);
     }
   };
 

@@ -2,6 +2,7 @@ import './styles/tokens.css'; // first, so the custom properties exist for the r
 import './styles/fonts.css';
 import './styles/app.css';
 import './styles/panels.css';
+import './styles/book.css';
 import './styles/debug-view.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';

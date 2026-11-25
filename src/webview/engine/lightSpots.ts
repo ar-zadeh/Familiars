@@ -13,6 +13,7 @@ export type LightKind =
   | 'side-candle'
   | 'station-candle'
   | 'lectern-candle'
+  | 'lectern-book'
   | 'hearth'
   | 'lamp-post'
   | 'pumpkin'
@@ -85,8 +86,12 @@ export const ATRIUM_SCONCES: readonly Vec[] = [
   { x: 814, y: 186 },
 ];
 
-/** Lights for the slots that hold a room. The garden, atrium and lectern are always included. */
-export function lightSpots(open: readonly boolean[]): LightSpot[] {
+/**
+ * Lights for the slots that hold a room. The garden, atrium and lectern are always included.
+ * `lecternFraction` is the featured spec's done fraction, 0 to 1. It sets the Lectern book's light,
+ * which is 0 when there are no specs.
+ */
+export function lightSpots(open: readonly boolean[], lecternFraction: number): LightSpot[] {
   const spots: LightSpot[] = [];
   for (const slot of SLOTS) {
     if (!open[slot]) {
@@ -134,6 +139,8 @@ export function lightSpots(open: readonly boolean[]): LightSpot[] {
   for (const dx of [-22, 22]) {
     spots.push({ kind: 'lectern-candle', pos: { x: LECTERN.x + dx, y: LECTERN.y - 14 }, tier: 'always', radius: 70, colour: CANDLE, intensity: 0.8, flicker: 0.14, bloom: 0.4 });
   }
+  // The open book on the Lectern. It has no flame of its own, so drawLights draws nothing for it.
+  spots.push({ kind: 'lectern-book', pos: { x: LECTERN.x, y: LECTERN.y - 16 }, tier: 'always', radius: 70, colour: CANDLE, intensity: lecternFraction, flicker: 0, bloom: 0.3 });
   for (const pos of lampPostPositions()) {
     spots.push({ kind: 'lamp-post', pos: { x: pos.x, y: pos.y - 39 }, tier: 'always', radius: 130, colour: LAMP, intensity: 0.9, flicker: 0.05, bloom: 0.7 });
   }

@@ -1,0 +1,696 @@
+/* The Spec Grimoire's Book: a large two-page overlay. Ink pages with brass hairlines, a spine per spec
+   along the side, and a phase strip of four stations. Parchment is not used here: nothing in the Book
+   asks for attention yet. */
+
+.book {
+  width: min(1180px, 100%);
+  height: min(780px, 100%);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--ink-2);
+  border: 1px solid var(--hair-strong);
+  border-radius: 3px;
+  box-shadow: 0 28px 70px rgba(7, 6, 10, 0.85);
+  overflow: hidden;
+}
+
+/* ---- Header ----------------------------------------------------------------------------- */
+
+.book-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--hair-strong);
+}
+
+.book-heading {
+  min-width: 0;
+}
+
+.book-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--bone);
+  overflow-wrap: anywhere;
+}
+
+.book-tags {
+  margin: 6px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.book-tag {
+  padding: 1px 10px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--brass);
+  border: 1px solid var(--hair-strong);
+  border-radius: 14px;
+}
+
+.book-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---- Body: spines and the two pages --------------------------------------------------- */
+
+.book-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 178px) minmax(0, 1fr);
+}
+
+.book-body.book-empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.spines {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 12px;
+  border-right: 1px solid var(--hair);
+  background: var(--ink);
+}
+
+.spine {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px 9px 12px;
+  text-align: left;
+  color: var(--bone-2);
+  background: transparent;
+  border: 1px solid var(--hair);
+  border-left: 3px solid var(--hair-strong);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.spine:hover {
+  color: var(--bone);
+  background: var(--ink-3);
+  border-color: var(--hair-strong);
+}
+
+.spine-selected,
+.spine-selected:hover {
+  color: var(--bone);
+  background: rgba(214, 178, 110, 0.1);
+  border-color: var(--hair-strong);
+  border-left-color: var(--brass);
+}
+
+.spine-name {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.spine-stage {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.book-pages {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.page {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 26px;
+  box-sizing: border-box;
+  color: var(--bone);
+  background: var(--ink-2);
+}
+
+.page-left {
+  border-right: 1px solid var(--hair);
+  box-shadow: inset -22px 0 28px -24px rgba(7, 6, 10, 0.85);
+}
+
+.page-right {
+  box-shadow: inset 22px 0 28px -24px rgba(7, 6, 10, 0.85);
+}
+
+.page-none {
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+
+.page-none p {
+  margin: 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 20px;
+  color: var(--bone-2);
+}
+
+/* ---- Left page: requirements, bugfix groups and the design outline ---------------------- */
+
+/* Section rule: 11 px, bold, uppercase, .2em tracking, brass. */
+.page-kicker {
+  margin: 0 0 10px;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.page-note {
+  margin: 0;
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--bone-2);
+}
+
+.entry {
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.entry:last-child {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.entry-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1.15;
+  color: var(--bone);
+  overflow-wrap: anywhere;
+}
+
+.entry-story {
+  margin: 6px 0 12px;
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--bone-2);
+  overflow-wrap: anywhere;
+}
+
+.criteria {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.criterion {
+  display: grid;
+  grid-template-columns: 2.6em minmax(0, 1fr);
+  gap: 0 8px;
+  padding: 8px 10px 8px 8px;
+  background: var(--ink);
+  border: 1px solid var(--hair);
+  border-left: 2px solid var(--hair-strong);
+  border-radius: 2px;
+}
+
+.criterion-id {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.25;
+  color: var(--brass);
+}
+
+.criterion-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.criterion-text {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--bone);
+  overflow-wrap: anywhere;
+}
+
+/* EARS keywords: small caps, in brass. The text stays in the DOM as written. */
+.ears {
+  text-transform: lowercase;
+  font-variant-caps: small-caps;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--brass);
+}
+
+/* Lamps: each state has its own light and its own label colour. */
+.lamp {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.lamp-light {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-line);
+  background: #2c2631;
+}
+
+/* uncovered: a hollow rose ring, so no task covers it. */
+.lamp-uncovered {
+  color: var(--rose);
+}
+
+.lamp-uncovered .lamp-light {
+  background: transparent;
+  border: 1.5px solid var(--rose);
+  box-shadow: 0 0 6px rgba(255, 141, 162, 0.4);
+}
+
+/* pending: a dark unlit lamp, covered but not started. */
+.lamp-pending .lamp-light {
+  border-color: var(--hair-strong);
+}
+
+/* active: a candle-amber glow, an agent is on it. */
+.lamp-active {
+  color: var(--candle);
+}
+
+.lamp-active .lamp-light {
+  background: radial-gradient(circle at 35% 30%, #fff3d6 0, var(--candle) 45%, #b8741f 100%);
+  box-shadow: 0 0 8px 1px rgba(242, 180, 90, 0.5);
+}
+
+/* done: a green lantern. */
+.lamp-done {
+  color: var(--done);
+}
+
+.lamp-done .lamp-light {
+  background: radial-gradient(circle at 35% 30%, #e6fff2 0, var(--done) 45%, #2f7a55 100%);
+  box-shadow: 0 0 7px 1px rgba(147, 226, 182, 0.4);
+}
+
+/* Design outline: the heading indent comes from an inline padding-left, one step per level. */
+.outline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.outline-item {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1.25;
+  color: var(--bone-2);
+  overflow-wrap: anywhere;
+}
+
+.diagram-count {
+  margin: 0 0 12px;
+  font-family: var(--sans);
+  font-size: 15px;
+  color: var(--brass);
+}
+
+/* ---- Right page: stepping stones along a winding path ----------------------------------- */
+
+/* Nesting is the inline padding-left, one step per level. Every other stone adds a winding offset. */
+.path {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.step {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* A stone: a rounded ink-rimmed block. The look sets its fill and rim, and the size sets its padding. */
+.stone {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  color: var(--bone);
+  border: 2px solid var(--hair-strong);
+  border-radius: 16px 20px 14px 18px;
+  box-shadow: inset 0 -8px 14px rgba(7, 6, 10, 0.35), 0 3px 8px rgba(7, 6, 10, 0.6);
+}
+
+.step-milestone .stone {
+  padding: 12px 18px;
+}
+
+.step-sub .stone {
+  padding: 7px 12px;
+}
+
+.stone-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  line-height: 1.2;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.step-milestone .stone-title {
+  font-size: 22px;
+}
+
+.step-sub .stone-title {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.stone-number {
+  margin-right: 8px;
+  color: var(--brass);
+}
+
+.stone-portraits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Done: a green lantern glow in a moss stone. */
+.step-done .stone {
+  background: radial-gradient(circle at 30% 25%, #2f7a55 0, #1d5038 70%);
+  border-color: var(--done);
+}
+
+/* In progress: candle-lit, with an amber rim and glow. */
+.step-in-progress .stone {
+  background: radial-gradient(circle at 30% 25%, #4a3320 0, #241a14 75%);
+  border-color: var(--candle);
+  box-shadow: 0 0 12px rgba(242, 180, 90, 0.35), inset 0 -8px 14px rgba(7, 6, 10, 0.35);
+}
+
+/* To do: a plain dark stone with a hairline rim. */
+.step-to-do .stone {
+  background: var(--ink-3);
+  border-color: var(--hair-strong);
+  color: var(--bone-2);
+}
+
+/* Optional: a hollow stone with a dashed spectral rim. */
+.step-optional .stone {
+  background: var(--ink);
+  border: 2px dashed var(--spectral);
+  color: var(--bone-2);
+}
+
+/* The text label beside each stone. */
+.step-label {
+  flex: none;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.step-done .step-label {
+  color: var(--done);
+}
+
+.step-in-progress .step-label {
+  color: var(--candle);
+}
+
+.step-optional .step-label {
+  color: var(--spectral);
+}
+
+/* Requirement chips: the ref text, such as "1.2". */
+.ref-chips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ref-chip {
+  padding: 0 8px;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--brass);
+  background: var(--ink);
+  border: 1px solid var(--hair-strong);
+  border-radius: 10px;
+}
+
+/* ---- Phase strip: four stations along the foot ----------------------------------------- */
+
+.phase-strip {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--hair-strong);
+  background: var(--ink);
+}
+
+.station {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  text-align: left;
+  color: var(--bone-2);
+  background: transparent;
+  border: 1px solid var(--hair);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.station:hover:not(:disabled) {
+  background: var(--ink-3);
+  border-color: var(--hair-strong);
+}
+
+.station:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.station-lamp {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-line);
+  background: #2c2631;
+}
+
+.station-lit .station-lamp {
+  background: radial-gradient(circle at 35% 30%, #fff3d6 0, var(--candle) 45%, #b8741f 100%);
+  box-shadow: 0 0 9px 1px rgba(242, 180, 90, 0.55);
+}
+
+.station-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.station-name {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.05;
+  color: inherit;
+}
+
+.station-state {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.station.current {
+  color: var(--bone);
+  border-color: var(--hair-strong);
+  background: rgba(214, 178, 110, 0.1);
+  border-top: 2px solid var(--brass);
+}
+
+.station.current .station-state {
+  color: var(--brass);
+}
+
+/* ---- Small screens: one column, spines across the top ----------------------------------- */
+
+@media (max-width: 860px) {
+  .book-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .spines {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--hair);
+  }
+  .spine {
+    flex: 0 0 auto;
+    min-width: 150px;
+  }
+  .book-pages {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .page-left {
+    border-right: 0;
+    border-bottom: 1px solid var(--hair);
+  }
+  .phase-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- Red thread: selection, the SVG overlay and the buttons under a selected task ------- */
+
+/* Stones and criterion rows take a pointer. The selected one gets a brass ring. */
+.stone,
+.criterion {
+  cursor: pointer;
+}
+
+.stone:focus-visible,
+.criterion:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
+.stone.is-selected {
+  box-shadow: 0 0 0 2px var(--brass), 0 0 14px rgba(214, 178, 110, 0.35);
+}
+
+.criterion.is-selected {
+  border-color: var(--brass);
+  background: rgba(214, 178, 110, 0.1);
+}
+
+/* The overlay covers the whole book and takes no pointer, so the pages under it stay usable. */
+.thread-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.thread {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.9;
+}
+
+/* Shown only with a task selected: the Open button and one pin button per room. */
+.thread-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--hair);
+  background: var(--ink);
+}
+
+.pin-room {
+  margin-left: 6px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 600;
+  color: var(--brass);
+}
+
+.thread-note {
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--muted);
+}

@@ -10,6 +10,8 @@ import type { HostToWebview, WebviewToHost } from './protocol';
 import { generateCharacter } from './characterGen';
 import { SKIPPED, buildRooms, cleanRoomName, pinRoom, roomForPath, themeOf } from './rooms';
 import { plainText } from './roomText';
+import { buildSpecModel, tickTask } from './specModel';
+import type { SpecFileKind, SpecModel, SpecSourceFiles } from './specModel';
 import type { ChangedFile, ReviewCollected, ReviewHost, ReviewScope, UndoReport } from './review';
 import { hookToolKind, isStillWorking, toolStatusLine } from './status';
 import type {
@@ -78,8 +80,11 @@ export interface Adapter {
   listFolders(): Promise<{ rootName: string; folders: string[] }>;
   /** Creates a folder in the workspace. Rejects when the folder cannot be made. */
   createFolder(name: string): Promise<void>;
-  /** Opens a file of the workspace, given its path relative to the workspace root. Rejects when it cannot be opened. */
-  openFile(path: string): Promise<void>;
+  /**
+   * Opens a file of the workspace, given its path relative to the workspace root. When `line` is given, the
+   * cursor goes to that zero-based line. Rejects when it cannot be opened.
+   */
+  openFile(path: string, line?: number): Promise<void>;
   /**
    * Starts a runner for a session in a room. The core applies the hooks' calls to state. The
    * runner calls `prepare` before each launch and each follow-up, and starts when it resolves.
@@ -95,8 +100,18 @@ export interface Adapter {
    * overwrites a file. Resolves true when it wrote the file, and false when one was there.
    */
   ensureReviewerAgent?(): Promise<boolean>;
-  /** Called when a note linked to a spec task is signed off. The spec feature ticks the task here. */
-  onSpecTaskSignedOff?(note: Note): void;
+  /**
+   * Reads every folder directly under `.kiro/specs/` of the workspace. Hosts without a workspace
+   * leave it out, and the core then has no specs.
+   */
+  listSpecs?(): Promise<SpecSourceFiles[]>;
+  /**
+   * Calls the listener once for each create, change or delete under `.kiro/specs/`. The call has
+   * no payload, since the core always rescans everything. Returns a function that stops the calls.
+   */
+  onSpecsChanged?(listener: () => void): () => void;
+  /** Writes new text to one spec's tasks.md. Throws a UserError when the write fails. */
+  writeTasksFile?(folder: string, text: string): Promise<void>;
   /** Checks whether Kiro CLI is installed and logged in. Hosts without kiro-cli leave it out. */
   probeKiroCli?(): Promise<EngineInfo>;
   /** Names of the agent personas in .kiro/agents. Hosts without a workspace leave it out. */
@@ -160,6 +175,61 @@ const MAX_NOTIFICATIONS = 8;
 
 const DEFAULT_REVIEWER = 'semantic_reviewer';
 
+/** A rescan waits this long after the last change under .kiro/specs. */
+const SPEC_RESCAN_MS = 450;
+
+/** The times that decide whether tasks.md is stale (Decision 7). Milliseconds since the epoch. */
+interface SpecClock {
+  /** The requirements and design text, joined, so one comparison shows whether either changed. */
+  sourceKey: string;
+  /** When requirements or design last changed. */
+  sourceAt: number;
+  /** When tasks.md was last written by something other than the Grimoire. */
+  tasksAt: number;
+}
+
+/** What the last scan kept for one spec: its source, its stale flag, its clock and its active lines. */
+interface SpecRecord extends SpecClock {
+  source: SpecSourceFiles;
+  stale: boolean;
+  /** The active task lines the model was last built with, as a key. See activeKeyOf. */
+  activeKey: string;
+}
+
+/** A stable key for a set of task lines, so that a change to the set shows as a change of key. */
+function activeKeyOf(lines: ReadonlySet<number>): string {
+  return [...lines].sort((a, b) => a - b).join(',');
+}
+
+/** The Spec_File paths a hook event can name: `.kiro/specs/<folder>/<file>`, matched case-insensitively. */
+const SPEC_FILE_PATH = /^\.kiro\/specs\/([^/]+)\/(requirements|bugfix|design|tasks)\.md$/i;
+
+/** How long the quill stays on the Lectern after a Spec_File write. */
+const QUILL_MS = 5000;
+/** Least time between two quill toasts for the same spec and file. */
+const QUILL_TOAST_GAP_MS = 30000;
+
+/** The file name a quill toast gives for each file kind. */
+const SPEC_FILE_NAMES: Record<SpecFileKind, string> = {
+  requirements: 'requirements.md',
+  design: 'design.md',
+  tasks: 'tasks.md',
+};
+
+/**
+ * The spec and file kind of a path that Kiro wrote, or undefined for any other path. bugfix.md
+ * counts as the requirements file, so its plaque reads REQUIREMENTS.
+ */
+function specWriteOf(path: string): { spec: string; file: SpecFileKind } | undefined {
+  const match = SPEC_FILE_PATH.exec(path);
+  if (match === null) {
+    return undefined;
+  }
+  const name = match[2].toLowerCase();
+  const file: SpecFileKind = name === 'design' ? 'design' : name === 'tasks' ? 'tasks' : 'requirements';
+  return { spec: match[1], file };
+}
+
 /** The familiar hops this long after sign-off, then the next queued note starts. */
 const CELEBRATE_MS = 1600;
 /** The familiar then walks out this long before it is removed. */
@@ -209,6 +279,18 @@ const GAME_ID = /^[a-z][a-z0-9-]{0,39}$/;
 /** True for a non-null object that is not an array. */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** True for a Spec_Link: a string spec, a whole-number line index from 0, and a string title. */
+function isSpecLink(value: unknown): value is { spec: string; lineIndex: number; title: string } {
+  return (
+    isPlainObject(value) &&
+    typeof value.spec === 'string' &&
+    typeof value.lineIndex === 'number' &&
+    Number.isInteger(value.lineIndex) &&
+    value.lineIndex >= 0 &&
+    typeof value.title === 'string'
+  );
 }
 
 /** True when a saved value has the same kind as its default. Numbers must also be finite. */
@@ -344,6 +426,28 @@ export class StudioCore {
   private readonly leaving = new Set<string>();
   /** Builders whose automatic handoff waits for their changes to be read. */
   private readonly pendingHandoff = new Set<string>();
+  /** The spec models, sorted by folder name. Rebuilt by each scan, and for a spec whose active lamps change. */
+  private specs: SpecModel[] = [];
+  /** What the last scan kept for each spec folder. */
+  private specRecords = new Map<string, SpecRecord>();
+  /** Folder -> the tasks.md text last read from disk or last written by the check-off. tickTask works on it. */
+  private readonly rawTasksText = new Map<string, string>();
+  /** Folder -> the tasks.md text this core wrote itself. A scan that reads this text does not count it as a change. */
+  private readonly ownTasksWrites = new Map<string, string>();
+  /** The check-off writes still to run, in order. Each one waits for the one before, so each reads the text that one wrote. */
+  private specWrites: Promise<void> = Promise.resolve();
+  /** Cancels the pending rescan, when a change under .kiro/specs has started the 450 ms wait. */
+  private cancelSpecRescan: (() => void) | undefined;
+  /** Stops the watch on .kiro/specs. */
+  private unwatchSpecs: (() => void) | undefined;
+  /** Counts the scans started. A scan that a newer scan has overtaken changes nothing. */
+  private specScanRun = 0;
+  /** The quill on the Lectern, or undefined when none is shown. */
+  private specsQuill: Snapshot['specsQuill'];
+  /** Cancels the timer that clears the quill. A new quill cancels the old timer, so each quill shows for its full time. */
+  private cancelQuillClear: (() => void) | undefined;
+  /** `${spec}:${file}` -> when a quill toast for that file last went out. */
+  private readonly quillToastAt = new Map<string, number>();
 
   constructor(private readonly adapter: Adapter) {
     this.kiroCli = {
@@ -354,6 +458,8 @@ export class StudioCore {
     this.stats = emptyStats(adapter.now());
     this.loadSaved();
     adapter.onHookEvent?.((event) => this.applyHookEvent(event));
+    this.unwatchSpecs = adapter.onSpecsChanged?.(() => this.scheduleRescan());
+    this.runAsync(() => this.rescanSpecs());
   }
 
   /** The complete state. Each call returns a fresh copy, so callers cannot change the core. */
@@ -374,6 +480,8 @@ export class StudioCore {
         (folder) => !this.rooms.some((room) => !room.isRoot && room.folder === folder),
       ),
       workspaceName: this.rootName,
+      specs: this.currentSpecs(),
+      specsQuill: this.specsQuill,
     };
     return structuredClone(state);
   }
@@ -464,6 +572,13 @@ export class StudioCore {
           if (hook.cat === 'write') {
             for (const path of hook.paths) {
               this.touchFile(session, path);
+              // The event holds paths only, not file text, so the core cannot compare a tasks.md
+              // write with ownTasksWrites. The Grimoire's own check-off never goes through a hook,
+              // so its writes never reach this branch.
+              const spec = specWriteOf(path);
+              if (spec !== undefined) {
+                this.showQuill(spec.spec, spec.file);
+              }
             }
           }
           this.pushLog(session, line);
@@ -691,6 +806,9 @@ export class StudioCore {
       case 'engines:refresh':
         this.runAsync(() => this.refreshEngines());
         return;
+      case 'specs:refresh':
+        this.runAsync(() => this.rescanSpecs());
+        return;
       case 'room:pin':
         this.pinRoomTo(message.roomId, message.slot);
         return;
@@ -763,7 +881,7 @@ export class StudioCore {
         if (typeof message.path !== 'string' || message.path.trim() === '') {
           throw new UserError('That file path is not valid.');
         }
-        this.runAsync(() => this.adapter.openFile(message.path));
+        this.runAsync(() => this.adapter.openFile(message.path, message.line));
         return;
       case 'hooks:connect':
         this.runHookAction('connectHooks');
@@ -925,6 +1043,10 @@ export class StudioCore {
       throw new UserError('A note needs a prompt.');
     }
     const title = typeof message.title === 'string' ? message.title.trim() : '';
+    const specLink: unknown = message.specLink;
+    if (specLink !== undefined && !isSpecLink(specLink)) {
+      throw new UserError('That spec link is not valid.');
+    }
     this.noteCount += 1;
     const reviewer = typeof message.reviewer === 'string' ? message.reviewer.trim() : '';
     const note: Note = {
@@ -941,6 +1063,10 @@ export class StudioCore {
       reviewer: reviewer !== '' ? reviewer : DEFAULT_REVIEWER,
       createdAt: this.adapter.now(),
     };
+    if (isSpecLink(specLink)) {
+      // The link keeps only its three fields, so sign-off ticks exactly the line and title it names.
+      note.specTask = { spec: specLink.spec, lineIndex: specLink.lineIndex, title: specLink.title };
+    }
     this.notes.push(note);
     if (message.startNow) {
       // If the start is refused, the note stays queued in its Room.
@@ -986,7 +1112,7 @@ export class StudioCore {
     }
     // The agent is already gone, so there is nobody to celebrate.
     this.recordCompleted(note.roomId);
-    this.tickSpecTask(note);
+    this.tickSpecTaskFile(note);
     // The sign-off has already happened, so a failed auto-start is reported on its own.
     try {
       this.startNextQueued(note.roomId);
@@ -995,16 +1121,50 @@ export class StudioCore {
     }
   }
 
-  /** Tells the host to tick the spec task a note came from. A host without the spec feature does nothing. */
-  private tickSpecTask(note: Note): void {
-    if (note.specTask === undefined) {
+  /**
+   * Ticks the spec task that a signed-off note came from, and writes tasks.md. Check-offs run one
+   * after another, so each reads the text that the one before it wrote. A note without a Spec_Link
+   * does nothing, and a failure never reaches the caller: it becomes a toast.
+   */
+  private tickSpecTaskFile(note: Note): void {
+    const link = note.specTask;
+    if (link === undefined) {
+      return;
+    }
+    this.specWrites = this.specWrites
+      .then(() => this.writeSpecTick(link))
+      .catch((error: unknown) => {
+        this.toast(reasonFor(error));
+      });
+  }
+
+  /**
+   * One check-off: ticks the task in the cached tasks.md text and writes the result. Writes nothing
+   * when the task is gone, already done, or the host cannot write. A failed write posts a toast that
+   * names the spec, and leaves the ledger, the cached text and the scan as they were.
+   */
+  private async writeSpecTick(link: NonNullable<Note['specTask']>): Promise<void> {
+    const write = this.adapter.writeTasksFile;
+    const model = this.specs.find((candidate) => candidate.folder === link.spec);
+    const text = model?.hasTasks ? this.rawTasksText.get(link.spec) : undefined;
+    if (write === undefined || text === undefined) {
+      return;
+    }
+    const newText = tickTask(text, link);
+    if (newText === undefined) {
       return;
     }
     try {
-      this.adapter.onSpecTaskSignedOff?.(note);
+      await write.call(this.adapter, link.spec, newText);
     } catch (error) {
-      this.adapter.post({ type: 'effect:toast', text: reasonFor(error) });
+      this.toast(error instanceof UserError ? error.message : `Could not write tasks.md for ${link.spec}.`);
+      return;
     }
+    this.ownTasksWrites.set(link.spec, newText);
+    this.rawTasksText.set(link.spec, newText);
+    // A scan that began before this write may hold the old text. Bumping the run number drops its result.
+    this.specScanRun += 1;
+    this.scheduleRescan();
   }
 
   /**
@@ -1024,7 +1184,7 @@ export class StudioCore {
       this.recordCompleted(roomId);
     }
     if (note !== undefined) {
-      this.tickSpecTask(note);
+      this.tickSpecTaskFile(note);
     }
     this.notifications = this.notifications.filter((card) => card.sessionId !== id);
     this.pendingHandoff.delete(id);
@@ -1181,6 +1341,168 @@ export class StudioCore {
       }
       await run.call(this.adapter);
     });
+  }
+
+  // ---- 3.2 Spec scanning. The core keeps the spec models, the stale flags and the tasks.md texts.
+  // The Adapter reads the files, and buildSpecModel does the parsing.
+
+  /**
+   * Waits 450 ms after the last change under .kiro/specs, then rescans. A change that arrives
+   * during the wait restarts it, so a burst of changes gives one rescan.
+   */
+  private scheduleRescan(): void {
+    this.cancelSpecRescan?.();
+    this.cancelSpecRescan = this.adapter.setTimer(() => {
+      this.cancelSpecRescan = undefined;
+      this.runAsync(() => this.rescanSpecs());
+    }, SPEC_RESCAN_MS);
+  }
+
+  /**
+   * Reads every spec through the Adapter and rebuilds the spec models, sorted by folder name.
+   * A spec whose folder is gone drops out. A host without specs gives an empty list.
+   */
+  private async rescanSpecs(): Promise<void> {
+    const run = ++this.specScanRun;
+    const sources = this.adapter.listSpecs ? await this.adapter.listSpecs() : [];
+    if (run !== this.specScanRun) {
+      return;
+    }
+    const now = this.adapter.now();
+    const ordered = [...sources].sort((a, b) => (a.folder < b.folder ? -1 : a.folder > b.folder ? 1 : 0));
+    const records = new Map<string, SpecRecord>();
+    const texts = new Map<string, string>();
+    const models: SpecModel[] = [];
+    for (const source of ordered) {
+      // clockFor reads the previous texts, which are replaced only after the loop.
+      const clock = this.clockFor(source, this.specRecords.get(source.folder), now);
+      const stale = source.tasks !== undefined && clock.sourceAt > clock.tasksAt;
+      const lines = this.activeLinesFor(source.folder);
+      records.set(source.folder, { ...clock, source, stale, activeKey: activeKeyOf(lines) });
+      if (source.tasks !== undefined) {
+        texts.set(source.folder, source.tasks);
+      }
+      models.push(buildSpecModel(source, stale, lines));
+    }
+    this.specRecords = records;
+    this.specs = models;
+    for (const folder of [...this.rawTasksText.keys()]) {
+      if (!texts.has(folder)) {
+        this.rawTasksText.delete(folder);
+      }
+    }
+    for (const [folder, text] of texts) {
+      this.rawTasksText.set(folder, text);
+    }
+  }
+
+  /**
+   * The clock of one spec (Decision 7). A requirements or design file is dated by its time when
+   * the host gives one. Otherwise it is dated by this scan, when its text is new or changed.
+   * tasks.md counts as written by something else when its text differs from the last scan and
+   * is not a text this core wrote. Such a write is dated like the source files. A write by this
+   * core leaves the date where it was.
+   */
+  private clockFor(source: SpecSourceFiles, previous: SpecRecord | undefined, now: number): SpecClock {
+    const { mtimes } = source;
+    const sourceKey = JSON.stringify([source.requirements ?? null, source.design ?? null]);
+    const sourceTimes = [mtimes?.requirements, mtimes?.design].filter(
+      (time): time is number => time !== undefined,
+    );
+    const sourceMtime = sourceTimes.length > 0 ? Math.max(...sourceTimes) : undefined;
+    const sourceAt =
+      previous !== undefined && previous.sourceKey === sourceKey ? previous.sourceAt : (sourceMtime ?? now);
+
+    const tasks = source.tasks;
+    const foreignWrite =
+      tasks !== undefined &&
+      tasks !== this.rawTasksText.get(source.folder) &&
+      tasks !== this.ownTasksWrites.get(source.folder);
+    const tasksAt = foreignWrite || previous === undefined ? (mtimes?.tasks ?? now) : previous.tasksAt;
+    return { sourceKey, sourceAt, tasksAt };
+  }
+
+  /**
+   * The task lines of one spec that a working agent is on: the lines of the tasks that the notes
+   * of started sessions still at work link to. These tasks give their covering criteria the active lamp.
+   */
+  private activeLinesFor(folder: string): Set<number> {
+    const lines = new Set<number>();
+    for (const note of this.notes) {
+      const link = note.specTask;
+      if (note.state !== 'started' || link === undefined || link.spec !== folder) {
+        continue;
+      }
+      const session = this.sessions.find((candidate) => candidate.id === note.sessionId);
+      if (session !== undefined && isStillWorking(session.state)) {
+        lines.add(link.lineIndex);
+      }
+    }
+    return lines;
+  }
+
+  /**
+   * The spec models for a snapshot. A spec is rebuilt only when the active task lines of its
+   * folder differ from the lines it was last built with, so its lamps follow a working agent.
+   */
+  private currentSpecs(): SpecModel[] {
+    this.specs = this.specs.map((model) => {
+      const record = this.specRecords.get(model.folder);
+      if (record === undefined) {
+        return model;
+      }
+      const lines = this.activeLinesFor(model.folder);
+      const key = activeKeyOf(lines);
+      if (key === record.activeKey) {
+        return model;
+      }
+      record.activeKey = key;
+      return buildSpecModel(record.source, record.stale, lines);
+    });
+    return this.specs;
+  }
+
+  /**
+   * Stops the watch on .kiro/specs and cancels a pending rescan, so that no scan starts after
+   * the host has disposed of the core.
+   */
+  dispose(): void {
+    this.unwatchSpecs?.();
+    this.unwatchSpecs = undefined;
+    this.cancelSpecRescan?.();
+    this.cancelSpecRescan = undefined;
+  }
+
+  /**
+   * Shows the quill for a Spec_File that Kiro wrote: the quill and its plaque stay on the Lectern
+   * for 5 seconds. A toast names the spec and the file, unless one for the same spec and file
+   * went out less than 30 seconds ago.
+   */
+  private showQuill(spec: string, file: SpecFileKind): void {
+    const now = this.adapter.now();
+    this.cancelQuillClear?.();
+    this.specsQuill = { spec, file, until: now + QUILL_MS };
+    this.cancelQuillClear = this.adapter.setTimer(() => {
+      this.cancelQuillClear = undefined;
+      this.specsQuill = undefined;
+      this.emit();
+    }, QUILL_MS);
+
+    const key = `${spec}:${file}`;
+    const last = this.quillToastAt.get(key);
+    if (last === undefined || now - last >= QUILL_TOAST_GAP_MS) {
+      this.quillToastAt.set(key, now);
+      this.toast(`Kiro is writing ${SPEC_FILE_NAMES[file]} for ${spec}.`);
+    }
+  }
+
+  /**
+   * Shows the quill as a Kiro write to a Spec_File would. Only the browser preview calls it, since
+   * its demo runner has no hooks. It takes the same path as the hook branch of applyHookEvent.
+   */
+  simulateSpecWrite(spec: string, file: SpecFileKind): void {
+    this.showQuill(spec, file);
+    this.emit();
   }
 
   // ---- 3.5 Persistence. Only Game_State, Focus_Stats and Preferences are saved, each under a

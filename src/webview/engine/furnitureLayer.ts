@@ -3,6 +3,7 @@
 // wings. Chairs, laptops and flames are drawn each frame, because they depend on who is seated.
 
 import { mulberry32 } from '../../shared/characterGen';
+import { featuredSpec, type SpecModel, type Stage } from '../../shared/specModel';
 import type { Theme } from '../../shared/types';
 import {
   ATRIUM_BOX,
@@ -33,7 +34,75 @@ import {
 
 export const CLOSED_WING_TEXT = 'This wing is closed \u2014 create a folder to open it.';
 
-export function drawFurniture(ctx: Ctx, rooms: ReadonlyArray<RoomSpec | null>): void {
+/** What the Lectern shows of the Spec Grimoire. `lecternView` builds it from the snapshot's specs. */
+export interface LecternView {
+  /** False when there are no specs: the book is shut, the ribbons are unlit and there is no seal. */
+  hasSpecs: boolean;
+  /** Fraction of the featured spec's Required_Tasks that are done, from 0 to 1. Scales the glow. */
+  doneFraction: number;
+  /** Whether requirements (or bugfix), design and tasks exist in the featured spec, in that order. */
+  ribbons: readonly [boolean, boolean, boolean];
+  /** Number of specs at each stage. Each stage gets one book per spec. */
+  stages: Readonly<Record<Stage, number>>;
+  /** True when any spec has its Stale_Flag set. */
+  stale: boolean;
+}
+
+export const CLOSED_LECTERN: LecternView = {
+  hasSpecs: false,
+  doneFraction: 0,
+  ribbons: [false, false, false],
+  stages: { requirements: 0, design: 0, tasks: 0, built: 0 },
+  stale: false,
+};
+
+/** Done Required_Tasks as a fraction of all Required_Tasks of a spec. 0 when it has none. */
+export function requiredDoneFraction(spec: SpecModel): number {
+  let total = 0;
+  let done = 0;
+  for (const task of spec.tasks) {
+    if (task.optional) {
+      continue;
+    }
+    total += 1;
+    if (task.status === 'done') {
+      done += 1;
+    }
+  }
+  return total === 0 ? 0 : done / total;
+}
+
+/**
+ * The Lectern's view of the specs. The featured spec comes from `featuredSpec`, the same rule the
+ * Book uses. `activeSpecFolders` names the specs with an agent working on one of their tasks.
+ */
+export function lecternView(
+  specs: readonly SpecModel[],
+  activeSpecFolders: ReadonlySet<string>,
+  mostRecentChangeFolder: string | undefined,
+): LecternView {
+  const featured = featuredSpec(specs, activeSpecFolders, mostRecentChangeFolder);
+  if (featured === undefined) {
+    return CLOSED_LECTERN;
+  }
+  const stages: Record<Stage, number> = { requirements: 0, design: 0, tasks: 0, built: 0 };
+  for (const spec of specs) {
+    stages[spec.stage] += 1;
+  }
+  return {
+    hasSpecs: true,
+    doneFraction: requiredDoneFraction(featured),
+    ribbons: [featured.hasRequirementsSource, featured.hasDesign, featured.hasTasks],
+    stages,
+    stale: specs.some((spec) => spec.stale),
+  };
+}
+
+export function drawFurniture(
+  ctx: Ctx,
+  rooms: ReadonlyArray<RoomSpec | null>,
+  lectern: LecternView = CLOSED_LECTERN,
+): void {
   for (const slot of SLOTS) {
     const spec = rooms[slot];
     const layout = roomLayout(slot);
@@ -43,7 +112,7 @@ export function drawFurniture(ctx: Ctx, rooms: ReadonlyArray<RoomSpec | null>): 
       drawClosedWing(ctx, layout);
     }
   }
-  drawAtriumFurniture(ctx);
+  drawAtriumFurniture(ctx, lectern);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -447,7 +516,7 @@ export function drawClosedNotice(ctx: Ctx, layout: RoomLayout): void {
 // Atrium
 // ---------------------------------------------------------------------------------------------
 
-function drawAtriumFurniture(ctx: Ctx): void {
+function drawAtriumFurniture(ctx: Ctx, lectern: LecternView): void {
   const b = ATRIUM_BOX;
   // A tall clock and a portrait on the north wall.
   rectInk(ctx, 546, b.y + 8, 22, 48, '#5b2f22', 3, 2);
@@ -470,7 +539,7 @@ function drawAtriumFurniture(ctx: Ctx): void {
   for (const station of STATIONS) {
     drawStation(ctx, station.id, station.label, station.slot);
   }
-  drawLectern(ctx);
+  drawLectern(ctx, lectern);
 }
 
 function drawStation(ctx: Ctx, id: string, label: string, slotIndex: number): void {
@@ -525,7 +594,7 @@ function drawStation(ctx: Ctx, id: string, label: string, slotIndex: number): vo
   ctx.fillText(label, x, y + 19.8);
 }
 
-function drawLectern(ctx: Ctx): void {
+function drawLectern(ctx: Ctx, view: LecternView): void {
   const { x, y } = LECTERN;
   contactShadow(ctx, x, y + 5, 20, 6, 0.4);
   ellipseInk(ctx, x, y + 3, 13, 4, '#3b1f17', 1.6);
@@ -542,7 +611,26 @@ function drawLectern(ctx: Ctx): void {
     '#7a4330',
     2,
   );
-  // The open book.
+  drawBook(ctx, x, y, view);
+  // Two candles on either side. Their flames are drawn each frame.
+  for (const dx of [-22, 22]) {
+    contactShadow(ctx, x + dx, y - 1, 5, 2, 0.35);
+    rectInk(ctx, x + dx - 4, y - 5, 8, 3, BRASS, 1, 1.2);
+    drawCandleStick(ctx, x + dx, y - 5, 9);
+  }
+  drawRibbons(ctx, x, y, view);
+  if (view.stale) {
+    drawSeal(ctx, x, y - 9);
+  }
+  drawBookStacks(ctx, view.stages);
+}
+
+/** The book on the desk: open and glowing once there are specs, shut when there are none. */
+function drawBook(ctx: Ctx, x: number, y: number, view: LecternView): void {
+  if (!view.hasSpecs) {
+    drawShutBook(ctx, x, y);
+    return;
+  }
   polyInk(
     ctx,
     [
@@ -576,10 +664,81 @@ function drawLectern(ctx: Ctx): void {
     ctx.lineTo(x + 12, ly);
     ctx.stroke();
   }
-  // Two candles on either side.
-  for (const dx of [-22, 22]) {
-    contactShadow(ctx, x + dx, y - 1, 5, 2, 0.35);
-    rectInk(ctx, x + dx - 4, y - 5, 8, 3, BRASS, 1, 1.2);
-    drawCandleStick(ctx, x + dx, y - 5, 9);
+  drawBookGlow(ctx, x, y, view.doneFraction);
+}
+
+function drawShutBook(ctx: Ctx, x: number, y: number): void {
+  rectInk(ctx, x - 14, y - 21, 28, 11, '#4a2c1e', 1.5, 1.8);
+  line(ctx, x - 9, y - 20, x - 9, y - 11, BRASS, 1);
+  line(ctx, x + 9, y - 20, x + 9, y - 11, BRASS, 1);
+}
+
+/** A warm glow over the open book. Its strength is the featured spec's done fraction, so 0 gives no glow. */
+function drawBookGlow(ctx: Ctx, x: number, y: number, fraction: number): void {
+  if (fraction <= 0) {
+    return;
+  }
+  const cy = y - 16;
+  const radius = 26;
+  const glow = ctx.createRadialGradient(x, cy, 0, x, cy, radius);
+  glow.addColorStop(0, `rgba(242,180,90,${0.6 * fraction})`);
+  glow.addColorStop(1, 'rgba(242,180,90,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Ribbon x offsets from the lectern centre, for requirements, design and tasks. */
+const RIBBON_OFFSETS = [-8, 0, 8] as const;
+/** Ribbon colours, one per file, shown while there are specs. */
+const RIBBON_LIT = ['#efe4cc', '#d6b26e', '#2f7a55'] as const;
+/** Ribbon colour when there are no specs. */
+const RIBBON_UNLIT = '#4a3f47';
+/** Length of a ribbon below the book's lower edge when its file exists, and when it does not. */
+const RIBBON_FULL = 13;
+const RIBBON_STUB = 4;
+
+function drawRibbons(ctx: Ctx, x: number, y: number, view: LecternView): void {
+  for (let i = 0; i < RIBBON_OFFSETS.length; i += 1) {
+    const colour = view.hasSpecs ? RIBBON_LIT[i] : RIBBON_UNLIT;
+    const length = view.ribbons[i] ? RIBBON_FULL : RIBBON_STUB;
+    rectInk(ctx, x + RIBBON_OFFSETS[i] - 1.2, y - 10, 2.4, length, colour, 0, 0.8);
   }
 }
+
+/** A rose wax seal on the ribbons, lit when any spec is stale. */
+function drawSeal(ctx: Ctx, x: number, y: number): void {
+  const radius = 3.4;
+  const wax = ctx.createRadialGradient(x - 1, y - 1, 0.5, x, y, radius);
+  wax.addColorStop(0, '#ff8da2');
+  wax.addColorStop(0.6, '#c95a71');
+  wax.addColorStop(1, '#7a2437');
+  ellipseInk(ctx, x, y, radius, radius, wax, 1.1);
+}
+
+/** Book colours for the stacks. None is rose: rose is for the seal only. */
+const STACK_COLOURS = ['#7a2437', '#2f4a3a', '#c98b3a', '#4b2f5e', '#5e3d24', '#d9c9a0'] as const;
+const STAGE_ORDER: readonly Stage[] = ['requirements', 'design', 'tasks', 'built'];
+/** Stacks sit on the floor to the right of the lectern, between the candle and the station. */
+const STACK_X = 732;
+const STACK_STEP = 11;
+const STACK_BASE = 458;
+const STACK_BOOK_W = 9;
+const STACK_BOOK_H = 3;
+
+function drawBookStacks(ctx: Ctx, stages: Readonly<Record<Stage, number>>): void {
+  STAGE_ORDER.forEach((stage, column) => {
+    const count = stages[stage];
+    if (count === 0) {
+      return;
+    }
+    const left = STACK_X + column * STACK_STEP;
+    contactShadow(ctx, left + STACK_BOOK_W / 2, STACK_BASE + 0.5, 6.5, 1.6, 0.35);
+    for (let k = 0; k < count; k += 1) {
+      const colour = STACK_COLOURS[(column + k) % STACK_COLOURS.length];
+      rectInk(ctx, left, STACK_BASE - (k + 1) * STACK_BOOK_H, STACK_BOOK_W, STACK_BOOK_H, colour, 0, 0.8);
+    }
+  });
+}
+

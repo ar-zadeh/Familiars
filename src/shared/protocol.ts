@@ -9,6 +9,8 @@ export type WebviewToHost =
   | { type: 'panel:open' }
   /** Asks the host to check Kiro CLI and the personas again. Sent when the task board opens. */
   | { type: 'engines:refresh' }
+  /** Asks the host to scan .kiro/specs again. Sent by the Book's refresh button. */
+  | { type: 'specs:refresh' }
   | { type: 'room:pin'; roomId: string; slot: Slot }
   | { type: 'room:pin-folder'; folder: string; slot: Slot }
   | { type: 'room:create'; name: string }
@@ -24,6 +26,7 @@ export type WebviewToHost =
       persona?: string;
       review?: boolean;
       reviewer?: string;
+      specLink?: { spec: string; lineIndex: number; title: string };
     }
   | { type: 'note:start'; noteId: string }
   | { type: 'note:delete'; noteId: string }
@@ -39,7 +42,7 @@ export type WebviewToHost =
   /** Opens the diff of one file, or of the first changed file when path is left out. */
   | { type: 'review:diff'; sessionId: string; path?: string }
   | { type: 'review:undo'; sessionId: string }
-  | { type: 'file:open'; path: string }
+  | { type: 'file:open'; path: string; line?: number }
   | { type: 'hooks:connect' }
   | { type: 'hooks:remove' }
   | { type: 'prefs:set'; reducedMotion?: boolean; soundEnabled?: boolean; ambience?: Ambience }
@@ -60,6 +63,7 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   ready: true,
   'panel:open': true,
   'engines:refresh': true,
+  'specs:refresh': true,
   'room:pin': true,
   'room:pin-folder': true,
   'room:create': true,

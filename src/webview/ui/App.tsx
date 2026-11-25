@@ -12,6 +12,7 @@ import { onMessage, send } from '../bridge';
 import { TOP_BAR_HEIGHT, DRAWER_WIDTH } from '../engine/camera';
 import type { Interaction } from '../engine/interactables';
 import { openInteraction } from '../interactions';
+import { Book } from './Book';
 import { CallingCards } from './CallingCards';
 import { DebugView } from './DebugView';
 import { Dossier } from './Dossier';
@@ -30,16 +31,18 @@ const DEBUG_DRAWER_WIDTH = 440;
 type Layer =
   | { kind: 'new-room' }
   | { kind: 'board'; roomId: string }
+  | { kind: 'book' }
   | { kind: 'dossier'; sessionId: string };
 
 /**
- * Which layer closes first: the highest rank. Later panels (the grimoire, the games, the ledger)
- * get a rank here and a case in `render` below.
+ * Which layer closes first: the highest rank. Later panels (the games, the ledger) get a rank here
+ * and a case in `render` below.
  */
 const LAYER_RANK: Record<Layer['kind'], number> = {
-  dossier: 1,
-  board: 2,
-  'new-room': 3,
+  board: 1,
+  book: 2,
+  dossier: 3,
+  'new-room': 4,
 };
 
 /** Adds a layer to the stack, replacing one of the same kind. The stack stays sorted by rank, top last. */
@@ -76,6 +79,7 @@ export function App() {
   );
 
   const openBoard = useCallback((roomId: string) => openLayer({ kind: 'board', roomId }), [openLayer]);
+  const openBook = useCallback(() => openLayer({ kind: 'book' }), [openLayer]);
   const openDossier = useCallback(
     (sessionId: string) => {
       // The board covers the table. Opening an agent from it puts the board away.
@@ -153,19 +157,24 @@ export function App() {
       if (event.key === '`' && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         setDebugOpen((open) => !open);
+        return;
+      }
+      if (event.key.toLowerCase() === 'g' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        openBook();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [closeKind]);
+  }, [closeKind, openBook]);
 
   const reducedMotion = snapshot?.prefs.reducedMotion ?? false;
   useEffect(() => {
     document.documentElement.dataset.reducedMotion = String(reducedMotion);
   }, [reducedMotion]);
 
-  // While the board or the new-room dialog is open, the world ignores the keyboard.
-  const modalOpen = layers.some((layer) => layer.kind === 'board' || layer.kind === 'new-room');
+  // While the board, the Book or the new-room dialog is open, the world ignores the keyboard.
+  const modalOpen = layers.some((layer) => layer.kind === 'board' || layer.kind === 'book' || layer.kind === 'new-room');
   useEffect(() => {
     world.current?.setModal(modalOpen);
   }, [modalOpen]);
@@ -181,8 +190,8 @@ export function App() {
   }, [snapshot, closeKind]);
 
   const onInteract = useCallback(
-    (target: Interaction) => openInteraction(target, { toast, openBoard, openDossier }),
-    [toast, openBoard, openDossier],
+    (target: Interaction) => openInteraction(target, { toast, openBoard, openDossier, openBook }),
+    [toast, openBoard, openDossier, openBook],
   );
 
   const visitCard = useCallback(
@@ -196,6 +205,7 @@ export function App() {
 
   const dossier = layers.find((layer) => layer.kind === 'dossier');
   const board = layers.find((layer) => layer.kind === 'board');
+  const topLayer = layers[layers.length - 1];
   const newRoom = layers.some((layer) => layer.kind === 'new-room');
   const debugWidth = debugOpen ? DEBUG_DRAWER_WIDTH : 0;
   const dossierWidth = dossier ? DRAWER_WIDTH : 0;
@@ -214,7 +224,7 @@ export function App() {
       <TopBar
         snapshot={snapshot}
         onFocusRoom={focusRoom}
-        onSpecs={() => toast('Spec Grimoire \u2014 coming soon')}
+        onSpecs={openBook}
         onNewRoomFolder={() => openLayer({ kind: 'new-room' })}
       />
 
@@ -234,6 +244,8 @@ export function App() {
           onOpenDossier={openDossier}
         />
       ) : null}
+
+      {snapshot && topLayer?.kind === 'book' ? <Book snapshot={snapshot} onClose={() => closeKind('book')} /> : null}
 
       {newRoom ? <NewRoomDialog onClose={() => closeKind('new-room')} /> : null}
 

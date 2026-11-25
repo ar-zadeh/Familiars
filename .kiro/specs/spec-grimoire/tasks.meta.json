@@ -1,0 +1,445 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Create `src/shared/specModel.ts`: types and the requirements/bugfix parsers": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803753
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581807342
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581919223
+      }
+    ],
+    "1.2 Add `parseDesignOutline` and `parseTasks` to `src/shared/specModel.ts`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803768
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581922855
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582103339
+      }
+    ],
+    "1.3 Add `buildSpecModel`, `lampFor`, `readableName` and `featuredSpec` to `src/shared/specModel.ts`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803774
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582103364
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582235267
+      }
+    ],
+    "1.4 Add `tickTask` to `src/shared/specModel.ts`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803779
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582235279
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582317109
+      }
+    ],
+    "1.5 Write `tests/specModel.test.ts`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803785
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582317125
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582394082
+      }
+    ],
+    "2. Checkpoint - Spec model in place": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803790
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582394112
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582405243
+      }
+    ],
+    "3.1 Update `src/shared/types.ts` and `src/shared/protocol.ts`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803796
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582405265
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582473145
+      }
+    ],
+    "3.2 Add spec scanning to `src/shared/studioCore.ts`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803803
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582473158
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582734573
+      }
+    ],
+    "3.3 Write `tests/checkoff.pbt.test.ts` (property-based test)": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803809
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582734594
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582871973
+      }
+    ],
+    "3.4 Add check-off and the Own_Write_Ledger to `src/shared/studioCore.ts`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803815
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582873244
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583030447
+      }
+    ],
+    "3.5 Add the Quill_Plaque to `src/shared/studioCore.ts`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803821
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583030460
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583150196
+      }
+    ],
+    "4. Checkpoint - Core wired": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803826
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583150217
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583167691
+      }
+    ],
+    "5.1 Add spec reading and writing to `src/extension/hostAdapter.ts`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803832
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583170692
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583377989
+      }
+    ],
+    "6.1 Add sample specs to `src/preview/browserHost.ts`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803838
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583170701
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583378009
+      }
+    ],
+    "7.1 Draw the Lectern in `src/webview/engine/furnitureLayer.ts`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803843
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583170746
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583378028
+      }
+    ],
+    "7.2 Add the Lectern's light and the quill animation": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803849
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583383075
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583555523
+      }
+    ],
+    "8.1 Create `src/webview/ui/Book.tsx`: header, spines and phase strip": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803855
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583383083
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583555546
+      }
+    ],
+    "8.2 Add the left page to `Book.tsx`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803861
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583555563
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583682213
+      }
+    ],
+    "8.3 Add the right page to `Book.tsx`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803866
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583682576
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583823859
+      }
+    ],
+    "8.4 Add Red_Thread selection, pin and open buttons to `Book.tsx`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803871
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583824276
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795584103505
+      }
+    ],
+    "8.5 Wire the Book into the rest of the webview": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803877
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795584103521
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795584243835
+      }
+    ],
+    "9.1 Replace the stub \"From your specs\" section in `src/webview/ui/TaskBoard.tsx`": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803882
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583170761
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583378046
+      }
+    ],
+    "10. Final checkpoint - Everything wired": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795581803888
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795584243874
+      },
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795584260221
+      }
+    ],
+    "1. Shared spec model": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795582394088
+      }
+    ],
+    "3. Shared types, protocol and core wiring": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583150203
+      }
+    ],
+    "5. Extension host adapter": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583377997
+      }
+    ],
+    "6. Preview host sample specs": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583378016
+      }
+    ],
+    "9. Task Board spec tasks section": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583378052
+      }
+    ],
+    "7. Lectern drawing": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795583555533
+      }
+    ],
+    "8. Book overlay": [
+      {
+        "executionId": "5bfd9cde-894a-4e7a-b0bf-9fad1af3e0ab",
+        "chatSessionId": "sess_5f5bdfe1-dd9d-4b02-975b-e182df7d0507",
+        "timestamp": 1795584243843
+      }
+    ]
+  }
+}

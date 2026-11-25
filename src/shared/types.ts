@@ -2,6 +2,7 @@
 // No vscode, DOM or node: imports belong in this folder.
 
 import type { ReviewInfo } from './review';
+import type { SpecFileKind, SpecModel } from './specModel';
 
 export type Runner = 'kiro-cli' | 'kiro-hook' | 'demo';
 
@@ -67,8 +68,8 @@ export interface Note {
   sessionId?: string;
   /** Set on a reviewer note: the builder session it reviews. */
   handoffFrom?: string;
-  /** The spec task this note came from, so sign-off can tick it. Set by the spec feature. */
-  specTask?: { spec: string; taskId: string };
+  /** The spec task this note came from, so sign-off can tick it. Set by the Book or the Task Board. */
+  specTask?: { spec: string; lineIndex: number; title: string };
 }
 
 export interface DiffStat {
@@ -183,4 +184,8 @@ export interface Snapshot {
   otherFolders: string[];
   /** Name of the workspace folder. */
   workspaceName: string;
+  /** Every spec folder under .kiro/specs, sorted by folder name. */
+  specs: SpecModel[];
+  /** Set while the quill animates on the Lectern. */
+  specsQuill?: { spec: string; file: SpecFileKind; until: number };
 }
