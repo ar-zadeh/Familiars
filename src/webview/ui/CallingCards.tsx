@@ -1,10 +1,11 @@
 // Calling cards: the snapshot's notifications as parchment cards at the top centre. At most two
 // show, newest on top. They never hide on their own. Later dismisses a card.
 
+import { useState } from 'react';
 import { send } from '../bridge';
 import { ROOKERY_ID } from '../../shared/crew';
 import { plainText } from '../../shared/roomText';
-import type { Notification, PendingApproval, Snapshot } from '../../shared/types';
+import type { Notification, PendingApproval, RoomOffer, Slot, Snapshot } from '../../shared/types';
 import { Seal } from './glyphs';
 import { formatAgo, useNow } from './hooks';
 
@@ -24,10 +25,13 @@ interface CallingCardsProps {
 export function CallingCards({ snapshot, onVisit }: CallingCardsProps) {
   const now = useNow();
   const cards = snapshot.notifications.slice(-MAX_VISIBLE).reverse();
-  if (cards.length === 0) return null;
+  // A chat in a folder with no room asks once. The oldest ask comes first.
+  const offer = snapshot.roomOffers[0];
+  if (cards.length === 0 && offer === undefined) return null;
 
   return (
     <div className="cards ui-layer" aria-live="polite">
+      {offer !== undefined ? <OfferCard key={offer.id} offer={offer} snapshot={snapshot} /> : null}
       {cards.map((card) => {
         const room = snapshot.rooms.find((candidate) => candidate.id === card.roomId);
         const session = snapshot.sessions.find((candidate) => candidate.id === card.sessionId);
@@ -81,5 +85,73 @@ export function CallingCards({ snapshot, onVisit }: CallingCardsProps) {
         );
       })}
     </div>
+  );
+}
+
+/**
+ * "A familiar is working in api/. Give it a room?" With a free slot, one press assigns the folder.
+ * With all four taken, the card first asks which room to replace.
+ */
+function OfferCard({ offer, snapshot }: { offer: RoomOffer; snapshot: Snapshot }) {
+  const [choosing, setChoosing] = useState(false);
+  const rooms = [...snapshot.rooms].sort((a, b) => a.slot - b.slot);
+  const full = rooms.length >= 4;
+  const busy = (roomId: string): boolean =>
+    snapshot.sessions.some((session) => session.roomId === roomId) ||
+    snapshot.notes.some((note) => note.roomId === roomId && note.state !== 'signed-off');
+  return (
+    <article className="card card-offer">
+      <span className="seal seal-offer" aria-hidden="true">
+        <svg width="40" height="40" viewBox="0 0 40 40">
+          <path
+            d="M12 29V17a8 8 0 0 1 16 0v12l-3-2.4-2.5 2.4L20 26.6 17.5 29 15 26.6z"
+            fill="none"
+            stroke="#150f13"
+            strokeOpacity="0.75"
+            strokeWidth="2.6"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+      <div className="card-body">
+        <p className="card-kicker">a Kiro chat &middot; no room yet</p>
+        <p className="card-text card-text-small">A familiar is working in {plainText(offer.label)} &mdash; give it a room?</p>
+        {choosing ? (
+          <>
+            <p className="card-kicker card-kicker-spaced">All four rooms are taken. Replace which one?</p>
+            <div className="card-actions card-actions-wrap">
+              {rooms.map((room) => (
+                <button
+                  key={room.id}
+                  type="button"
+                  className="button-paper"
+                  disabled={busy(room.id)}
+                  title={busy(room.id) ? `${room.name} still has agents or notes` : `Replace ${room.name}`}
+                  onClick={() => send({ type: 'offer:accept', id: offer.id, slot: room.slot as Slot })}
+                >
+                  {room.name}/
+                </button>
+              ))}
+              <button type="button" className="button-paper" onClick={() => setChoosing(false)}>
+                Back
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="card-actions">
+            <button
+              type="button"
+              className="button-candle"
+              onClick={() => (full ? setChoosing(true) : send({ type: 'offer:accept', id: offer.id }))}
+            >
+              Give it a room
+            </button>
+            <button type="button" className="button-paper" onClick={() => send({ type: 'offer:decline', id: offer.id })}>
+              Not now
+            </button>
+          </div>
+        )}
+      </div>
+    </article>
   );
 }

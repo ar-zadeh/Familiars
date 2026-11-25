@@ -7,7 +7,7 @@ import { buildCrewReport, handOffNote, memberPrompt, ROLE_INFO, runSummary, task
 import { demoDiffs } from './demoRunner';
 import type { ToolKind } from './status';
 import type { Adapter, RunnerHandle, RunnerHooks } from './studioCore';
-import type { Crew, CrewStage, Role, SessionState, StageStatus } from './types';
+import type { Crew, CrewMember, CrewStage, ModelInfo, Role, SessionState, StageStatus } from './types';
 
 export const STAGE_GAP_MS = 1600;
 
@@ -22,6 +22,10 @@ export interface MemberRunRequest {
   scope: CrewRunScope;
   prompt: string;
   persona: string;
+  /** The kiro-cli model id for this member. */
+  model: string;
+  /** The effort level, or '' for the model's own default. */
+  effort: string;
   /** Set only for a follow-up. */
   resumeId?: string;
   member: { name: string; role: Role; index: number; of: number };
@@ -34,6 +38,8 @@ export interface MemberRunHooks {
   log(line: string): void;
   touch(file: string): void;
   context(percent: number): void;
+  /** The stream's session config: the model in use and the models it lists. */
+  model?(report: { current: string; models: ModelInfo[] }): void;
   /** Demo runs only; real runs use the hook bridge. */
   askApproval(command: string): void;
   finished(result: { finalText: string; kiroSessionId?: string }): void;
@@ -52,6 +58,8 @@ export interface CrewHooks extends RunnerHooks {
   stage(index: number, status: StageStatus, note?: string): void;
   current(index: number): void;
   report(text: string): void;
+  /** Sets the model shown on a member's stage chip. */
+  stageModel(index: number, model: string): void;
   /** The core adds 1 to the crew's runs and saves. */
   completed(): void;
 }
@@ -65,6 +73,8 @@ export interface CrewRunArgs {
   scopeText: string;
   demo: boolean;
   hooks: CrewHooks;
+  /** The model and effort a member runs on: its own, else the crew's, else the setting's. */
+  resolveMember: (member: CrewMember) => { model: string; effort: string };
   launch: MemberLauncher;
   /** The core's prepareReview: takes the baseline. */
   prepare: () => Promise<void>;
@@ -117,6 +127,7 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
 
   const requestFor = (i: number, extra?: { resumeId: string; prompt: string }): MemberRunRequest => {
     const m = crew.members[i];
+    const { model, effort } = args.resolveMember(m);
     return {
       sessionId: args.sessionId,
       scope: args.scope,
@@ -124,6 +135,8 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
         extra?.prompt ??
         memberPrompt({ crew, index: i, orders, scopeText: args.scopeText, notes: notes.slice(0, i) }),
       persona: m.persona,
+      model,
+      effort,
       ...(extra ? { resumeId: extra.resumeId } : {}),
       member: { name: m.name, role: m.role, index: i, of: n },
       orders,
@@ -173,6 +186,11 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
       context(percent) {
         if (live()) hooks.context(percent);
       },
+      model(report) {
+        if (!live()) return;
+        hooks.stageModel(i, report.current);
+        hooks.model?.(report);
+      },
       askApproval(command) {
         if (live()) hooks.askApproval(command);
       },
@@ -213,7 +231,9 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
     hooks.setState('thinking', activityLine(i));
     hooks.log(`${crew.members[i].name} (${crew.members[i].role}) starts.`);
     try {
-      member = launch(requestFor(i, extra), memberHooks(i, generation, extra !== undefined));
+      const request = requestFor(i, extra);
+      hooks.stageModel(i, args.demo ? '' : request.model);
+      member = launch(request, memberHooks(i, generation, extra !== undefined));
     } catch (error) {
       hooks.log(error instanceof Error ? error.message : String(error));
       snag(i);

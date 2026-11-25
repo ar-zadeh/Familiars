@@ -12,6 +12,9 @@ import { Portrait } from './Portrait';
 import { personaOf, tagName } from '../../shared/costumes';
 import { agentName, nameOf, plainText, sessionLabel } from '../../shared/roomText';
 import { StageLine } from './StageLine';
+import { ModelSelect } from './ModelSelect';
+import { effortOptions, sessionModelLine } from '../../shared/models';
+import type { ModelInfo } from '../../shared/types';
 import { CrowBadge } from './crowGlyph';
 import type { ChangedFile } from '../../shared/review';
 import type { CSSProperties } from 'react';
@@ -68,6 +71,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
   const added = review ? counted.reduce((sum, file) => sum + file.added, 0) : Object.values(session.diff).reduce((sum, d) => sum + d.added, 0);
   const removed = review ? counted.reduce((sum, file) => sum + file.removed, 0) : Object.values(session.diff).reduce((sum, d) => sum + d.removed, 0);
   const collecting = review?.collecting === true;
+  const modelLine = sessionModelLine(session, snapshot.models);
   const crewReport = crew ? plainText(crew.report) : '';
   const report = crew ? crewReport : plainText(session.log.length > 0 ? session.log[session.log.length - 1] : session.statusLine);
   return (
@@ -83,6 +87,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
             {reviewer ? 'Reviewer' : 'Builder'}{persona ? <> &middot; {persona}</> : null} &middot; {room ? room.name : 'no room'}/ &middot; {RUNNER_LABEL[session.runner]}
           </p>
           )}
+          {modelLine !== undefined ? <p className="dossier-model">{modelLine}</p> : null}
           {crew ? (
             <div className="crew-badges" aria-hidden="true">
               {crew.stages.map((stage, i) => (
@@ -104,7 +109,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
         {crew ? (
           <section className="dossier-section">
             <h3 className="section-label">The crew</h3>
-            <StageLine stages={crew.stages} />
+            <StageLine stages={crew.stages} models={snapshot.models} demo={session.runner === 'demo'} />
           </section>
         ) : null}
 
@@ -228,7 +233,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
           </div>
         ) : null}
 
-        <FollowUp sessionId={session.id} />
+        <FollowUp session={session} models={snapshot.models} />
 
         {!working ? (
           <div className="dossier-buttons dossier-buttons-wrap">
@@ -308,29 +313,69 @@ function UndoButton({
   );
 }
 
-function FollowUp({ sessionId }: { sessionId: Session['id'] }) {
+function FollowUp({ session, models }: { session: Session; models: readonly ModelInfo[] }) {
+  const sessionId = session.id;
   const [text, setText] = useState('');
+  // '' keeps the run's own model and effort.
+  const [model, setModel] = useState('');
+  const [effort, setEffort] = useState('');
+  // A kiro-cli run can change model between turns. A crew and the other runners cannot.
+  const choosable = session.runner === 'kiro-cli' && session.crew === undefined;
+  const efforts = choosable ? effortOptions(models, model || session.model || '') : [];
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const line = text.trim();
     if (line === '') return;
     playSound('chalk-pin');
-    send({ type: 'session:followup', sessionId, text: line });
+    send({
+      type: 'session:followup',
+      sessionId,
+      text: line,
+      model: choosable && model !== '' ? model : undefined,
+      effort: choosable && efforts.includes(effort) ? effort : undefined,
+    });
     setText('');
   };
   return (
-    <form className="followup" onSubmit={submit}>
-      <input
-        className="input"
-        type="text"
-        placeholder="A follow-up for the familiar"
-        aria-label="Follow-up prompt"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      <button type="submit" className="button-outline" disabled={text.trim() === ''}>
-        Send
-      </button>
+    <form className="followup-wrap" onSubmit={submit}>
+      <div className="followup">
+        <input
+          className="input"
+          type="text"
+          placeholder="A follow-up for the familiar"
+          aria-label="Follow-up prompt"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <button type="submit" className="button-outline" disabled={text.trim() === ''}>
+          Send
+        </button>
+      </div>
+      {choosable ? (
+        <div className="followup-model">
+          <ModelSelect
+            models={models}
+            value={model}
+            label="Model for this follow-up"
+            blankLabel="Same model"
+            className="input input-small"
+            onChange={(value) => {
+              setModel(value);
+              setEffort('');
+            }}
+          />
+          {efforts.length > 0 ? (
+            <select className="input input-small" aria-label="Effort for this follow-up" value={efforts.includes(effort) ? effort : ''} onChange={(event) => setEffort(event.target.value)}>
+              <option value="">Default effort</option>
+              {efforts.map((level) => (
+                <option key={level} value={level}>
+                  {level}
+                </option>
+              ))}
+            </select>
+          ) : null}
+        </div>
+      ) : null}
     </form>
   );
 }

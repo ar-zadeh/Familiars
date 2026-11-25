@@ -73,6 +73,12 @@ export interface Note {
   review: boolean;
   /** The reviewer persona for a Build to Review handoff. */
   reviewer: string;
+  /** The kiro-cli model id. Always set: the default model setting fills it in when the note is made. */
+  model?: string;
+  /** Reasoning effort (low, medium, high, xhigh, max). '' lets the model use its own default. */
+  effort?: string;
+  /** The model the reviewer runs on. '' means the same model as the builder. */
+  reviewerModel?: string;
   createdAt: number;
   sessionId?: string;
   /** Set on a reviewer note: the builder session it reviews. */
@@ -119,6 +125,12 @@ export interface Session {
   mug?: boolean;
   /** Set on the one Session that stands for a crew run. */
   crew?: CrewRunInfo;
+  /** The model this run asked kiro-cli for. Set only for a kiro-cli run. */
+  model?: string;
+  /** The effort this run asked for. Unset when none was asked for. */
+  effort?: string;
+  /** The model the stream reported. It wins over model, since 'auto' hides the real choice. */
+  actualModel?: string;
 }
 
 export type Role = 'scout' | 'builder' | 'tester' | 'reviewer' | 'scribe';
@@ -133,6 +145,10 @@ export interface CrewMember {
   persona: string;
   /** Standing_Orders, at most 400 characters. */
   orders: string;
+  /** A kiro-cli model id. '' or unset uses the crew's default model. */
+  model?: string;
+  /** Reasoning effort. '' or unset uses the model's own default. */
+  effort?: string;
 }
 
 export interface Crew {
@@ -146,6 +162,8 @@ export interface Crew {
   lastOrders: string;
   /** Completed runs. */
   runs: number;
+  /** The crew's default model. '' or unset uses the defaultModel setting. */
+  model?: string;
 }
 
 export type StageStatus = 'waiting' | 'working' | 'done' | 'snag' | 'skipped';
@@ -156,6 +174,8 @@ export interface CrewStage {
   status: StageStatus;
   /** The Hand_Off_Note; '' until the member finishes. */
   note: string;
+  /** The model this member runs on: what it asked for, then what the stream reported. */
+  model?: string;
 }
 
 /** Set on the one Session that stands for a crew run. */
@@ -207,6 +227,8 @@ export interface Config {
   soundEnabled: boolean;
   reducedMotion: boolean;
   approvalGate: boolean;
+  /** The model a new note asks for. 'auto' lets Kiro choose. */
+  defaultModel: string;
 }
 
 export type NotificationKind = 'done' | 'error' | 'approval';
@@ -235,8 +257,39 @@ export interface EngineInfo {
   note: string;
 }
 
+/** One model kiro-cli can run. */
+export interface ModelInfo {
+  /** The id given to --model. */
+  id: string;
+  description: string;
+  /** Credits per request, as a multiple. */
+  rate: number;
+  /** The effort levels the model takes. Empty when it takes none. */
+  effort: string[];
+}
+
+/** What the first-run card needs to know. */
+export interface Onboarding {
+  /** True once the user chose Don't show again for this workspace. */
+  dismissed: boolean;
+  /** True once a demo agent has been added in this workspace. */
+  demoTried: boolean;
+}
+
+/** A Kiro chat that works in a folder with no room, and the folder the core suggests for it. */
+export interface RoomOffer {
+  id: string;
+  sessionId: string;
+  /** Absolute folder, with '/' separators. */
+  path: string;
+  /** How the card names the folder: 'api/', or the absolute path for a folder outside the workspace. */
+  label: string;
+}
+
 /** The complete state posted to the webview as one state:snapshot message. */
 export interface Snapshot {
+  /** The build of the host that made this snapshot. A host older than the webview has none. */
+  version?: string;
   rooms: Room[];
   notes: Note[];
   sessions: Session[];
@@ -260,4 +313,13 @@ export interface Snapshot {
   crews: Crew[];
   /** Set while the quill animates on the Lectern. */
   specsQuill?: { spec: string; file: SpecFileKind; until: number };
+  /** The models kiro-cli lists, cached from the last check. */
+  models: ModelInfo[];
+  /** True when models is a made-up list, as in the browser preview. */
+  modelsDemo: boolean;
+  onboarding: Onboarding;
+  /** True while the Kiro hooks are connected and watched. */
+  hooksConnected: boolean;
+  /** Chats that work in a folder with no room. */
+  roomOffers: RoomOffer[];
 }

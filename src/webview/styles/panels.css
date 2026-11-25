@@ -1831,3 +1831,244 @@ select.input option {
     display: none;
   }
 }
+/* ---- Onboarding, room offers, stale host note, model choice -------------------------------- */
+
+.welcome {
+  position: absolute;
+  top: calc(var(--top-bar-height) + 14px);
+  left: 14px;
+  z-index: var(--z-dossier);
+  width: min(372px, calc(100vw - 28px));
+  max-height: calc(100vh - var(--top-bar-height) - 28px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 14px 16px 12px;
+  background: var(--grain), var(--ink-2);
+  border: 1px solid var(--hair-strong);
+  border-radius: 3px;
+  box-shadow: 0 3px 0 rgba(21, 15, 19, 0.55), 0 18px 40px rgba(7, 6, 10, 0.7);
+}
+
+.welcome-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.welcome-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--bone);
+}
+
+.welcome-sub {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--bone-2);
+}
+
+.welcome-steps {
+  margin: 12px 0 4px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.welcome-step {
+  display: flex;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hair);
+}
+
+.welcome-step-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.welcome-step-title {
+  margin: 0 0 7px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1.1;
+  color: var(--bone);
+}
+
+.welcome-step-done .welcome-step-title {
+  color: var(--bone-2);
+}
+
+.welcome-done-word {
+  margin-left: 7px;
+  font-family: var(--sans);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--done);
+}
+
+.welcome-tick {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  color: #1d5038;
+  border: 1.5px solid var(--hair-strong);
+  border-radius: 50%;
+}
+
+.welcome-tick-done {
+  background: var(--seal-done);
+  border-color: var(--ink-line);
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.welcome-note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.welcome-actions .welcome-note {
+  margin: 0;
+}
+
+.welcome-pick {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--ink-3);
+  border: 1px solid var(--hair);
+  border-radius: 2px;
+}
+
+.welcome-folders {
+  margin: 8px 0 10px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.welcome-folder {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--bone);
+}
+
+.welcome-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair);
+}
+
+/* A chat in a folder with no room: a calling card, with a violet seal for the arriving spirit. */
+.seal-offer {
+  background: radial-gradient(circle at 35% 30%, #e4dcff 0%, #b9aaff 55%, #5d4fa8 100%);
+}
+
+.card-offer {
+  box-shadow: 0 3px 0 rgba(21, 15, 19, 0.55), 0 16px 30px rgba(7, 6, 10, 0.6), 0 0 28px rgba(185, 170, 255, 0.34);
+}
+
+.card-text-small {
+  font-size: 19px;
+}
+
+.card-kicker-spaced {
+  margin-top: 9px;
+}
+
+.card-actions-wrap {
+  flex-wrap: wrap;
+}
+
+/* The note that appears when the webview is newer than the extension host that Kiro still runs. */
+.stale-note {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  z-index: var(--z-cards);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(520px, calc(100vw - 24px));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 16px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--parchment-text);
+  background: var(--grain), var(--parchment);
+  border: 1.5px solid var(--ink-line);
+  border-radius: 3px;
+  box-shadow: 0 3px 0 rgba(21, 15, 19, 0.55), 0 14px 28px rgba(7, 6, 10, 0.6);
+}
+
+.demo-tag {
+  margin-left: 7px;
+  padding: 0 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--spectral);
+  border: 1px solid color-mix(in srgb, var(--spectral) 55%, transparent);
+  border-radius: 9px;
+}
+
+.field-grow {
+  flex: 1 1 0;
+}
+
+.field-hint {
+  margin: -6px 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.dossier-model {
+  margin: -3px 0 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--brass);
+  overflow-wrap: anywhere;
+}
+
+.followup-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.followup-model {
+  display: flex;
+  gap: 8px;
+}
+
+.crew-editor__pair {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}

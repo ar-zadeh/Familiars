@@ -8,14 +8,14 @@ import { UserError } from '../shared/studioCore';
 import type { Adapter, RunnerHandle } from '../shared/studioCore';
 import type { BridgeEvent } from '../shared/hookEvents';
 import type { HostToWebview } from '../shared/protocol';
-import type { Config, EngineInfo } from '../shared/types';
+import type { Config, EngineInfo, ModelInfo } from '../shared/types';
 import type { SpecSourceFiles } from '../shared/specModel';
 import { runtimeFolder } from '../shared/runtimeKey';
 import { findRuntime } from '../shared/runtimeLookup';
 import { isInsidePath, normalizePath } from '../shared/rooms';
 import { MAX_FILE_BYTES } from './baseline';
 import type { MemberRunHandle, MemberRunHooks, MemberRunRequest } from '../shared/crewRun';
-import { listPersonas, probeKiroCli, startKiroCliRunner, startKiroMemberRun } from './kiroCliRunner';
+import { listModels, listPersonas, probeKiroCli, startKiroCliRunner, startKiroMemberRun } from './kiroCliRunner';
 import * as approvalGate from './approvalGate';
 import * as installer from './hooks/installer';
 import type { HookRuntime } from './hooks/runtime';
@@ -63,6 +63,7 @@ function readConfig(): Partial<Config> {
     soundEnabled: flag('soundEnabled'),
     reducedMotion: flag('reducedMotion'),
     approvalGate: flag('approvalGate'),
+    defaultModel: text('defaultModel'),
   };
 }
 
@@ -468,6 +469,14 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
 
     probeKiroCli(): Promise<EngineInfo> {
       return probeKiroCli(readConfig().kiroCliPath?.trim() || 'kiro-cli');
+    },
+
+    listModels(): Promise<ModelInfo[]> {
+      return listModels(readConfig().kiroCliPath?.trim() || 'kiro-cli');
+    },
+
+    hooksConnected(): boolean {
+      return hookRuntime?.running === true;
     },
 
     async listPersonas(folder?: string): Promise<string[]> {

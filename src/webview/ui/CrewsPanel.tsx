@@ -97,7 +97,7 @@ function CrewsHome({
               >
                 <Lamp status={status} size={13} />
                 <span className="crews-row__title">{taskTitle(session.task)}</span>
-                <StageLine stages={info.stages ?? []} />
+                <StageLine stages={info.stages ?? []} models={snapshot.models} demo={session.runner === 'demo'} />
                 <span className="field-label">{sessionLabel(status)}</span>
               </button>
             );

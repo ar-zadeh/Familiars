@@ -14,6 +14,7 @@
 
 import { generateCharacter, fullName, type Character } from '../../shared/characterGen';
 import { personaOf, tagName } from '../../shared/costumes';
+import { sessionModelChip } from '../../shared/models';
 import { isStillWorking, plaqueText, roomStatus } from '../../shared/status';
 import type { Room, RoomStatus, Slot, Snapshot } from '../../shared/types';
 import {
@@ -40,6 +41,7 @@ import {
   WISPS,
   drawLights,
   drawMist,
+  drawModelChip,
   drawNameTag,
   drawPrompt,
   drawQuill,
@@ -116,6 +118,8 @@ interface RoomInfo {
 
 interface SessionInfo {
   fill: number;
+  /** The short model chip: shown only while the familiar is hovered or inspected. */
+  model?: string;
 }
 
 interface Drawable {
@@ -511,7 +515,7 @@ export class World {
       inRoom.forEach((session, order) => {
         seen.add(session.id);
         this.roomSessionIds[room.slot].push(session.id);
-        this.sessionInfo.set(session.id, { fill: contextFill(session) });
+        this.sessionInfo.set(session.id, { fill: contextFill(session), model: sessionModelChip(session, snapshot.models) });
         // The mug is part of the session, so it survives hiding and showing the panel.
         if (session.mug) this.mugs.add(session.id);
         const existing = this.actors.get(session.id);
@@ -1370,6 +1374,12 @@ export class World {
         const since = actor.sinceReveal;
         const alpha = Math.min(1, (since - 0.7) * 4, (3.7 - since) * 3);
         drawSpeechTag(ctx, actor.look.intro, x, y - 2, scale, Math.max(0, alpha));
+      }
+      // The canvas stays clean: the model shows only for the familiar under the pointer or in reach.
+      const hovered = this.hover?.target.kind === 'agent' && this.hover.target.sessionId === actor.id;
+      const chip = hovered || prompted ? this.sessionInfo.get(actor.id)?.model : undefined;
+      if (chip !== undefined && actor.fade >= 0.9) {
+        drawModelChip(ctx, chip, x, y - (introVisible(actor) ? 30 * scale : 0), scale);
       }
     }
 

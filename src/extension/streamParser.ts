@@ -4,6 +4,7 @@
 
 import { classifyTool } from '../shared/status';
 import type { ToolKind } from '../shared/status';
+import type { ModelInfo } from '../shared/types';
 
 // The status line moved to shared/status.ts. Re-exported so existing imports keep working.
 export { toolStatusLine } from '../shared/status';
@@ -33,6 +34,8 @@ export type StreamEvent =
   | { type: 'thought' }
   /** Context window use, 0 to 100. */
   | { type: 'context'; percent: number }
+  /** The session config: the model in use, and the models it lists with rates and effort levels. */
+  | { type: 'models'; current: string; models: ModelInfo[] }
   | { type: 'error'; message: string }
   | { type: 'finished'; sessionId?: string; success: boolean; status: string; finalText: string; error?: string };
 
@@ -99,6 +102,33 @@ function errorText(value: unknown): string | undefined {
     return str(value.message) || undefined;
   }
   return undefined;
+}
+
+/** The model option of a session config, as a models event. */
+function modelsOf(options: unknown): StreamEvent | undefined {
+  if (!Array.isArray(options)) {
+    return undefined;
+  }
+  const option = options.find((candidate) => isObject(candidate) && (candidate.id === 'model' || candidate.category === 'model'));
+  if (!isObject(option) || typeof option.currentValue !== 'string' || !Array.isArray(option.options)) {
+    return undefined;
+  }
+  const models: ModelInfo[] = [];
+  for (const raw of option.options) {
+    if (!isObject(raw) || typeof raw.value !== 'string') {
+      continue;
+    }
+    const meta = isObject(raw._meta) && isObject(raw._meta.kiro) ? raw._meta.kiro : {};
+    const levels = Array.isArray(meta.effortLevels) ? meta.effortLevels.filter((level): level is string => typeof level === 'string') : [];
+    models.push({
+      id: raw.value,
+      description: str(raw.description) ?? '',
+      rate: typeof meta.rateMultiplier === 'number' ? meta.rateMultiplier : 1,
+      // hasEffort says whether the model takes an effort level at all.
+      effort: meta.hasEffort === true ? levels : [],
+    });
+  }
+  return { type: 'models', current: option.currentValue, models };
 }
 
 interface KnownTool {
@@ -179,6 +209,10 @@ export function createStreamParser(): StreamParser {
       }
       case 'agent_thought_chunk':
         return [...events, { type: 'thought' }];
+      case 'config_option_update': {
+        const found = modelsOf(update.configOptions);
+        return found === undefined ? events : [...events, found];
+      }
       case 'session_info_update': {
         const meta = isObject(update._meta) ? update._meta : undefined;
         const kiro = meta && isObject(meta.kiro) ? meta.kiro : undefined;

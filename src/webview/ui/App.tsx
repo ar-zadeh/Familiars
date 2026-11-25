@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HostToWebview } from '../../shared/protocol';
 import type { Notification, Room, Slot, Snapshot } from '../../shared/types';
+import { hostIsStale, normaliseSnapshot } from '../../shared/snapshot';
 import { onMessage, send } from '../bridge';
 import { ROOKERY_ID } from '../../shared/crew';
 import { ROOKERY_BELL_SLOT, playBell, playSound, setAmbience, setSoundEnabled } from '../audio/sounds';
@@ -29,6 +30,7 @@ import { NewRoomDialog } from './NewRoomDialog';
 import { TaskBoard } from './TaskBoard';
 import { Toasts, type ToastItem } from './Toasts';
 import { TopBar } from './TopBar';
+import { Welcome, onboardingSteps } from './Welcome';
 import { WorldView, type WorldHandle } from './WorldView';
 
 /** Set by the build: true only in the local preview and watch builds. The packaged extension and the pages demo have no debug view. */
@@ -47,6 +49,7 @@ type Layer =
   | { kind: 'ledger' }
   | { kind: 'crews' }
   | { kind: 'dossier'; sessionId: string }
+  | { kind: 'welcome' }
   | { kind: 'game'; gameId: string };
 
 /** The OS "reduce motion" preference applies until the user or the setting chooses. Every consumer then sees one value. */
@@ -65,6 +68,7 @@ function withOsMotion(state: Snapshot): Snapshot {
  * case in `render` below.
  */
 const LAYER_RANK: Record<Layer['kind'], number> = {
+  welcome: 0,
   board: 1,
   book: 2,
   crews: 3,
@@ -163,7 +167,8 @@ export function App() {
         return;
       }
       if (message.type === 'state:snapshot') {
-        setSnapshot(withOsMotion(message.state));
+        // Every snapshot passes through normaliseSnapshot first, so an older host cannot crash a panel.
+        setSnapshot(withOsMotion(normaliseSnapshot(message.state)));
         return;
       }
       if (message.type === 'effect:focus-room') {
@@ -205,6 +210,18 @@ export function App() {
   useEffect(() => {
     if (snapshot) applyPendingFocus();
   }, [snapshot, applyPendingFocus]);
+
+  // The welcome card opens by itself on the first snapshot of a workspace that has not dismissed it
+  // and has steps left. Later it opens only from the menu.
+  const welcomed = useRef(false);
+  useEffect(() => {
+    if (!snapshot || welcomed.current) return;
+    welcomed.current = true;
+    const steps = onboardingSteps(snapshot);
+    if (!snapshot.onboarding.dismissed && !(steps.rooms && steps.demo && steps.hooks)) {
+      openLayer({ kind: 'welcome' });
+    }
+  }, [snapshot, openLayer]);
 
   // Esc closes the top layer. With no layer open, it leaves room focus.
   useEffect(() => {
@@ -398,6 +415,7 @@ export function App() {
 
   const dossier = layers.find((layer) => layer.kind === 'dossier');
   const board = layers.find((layer) => layer.kind === 'board');
+  const welcome = layers.some((layer) => layer.kind === 'welcome');
   const topLayer = layers[layers.length - 1];
   const newRoom = layers.some((layer) => layer.kind === 'new-room');
   const debugWidth = __DEBUG_VIEW__ && debugOpen ? DEBUG_DRAWER_WIDTH : 0;
@@ -422,7 +440,16 @@ export function App() {
         onRookery={() => world.current?.toggleRookery()}
         onCrews={openCrews}
         onNewRoomFolder={() => openLayer({ kind: 'new-room' })}
+        onWelcome={() => openLayer({ kind: 'welcome' })}
       />
+
+      {snapshot && welcome ? <Welcome snapshot={snapshot} onClose={() => closeKind('welcome')} /> : null}
+
+      {snapshot && hostIsStale(snapshot) ? (
+        <p className="stale-note ui-layer" role="status">
+          Kiro Familiars was updated &mdash; run Developer: Reload Window to finish.
+        </p>
+      ) : null}
 
       {snapshot ? <CallingCards snapshot={snapshot} onVisit={visitCard} /> : null}
 

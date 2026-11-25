@@ -11,9 +11,10 @@ interface RoomMenuProps {
   snapshot: Snapshot;
   onNewRoomFolder: () => void;
   onCrews?: () => void;
+  onWelcome?: () => void;
 }
 
-export function RoomMenu({ snapshot, onNewRoomFolder, onCrews }: RoomMenuProps) {
+export function RoomMenu({ snapshot, onNewRoomFolder, onCrews, onWelcome }: RoomMenuProps) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>({ name: 'main' });
   const wrap = useRef<HTMLDivElement>(null);
@@ -103,6 +104,19 @@ export function RoomMenu({ snapshot, onNewRoomFolder, onCrews }: RoomMenuProps) 
               <button type="button" role="menuitem" className="menu-item" onClick={() => setView({ name: 'demo' })}>
                 Demo agent
               </button>
+              {onWelcome ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="menu-item"
+                  onClick={() => {
+                    close();
+                    onWelcome();
+                  }}
+                >
+                  Getting started
+                </button>
+              ) : null}
               <button
                 type="button"
                 role="menuitem"

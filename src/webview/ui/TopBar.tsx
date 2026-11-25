@@ -20,9 +20,10 @@ interface TopBarProps {
   onNewRoomFolder: () => void;
   onRookery?: () => void;
   onCrews?: () => void;
+  onWelcome?: () => void;
 }
 
-export function TopBar({ snapshot, onFocusRoom, onSpecs, onLedger, onNewRoomFolder, onRookery, onCrews }: TopBarProps) {
+export function TopBar({ snapshot, onFocusRoom, onSpecs, onLedger, onNewRoomFolder, onRookery, onCrews, onWelcome }: TopBarProps) {
   const rooms = snapshot?.rooms ?? [];
   const max = snapshot?.config.maxFocusSlots ?? 4;
   const working = snapshot ? workingCount(snapshot) : 0;
@@ -96,7 +97,7 @@ export function TopBar({ snapshot, onFocusRoom, onSpecs, onLedger, onNewRoomFold
           <SoundIcon on={sound} />
           <span>{sound ? 'sound on' : 'sound off'}</span>
         </button>
-        {snapshot ? <RoomMenu snapshot={snapshot} onNewRoomFolder={onNewRoomFolder} onCrews={onCrews} /> : null}
+        {snapshot ? <RoomMenu snapshot={snapshot} onNewRoomFolder={onNewRoomFolder} onCrews={onCrews} onWelcome={onWelcome} /> : null}
       </div>
     </header>
   );

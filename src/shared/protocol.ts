@@ -33,6 +33,12 @@ export type WebviewToHost =
       persona?: string;
       review?: boolean;
       reviewer?: string;
+      /** kiro-cli model id. Left out, it is the defaultModel setting. */
+      model?: string;
+      /** low, medium, high, xhigh or max. Left out, the model uses its own default. */
+      effort?: string;
+      /** Model of the reviewer. Left out, the reviewer runs on the builder's model. */
+      reviewerModel?: string;
       specLink?: { spec: string; lineIndex: number; title: string };
     }
   | { type: 'note:start'; noteId: string }
@@ -46,13 +52,22 @@ export type WebviewToHost =
   | { type: 'session:keep'; sessionId: string }
   /** Removes a failed agent without signing it off. Counts nothing and ticks nothing. */
   | { type: 'session:dismiss'; sessionId: string }
-  | { type: 'session:followup'; sessionId: string; text: string }
+  /** model and effort, when given, replace those of the run for this follow-up and the ones after it. */
+  | { type: 'session:followup'; sessionId: string; text: string; model?: string; effort?: string }
   | { type: 'session:handoff'; sessionId: string }
   /** Opens the diff of one file, or of the first changed file when path is left out. */
   | { type: 'review:diff'; sessionId: string; path?: string }
   | { type: 'review:undo'; sessionId: string }
   /** A path relative to the workspace, or to the room of \sessionId\ when that room is outside the workspace. */
   | { type: 'file:open'; path: string; line?: number; sessionId?: string }
+  /** Gives each folder to an empty slot, in order. The webview sends only folders the user ticked. */
+  | { type: 'rooms:assign-folders'; folders: string[] }
+  /** Gives the folder of a roomless chat to a slot. Without a slot it takes the first empty one. */
+  | { type: 'offer:accept'; id: string; slot?: Slot }
+  /** Drops an offer, and offers nothing for that folder again until the studio reloads. */
+  | { type: 'offer:decline'; id: string }
+  /** Stops showing the first-run card in this workspace. */
+  | { type: 'onboarding:dismiss' }
   | { type: 'hooks:connect' }
   | { type: 'hooks:remove' }
   | { type: 'prefs:set'; reducedMotion?: boolean; soundEnabled?: boolean; ambience?: Ambience }
@@ -108,6 +123,10 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   'review:diff': true,
   'review:undo': true,
   'file:open': true,
+  'rooms:assign-folders': true,
+  'offer:accept': true,
+  'offer:decline': true,
+  'onboarding:dismiss': true,
   'hooks:connect': true,
   'hooks:remove': true,
   'prefs:set': true,

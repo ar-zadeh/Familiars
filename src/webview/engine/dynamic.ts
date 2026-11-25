@@ -519,6 +519,23 @@ export function drawNameTag(ctx: Ctx, name: string, x: number, y: number, scale:
   ctx.restore();
 }
 
+/** A tiny ink chip with the model a familiar runs on. Brass text, so it reads as a label and not as a card. */
+export function drawModelChip(ctx: Ctx, text: string, x: number, y: number, scale: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.font = '500 10px "JetBrains Mono", monospace';
+  const width = Math.ceil(ctx.measureText(text).width) + 10;
+  const height = 13;
+  rrPath(ctx, -width / 2, -height, width, height, 3);
+  fillInk(ctx, '#1e1621', 1.4);
+  ctx.fillStyle = BRASS;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, -height / 2 + 0.5);
+  ctx.restore();
+}
+
 /** The parchment speech tag that shows the intro line. It wraps onto two lines when long. */
 export function drawSpeechTag(ctx: Ctx, text: string, x: number, y: number, scale: number, alpha: number): void {
   ctx.save();

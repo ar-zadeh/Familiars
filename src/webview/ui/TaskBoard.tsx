@@ -11,6 +11,8 @@ import { taskPrompt, type SpecModel, type SpecTask } from '../../shared/specMode
 import { CloseIcon } from './glyphs';
 import { useFocusTrap } from './hooks';
 import { nameOf, workingCount } from '../../shared/roomText';
+import { effortOptions } from '../../shared/models';
+import { ModelSelect } from './ModelSelect';
 
 const IDEAS: ReadonlyArray<{ label: string; prompt: string }> = [
   {
@@ -228,6 +230,7 @@ function Slip({ note, faded, children }: { note: Note; faded?: boolean; children
       <p className="slip-title">{note.title}</p>
       <p className="slip-meta">
         {note.engine === 'demo' ? 'Demo' : 'Kiro CLI'} &middot; {note.mode === 'spec' ? 'spec-driven' : 'default'}
+        {note.engine === 'kiro-cli' && note.model ? ` \u00b7 ${note.model}` : ''}
         {note.review ? ' \u00b7 then review' : ''}
         {note.overdrive ? ' \u00b7 overdrive' : ''}
       </p>
@@ -305,6 +308,10 @@ function NoteForm({
   const [persona, setPersona] = useState('');
   const [review, setReview] = useState(false);
   const [reviewer, setReviewer] = useState(DEFAULT_REVIEWER);
+  // '' means the defaultModel setting, and for the reviewer, the builder's model.
+  const [model, setModel] = useState('');
+  const [effort, setEffort] = useState('');
+  const [reviewerModel, setReviewerModel] = useState('');
   const [overdrive, setOverdrive] = useState(false);
   // Set by Load. Sent with the note only while the title still matches the task.
   const [specLink, setSpecLink] = useState<SpecLink | undefined>(undefined);
@@ -324,6 +331,9 @@ function NoteForm({
   const max = snapshot.config.maxFocusSlots;
   const full = workingCount(snapshot) >= max;
   const hasPrompt = prompt.trim() !== '';
+  const chosenModel = model || snapshot.config.defaultModel;
+  const efforts = effortOptions(snapshot.models, chosenModel);
+  const effortValue = efforts.includes(effort) ? effort : '';
   const reviewers = useMemo(
     () => [DEFAULT_REVIEWER, ...personas.filter((name) => name !== DEFAULT_REVIEWER)],
     [personas],
@@ -345,6 +355,9 @@ function NoteForm({
       persona,
       review,
       reviewer,
+      model: model || undefined,
+      effort: effortValue || undefined,
+      reviewerModel: review && reviewerModel !== '' ? reviewerModel : undefined,
       specLink: link,
     });
     if (startNow) {
@@ -440,6 +453,37 @@ function NoteForm({
         </select>
       </label>
 
+      <div className="field-row">
+        <label className="field field-grow">
+          <span className="field-label">
+            Model{snapshot.modelsDemo ? <span className="demo-tag">demo</span> : null}
+          </span>
+          <ModelSelect
+            models={snapshot.models}
+            value={chosenModel}
+            label="Model"
+            onChange={(value) => {
+              setModel(value);
+              setEffort('');
+            }}
+          />
+        </label>
+        {efforts.length > 0 ? (
+          <label className="field field-grow">
+            <span className="field-label">Effort</span>
+            <select className="input" aria-label="Effort" value={effortValue} onChange={(event) => setEffort(event.target.value)}>
+              <option value="">Default</option>
+              {efforts.map((level) => (
+                <option key={level} value={level}>
+                  {level}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+      {engine === 'demo' && !snapshot.modelsDemo ? <p className="field-hint">A demo agent uses no model and no credits.</p> : null}
+
       <div className="field-row field-row-center">
         <label className="check">
           <input type="checkbox" checked={review} onChange={(event) => setReview(event.target.checked)} />
@@ -459,6 +503,15 @@ function NoteForm({
             </option>
           ))}
         </select>
+        <ModelSelect
+          models={snapshot.models}
+          value={reviewerModel}
+          label="Reviewer model"
+          blankLabel="Same model as builder"
+          disabled={!review}
+          className="input input-small"
+          onChange={setReviewerModel}
+        />
       </div>
 
       {full ? (

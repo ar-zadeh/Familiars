@@ -210,3 +210,49 @@ export function cleanRoomName(raw: string): string {
     .replace(/^\.+/, '')
     .trim();
 }
+
+// ---- Offering a room to a chat ---------------------------------------------------------------
+
+/**
+ * The folder to offer a room for, given the absolute files a chat touched. Inside the workspace
+ * it is the top-level folder those files share; with files in several folders it is the one the
+ * chat touched first. Files at the workspace root, in dot folders and in skipped folders give no
+ * folder. Files outside the workspace give their deepest common folder, when it is at least two
+ * levels deep. Returns undefined when nothing fits. Does not change its input.
+ */
+export function suggestFolder(rootPath: string, files: readonly string[]): string | undefined {
+  const outside: string[] = [];
+  for (const file of files) {
+    if (rootPath !== '' && isInsidePath(rootPath, file)) {
+      const parts = relativePath(rootPath, file).split('/');
+      const top = parts[0];
+      if (parts.length >= 2 && top !== '' && !top.startsWith('.') && !(SKIPPED as readonly string[]).includes(top)) {
+        return joinPath(rootPath, top);
+      }
+    } else {
+      outside.push(file);
+    }
+  }
+  if (outside.length === 0) {
+    return undefined;
+  }
+  const folders = outside.map((file) => normalizePath(parentPath(file)).split('/'));
+  let common = folders[0];
+  for (const parts of folders.slice(1)) {
+    let i = 0;
+    while (i < common.length && i < parts.length && common[i].toLowerCase() === parts[i].toLowerCase()) {
+      i += 1;
+    }
+    common = common.slice(0, i);
+  }
+  const folder = common.join('/');
+  // A drive or filesystem root, or a folder one level below it, is too broad to be a room.
+  return common.filter((part) => part !== '' && !/^[A-Za-z]:$/.test(part)).length >= 2 ? folder : undefined;
+}
+
+/** How a card names a folder: 'api/' inside the workspace, the absolute path outside it. */
+export function folderLabel(rootPath: string, folder: string): string {
+  return rootPath !== '' && isInsidePath(rootPath, folder) && pathKey(folder) !== pathKey(rootPath)
+    ? `${relativePath(rootPath, folder)}/`
+    : `${normalizePath(folder)}/`;
+}

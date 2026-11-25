@@ -3,6 +3,7 @@
 // when there is no VS Code API. This file is the preview entry, so it starts the host when it loads.
 
 import { startDemo } from '../shared/demoRunner';
+import { DEMO_MODELS } from '../shared/models';
 import type { HostToWebview } from '../shared/protocol';
 import type { SpecFileKind, SpecSourceFiles } from '../shared/specModel';
 import { KEYS, StudioCore, UserError } from '../shared/studioCore';
@@ -241,6 +242,11 @@ function createPreviewAdapter(target: Window): Adapter {
           return () => target.clearTimeout(id);
         },
       });
+    },
+    // The preview has no kiro-cli, so the model list is made up and the webview marks it as a demo.
+    modelsAreDemo: true,
+    async listModels() {
+      return structuredClone([...DEMO_MODELS]);
     },
     // An empty object means every kiroFamiliars setting uses its default.
     config: () => ({}),

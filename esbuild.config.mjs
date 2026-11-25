@@ -20,6 +20,10 @@ import { build, context } from 'esbuild';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
+// One id for this run. The extension host and the webview of one build get the same value, so the
+// webview can tell when Kiro still runs an older host (see src/shared/snapshot.ts).
+const BUILD_ID = JSON.stringify(Date.now().toString(36));
+
 // Extension host bundle. VS Code provides the vscode module, so it stays external.
 // Each mode adds its own minify setting.
 const extensionOptions = {
@@ -32,6 +36,7 @@ const extensionOptions = {
   target: 'node18',
   external: ['vscode'],
   metafile: true,
+  define: { __BUILD_ID__: BUILD_ID },
 };
 
 // Hook bridge: the Bridge_Script that Kiro runs for each hook event. It bundles only Node
@@ -220,7 +225,7 @@ async function runBuild() {
   const webviewResult = await build({
     ...webviewOptions,
     minify: true,
-    define: { 'process.env.NODE_ENV': '"production"', __DEBUG_VIEW__: 'false' },
+    define: { 'process.env.NODE_ENV': '"production"', __DEBUG_VIEW__: 'false', __BUILD_ID__: BUILD_ID },
   });
 
   await build(htmlOptions);
@@ -240,7 +245,7 @@ async function runWatch() {
   const webviewContext = await context({
     ...webviewOptions,
     minify: false,
-    define: { 'process.env.NODE_ENV': '"development"', __DEBUG_VIEW__: 'true' },
+    define: { 'process.env.NODE_ENV': '"development"', __DEBUG_VIEW__: 'true', __BUILD_ID__: BUILD_ID },
   });
   const htmlContext = await context(htmlOptions);
 
@@ -278,6 +283,7 @@ async function buildPreviewBundle(outDir, pagesDemo) {
     minify: true,
     define: {
       'process.env.NODE_ENV': '"production"',
+      __BUILD_ID__: BUILD_ID,
       __PAGES_DEMO__: pagesDemo ? 'true' : 'false',
       // The debug view is for the local preview only, not the pages demo.
       __DEBUG_VIEW__: pagesDemo ? 'false' : 'true',

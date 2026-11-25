@@ -2,6 +2,7 @@
 // Plain TypeScript. No vscode, no DOM, no node imports.
 
 import { mulberry32 } from './characterGen';
+import { cleanEffort, cleanModelId } from './models';
 import type { Crew, CrewMember, CrewScope, CrewStage, Role } from './types';
 
 export const ROOKERY_ID = 'rookery';
@@ -111,7 +112,9 @@ export interface CrewDraft {
   id?: string;
   name: string;
   scope: CrewScope;
-  members: Array<{ name: string; role: Role; persona: string; orders: string }>;
+  members: Array<{ name: string; role: Role; persona: string; orders: string; model?: string; effort?: string }>;
+  /** The crew's default model. '' uses the defaultModel setting. */
+  model?: string;
 }
 
 // eslint-disable-next-line no-control-regex
@@ -159,6 +162,8 @@ export function normaliseDraft(draft: CrewDraft): CrewDraft {
       role: ROLES.includes(m.role) ? m.role : ('builder' as Role),
       persona: cleanLine(m.persona, 200),
       orders: String(m.orders ?? '').trim().slice(0, STANDING_ORDERS_MAX),
+      model: cleanModelId(m.model),
+      effort: cleanEffort(m.effort),
     };
   });
   members.forEach((m, i) => {
@@ -166,7 +171,7 @@ export function normaliseDraft(draft: CrewDraft): CrewDraft {
     m.name = pickCrowName(name, i, seen);
     seen.add(m.name.toLowerCase());
   });
-  const out: CrewDraft = { name, scope: draft.scope, members };
+  const out: CrewDraft = { name, scope: draft.scope, members, model: cleanModelId(draft.model) };
   if (draft.id !== undefined) out.id = draft.id;
   return out;
 }
@@ -185,10 +190,18 @@ export function crewFromDraft(draft: CrewDraft, id: string, previous?: Crew): Cr
   return {
     id,
     name: draft.name,
-    members: draft.members.map((m) => ({ name: m.name, role: m.role, persona: m.persona, orders: m.orders })),
+    members: draft.members.map((m) => ({
+      name: m.name,
+      role: m.role,
+      persona: m.persona,
+      orders: m.orders,
+      model: cleanModelId(m.model),
+      effort: cleanEffort(m.effort),
+    })),
     scope: draft.scope.kind === 'room' ? { kind: 'room', path: draft.scope.path } : { kind: 'workspace' },
     lastOrders: previous?.lastOrders ?? '',
     runs: previous?.runs ?? 0,
+    model: cleanModelId(draft.model),
   };
 }
 
@@ -226,6 +239,8 @@ function hydrateMember(raw: unknown, seen: Set<string>): CrewMember | undefined 
     role: r.role as Role,
     persona: typeof r.persona === 'string' ? cleanLine(r.persona, 200) : '',
     orders: typeof r.orders === 'string' ? r.orders.trim().slice(0, STANDING_ORDERS_MAX) : '',
+    model: cleanModelId(r.model),
+    effort: cleanEffort(r.effort),
   };
 }
 
@@ -263,6 +278,7 @@ function hydrateCrew(raw: unknown): Crew | undefined {
     scope,
     lastOrders: typeof r.lastOrders === 'string' ? r.lastOrders.slice(0, ORDERS_MAX) : '',
     runs,
+    model: cleanModelId(r.model),
   };
 }
 

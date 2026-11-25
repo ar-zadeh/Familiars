@@ -16,7 +16,9 @@ import {
 } from '../../shared/crew';
 import type { Crew, CrewScope, Role, Snapshot } from '../../shared/types';
 import { send } from '../bridge';
+import { effortOptions } from '../../shared/models';
 import { CloseIcon } from './glyphs';
+import { ModelSelect } from './ModelSelect';
 import { useFocusTrap } from './hooks';
 
 type DraftMember = CrewDraft['members'][number];
@@ -47,6 +49,8 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
   const [name, setName] = useState(crew?.name ?? '');
   const [scope, setScope] = useState<string>(crew ? scopeValue(crew.scope) : WORKSPACE);
   const [members, setMembers] = useState<DraftMember[]>(() => startMembers(crew));
+  // '' is the defaultModel setting for the crew, and the crew's model for a member.
+  const [crewModel, setCrewModel] = useState(crew?.model ?? '');
   const [error, setError] = useState<string | undefined>(undefined);
 
   const rooms = (snapshot.rooms ?? []).filter((room) => !room.missing);
@@ -87,6 +91,7 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
       name: name.trim(),
       scope: scope === WORKSPACE ? { kind: 'workspace' } : { kind: 'room', path: scope },
       members: members.map((m) => ({ ...m })),
+      model: crewModel,
     };
     if (crew) draft.id = crew.id;
     const message = validateDraft(draft, { crewCount: (snapshot.crews ?? []).length, isNew });
@@ -137,6 +142,19 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
           </select>
         </label>
 
+        <label className="crew-editor__field">
+          <span className="field-label">
+            Default model{snapshot.modelsDemo ? <span className="demo-tag">demo</span> : null}
+          </span>
+          <ModelSelect
+            models={snapshot.models}
+            value={crewModel}
+            label="Crew default model"
+            blankLabel={`Setting: ${snapshot.config.defaultModel}`}
+            onChange={setCrewModel}
+          />
+        </label>
+
         <div className="crew-presets" role="group" aria-label="Presets">
           {PRESETS.map((preset) => (
             <button key={preset.id} type="button" className="crew-preset" onClick={() => choosePreset(preset.id)}>
@@ -148,6 +166,8 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
         <ol className="crew-editor__members">
           {members.map((member, i) => {
             const savedPersona = member.persona !== '' && !personas.includes(member.persona);
+            // The effort choices follow the model this member will really run on.
+            const efforts = effortOptions(snapshot.models, member.model || crewModel || snapshot.config.defaultModel);
             return (
               <li key={i} className="crew-member" style={{ '--role': roleInfo(member.role).colour } as CSSProperties}>
                 <span className="crew-member__order" aria-label={`Crow ${i + 1}`}>
@@ -199,6 +219,36 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
                     ))}
                   </select>
                 </label>
+                <div className="crew-editor__field crew-editor__pair">
+                  <label className="crew-editor__field">
+                    <span className="field-label">Model</span>
+                    <ModelSelect
+                      models={snapshot.models}
+                      value={member.model ?? ''}
+                      label={`Crow ${i + 1} model`}
+                      blankLabel="Crew default"
+                      onChange={(value) => patch(i, { model: value, effort: '' })}
+                    />
+                  </label>
+                  {efforts.length > 0 ? (
+                    <label className="crew-editor__field">
+                      <span className="field-label">Effort</span>
+                      <select
+                        className="input"
+                        aria-label={`Crow ${i + 1} effort`}
+                        value={efforts.includes(member.effort ?? '') ? (member.effort ?? '') : ''}
+                        onChange={(event) => patch(i, { effort: event.target.value })}
+                      >
+                        <option value="">Default</option>
+                        {efforts.map((level) => (
+                          <option key={level} value={level}>
+                            {level}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                </div>
                 <label className="crew-editor__field">
                   <span className="field-label">Standing orders</span>
                   <textarea

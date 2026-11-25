@@ -33,8 +33,12 @@ import {
   roomAtPath,
   roomFor,
   roomForAbsolute,
+  suggestFolder,
+  folderLabel,
 } from './rooms';
 import { plainText } from './roomText';
+import { AUTO_MODEL, EFFORT_SEED, cleanEffort, cleanModelId, cleanModels, effortFor, mergeModels } from './models';
+import { buildId } from './snapshot';
 import { buildSpecModel, tickTask } from './specModel';
 import type { SpecFileKind, SpecModel, SpecSourceFiles } from './specModel';
 import type { ChangedFile, ReviewCollected, ReviewHost, ReviewScope, UndoReport } from './review';
@@ -43,16 +47,20 @@ import type {
   Ambience,
   Config,
   Crew,
+  CrewMember,
   EngineInfo,
   Engine,
   FocusStats,
   GameStateMap,
+  ModelInfo,
   Note,
+  Onboarding,
   Notification,
   NotificationKind,
   PendingApproval,
   Preferences,
   Room,
+  RoomOffer,
   Runner,
   Session,
   SessionState,
@@ -80,6 +88,8 @@ export interface RunnerHooks {
   askApproval(command: string): void;
   /** Reports context window use, 0 to 100. */
   context(percent: number): void;
+  /** The stream's session config: the model in use and the models it lists, with rates and effort levels. */
+  model?(report: { current: string; models: ModelInfo[] }): void;
   /** The run ended well. The summary, when given, becomes the status line and the last log entry. */
   finish(summary?: string): void;
   /** The run failed. The message becomes the status line and the last log entry. */
@@ -91,7 +101,7 @@ export interface RunnerHandle {
   answer(allow: boolean): void;
   cancel(): void;
   /** Sends more text to the same agent. Throws a UserError when the agent cannot take it now. Demo runs have none. */
-  followUp?(text: string): void;
+  followUp?(text: string, options?: { model?: string; effort?: string }): void;
 }
 
 /** Everything the core needs from its host. */
@@ -167,6 +177,12 @@ export interface Adapter {
   writeTasksFile?(folder: string, text: string): Promise<void>;
   /** Checks whether Kiro CLI is installed and logged in. Hosts without kiro-cli leave it out. */
   probeKiroCli?(): Promise<EngineInfo>;
+  /** The models kiro-cli lists, with credit rates. Hosts without kiro-cli leave it out. */
+  listModels?(): Promise<ModelInfo[]>;
+  /** True when listModels gives a made-up list, as in the browser preview. */
+  modelsAreDemo?: boolean;
+  /** True while the Kiro hooks are connected and watched. Hosts without hooks leave it out. */
+  hooksConnected?(): boolean;
   /**
    * Names of the agent personas in .kiro/agents of `folder` (the folder kiro-cli runs in for an
    * outside room), or of the workspace when it is left out. Hosts without a workspace leave it out.
@@ -219,6 +235,7 @@ const DEFAULT_CONFIG: Config = {
   soundEnabled: true,
   reducedMotion: false,
   approvalGate: true,
+  defaultModel: AUTO_MODEL,
 };
 
 const DEFAULT_PREFERENCES: Preferences = {
@@ -337,7 +354,11 @@ export const KEYS = {
   prefs: 'kiroFamiliars.v1.prefs',
   rooms: 'kiroFamiliars.v1.rooms',
   crews: 'kiroFamiliars.v1.crews',
+  models: 'kiroFamiliars.v1.models',
+  onboarding: 'kiroFamiliars.v1.onboarding',
 } as const;
+
+const DEFAULT_ONBOARDING: Onboarding = { dismissed: false, demoTried: false };
 
 /** Saved room assignments: whether the user has chosen, and the absolute folder of each slot ('' for an empty slot). */
 const DEFAULT_SAVED_ROOMS = { assigned: false, slots: ['', '', '', ''] as string[] };
@@ -439,6 +460,7 @@ function resolveConfig(raw: Partial<Config>): Config {
     soundEnabled: raw.soundEnabled ?? DEFAULT_CONFIG.soundEnabled,
     reducedMotion: raw.reducedMotion ?? DEFAULT_CONFIG.reducedMotion,
     approvalGate: raw.approvalGate ?? DEFAULT_CONFIG.approvalGate,
+    defaultModel: cleanModelId(raw.defaultModel) || DEFAULT_CONFIG.defaultModel,
   };
 }
 
@@ -488,6 +510,15 @@ export class StudioCore {
   /** The defined crews. Loaded and seeded by loadSaved. */
   private crews: Crew[] = [];
   private crewIdCount = 0;
+  private models: ModelInfo[] = [];
+  private onboarding: Onboarding = { ...DEFAULT_ONBOARDING };
+  /** Chats that work in a folder with no room, each with the folder offered for it. */
+  private offers: RoomOffer[] = [];
+  private offerCount = 0;
+  /** Folders the user declined an offer for, by path key. Lasts until the studio reloads. */
+  private readonly declinedFolders = new Set<string>();
+  /** The absolute files each roomless chat has touched, to work out the folder to offer. */
+  private readonly roomlessFiles = new Map<string, { files: string[]; root?: string }>();
   /** Session id -> the ReviewScope of a crew run, so scopeOf and the host see the Scope, not a room. */
   private readonly crewScopes = new Map<string, ReviewScope>();
   /** Demo agents started so far. The next demo is numbered demoCount + 1. */
@@ -575,6 +606,12 @@ export class StudioCore {
       specs: this.currentSpecs(),
       crews: this.crews,
       specsQuill: this.specsQuill,
+      version: buildId(),
+      models: this.models,
+      modelsDemo: this.adapter.modelsAreDemo === true,
+      onboarding: this.onboarding,
+      hooksConnected: this.adapter.hooksConnected?.() === true,
+      roomOffers: this.offers,
     };
     const copy = structuredClone(state);
     markOtherChanged(copy.sessions);
@@ -639,6 +676,9 @@ export class StudioCore {
       const external = session.runner === 'kiro-hook';
       if (external) {
         this.placeSession(session, hook);
+        if (session.roomId === null) {
+          this.noteRoomless(session, hook);
+        }
       }
       switch (hook.trg) {
         case 'UserPromptSubmit':
@@ -1017,7 +1057,7 @@ export class StudioCore {
         this.dismissSession(message.sessionId);
         return;
       case 'session:followup':
-        this.followUp(message.sessionId, message.text);
+        this.followUp(message.sessionId, message.text, message.model, message.effort);
         return;
       case 'session:handoff':
         this.startHandoff(this.requireSession(message.sessionId), false);
@@ -1042,6 +1082,19 @@ export class StudioCore {
         return;
       case 'crew:send':
         this.sendCrew(message);
+        return;
+      case 'rooms:assign-folders':
+        this.assignFolders(message.folders);
+        return;
+      case 'offer:accept':
+        this.acceptOffer(message.id, message.slot);
+        return;
+      case 'offer:decline':
+        this.declineOffer(message.id);
+        return;
+      case 'onboarding:dismiss':
+        this.onboarding = { ...this.onboarding, dismissed: true };
+        this.adapter.save(KEYS.onboarding, this.onboarding);
         return;
       case 'hooks:connect':
         this.runHookAction('connectHooks');
@@ -1136,6 +1189,7 @@ export class StudioCore {
           this.kiroCli = { engine: 'kiro-cli', available: false, note: 'not found' };
         }
       }
+      await this.refreshModels();
       if (listPersonas) {
         try {
           this.personas = await listPersonas.call(this.adapter);
@@ -1148,6 +1202,44 @@ export class StudioCore {
       this.checking = undefined;
     });
     return this.checking;
+  }
+
+  /**
+   * Reads the model list from kiro-cli and caches it. The list command does not say which models
+   * take an effort level, so a model keeps the levels it had (learned from a stream), else the
+   * seed's. A failed or empty list keeps the cached one.
+   */
+  private async refreshModels(): Promise<void> {
+    const list = this.adapter.listModels;
+    if (list === undefined || (!this.kiroCli.available && this.adapter.modelsAreDemo !== true)) {
+      return;
+    }
+    let fresh: ModelInfo[];
+    try {
+      fresh = cleanModels(await list.call(this.adapter));
+    } catch {
+      return;
+    }
+    if (fresh.length === 0) {
+      return;
+    }
+    const prior = new Map(this.models.map((model): [string, ModelInfo] => [model.id, model]));
+    this.models = fresh.map((model) => {
+      const known = prior.get(model.id);
+      const effort = known !== undefined ? known.effort : model.effort.length > 0 ? model.effort : [...(EFFORT_SEED[model.id] ?? [])];
+      return { ...model, effort };
+    });
+    this.adapter.save(KEYS.models, this.models);
+  }
+
+  /** Takes in the models a stream reported, with their rates and effort levels. */
+  private learnModels(reported: readonly ModelInfo[]): void {
+    const clean = cleanModels(reported);
+    if (clean.length === 0) {
+      return;
+    }
+    this.models = mergeModels(this.models, clean);
+    this.adapter.save(KEYS.models, this.models);
   }
 
   /** Reads the personas of each outside room from its own folder, since kiro-cli runs there. */
@@ -1222,6 +1314,131 @@ export class StudioCore {
   private placeRoom(room: Room): void {
     this.rooms = [...this.rooms.filter((candidate) => candidate.slot !== room.slot), room];
     this.saveRooms();
+    this.adoptRoomless();
+  }
+
+  /**
+   * Gives a room to each chat that had none, when the rooms now cover the files it touched. The
+   * familiar then arrives in its room like any other. Offers that are answered by a room go.
+   */
+  private adoptRoomless(): void {
+    for (const session of this.sessions) {
+      if (session.roomId !== null || session.runner !== 'kiro-hook') {
+        continue;
+      }
+      const seen = this.roomlessFiles.get(session.id);
+      this.placeSession(session, { cat: '', paths: seen?.files ?? [], root: seen?.root });
+      if (session.roomId !== null) {
+        this.roomlessFiles.delete(session.id);
+      }
+    }
+    this.offers = this.offers.filter((offer) => {
+      const session = this.sessions.find((candidate) => candidate.id === offer.sessionId);
+      return session !== undefined && session.roomId === null && roomAtPath(this.rooms, offer.path) === undefined;
+    });
+  }
+
+  /**
+   * Gives the ticked workspace folders to the empty slots, in order. The webview shows the folders
+   * and the user confirms, so nothing is assigned on its own. Folders past the free slots are left.
+   */
+  private assignFolders(folders: unknown): void {
+    if (!Array.isArray(folders) || folders.some((folder) => typeof folder !== 'string')) {
+      throw new UserError('Pick the folders to assign.');
+    }
+    const wanted = [...new Set(folders as string[])].filter((folder) => this.folders.includes(folder));
+    const taken = new Set(this.rooms.map((room) => room.slot));
+    const free = ([0, 1, 2, 3] as const).filter((slot) => !taken.has(slot));
+    if (wanted.length === 0) {
+      throw new UserError('Pick at least one folder.');
+    }
+    if (free.length === 0) {
+      throw new UserError('All four rooms already have a folder. Clear one first.');
+    }
+    let given = 0;
+    for (const folder of wanted) {
+      const slot = free[given];
+      if (slot === undefined) {
+        break;
+      }
+      const room = roomFor(this.rootName, this.rootPath, joinPath(this.rootPath, folder), slot);
+      if (roomAtPath(this.rooms, room.path) !== undefined) {
+        continue;
+      }
+      this.placeRoom(room);
+      given += 1;
+    }
+    this.toast(given === 1 ? 'One room is ready.' : `${given} rooms are ready.`);
+  }
+
+  /**
+   * Remembers the files a chat with no room touched, and offers a room for the folder they point
+   * to. One offer per chat and per folder, and none for a folder the user said not now to.
+   */
+  private noteRoomless(session: Session, event: { paths: string[]; root?: string }): void {
+    if (event.paths.length === 0 && event.root === undefined) {
+      return;
+    }
+    const base = event.root ?? this.rootPath;
+    const seen = this.roomlessFiles.get(session.id) ?? { files: [], root: event.root };
+    for (const path of event.paths) {
+      const absolute = isAbsolutePath(path) ? normalizePath(path) : base === '' ? '' : joinPath(base, path);
+      if (absolute !== '' && !seen.files.includes(absolute) && seen.files.length < 50) {
+        seen.files.push(absolute);
+      }
+    }
+    this.roomlessFiles.set(session.id, seen);
+    if (this.offers.some((offer) => offer.sessionId === session.id)) {
+      return;
+    }
+    const folder = event.root !== undefined ? normalizePath(event.root) : suggestFolder(this.rootPath, seen.files);
+    if (folder === undefined || !isAbsolutePath(folder)) {
+      return;
+    }
+    const key = pathKey(folder);
+    if (this.declinedFolders.has(key) || this.offers.some((offer) => pathKey(offer.path) === key)) {
+      return;
+    }
+    this.offerCount += 1;
+    this.offers.push({
+      id: `offer-${this.offerCount}`,
+      sessionId: session.id,
+      path: folder,
+      label: folderLabel(this.rootPath, folder),
+    });
+  }
+
+  /** Gives the folder of an offer to a slot: the one asked for, else the first empty one. */
+  private acceptOffer(id: unknown, slotValue: unknown): void {
+    const offer = this.offers.find((candidate) => candidate.id === id);
+    if (offer === undefined) {
+      throw new UserError('That chat has finished, so there is nothing to give a room.');
+    }
+    let slot: Slot;
+    if (slotValue === undefined) {
+      const taken = new Set(this.rooms.map((room) => room.slot));
+      const free = ([0, 1, 2, 3] as const).find((candidate) => !taken.has(candidate));
+      if (free === undefined) {
+        throw new UserError('All four rooms have a folder. Pick the room to replace.');
+      }
+      slot = free;
+    } else {
+      slot = this.requireSlot(slotValue);
+    }
+    this.runAsync(async () => {
+      await this.assignPath(slot, offer.path);
+    });
+  }
+
+  /** Drops an offer, and offers nothing for its folder again until the studio reloads. */
+  private declineOffer(id: unknown): void {
+    const offer = this.offers.find((candidate) => candidate.id === id);
+    if (offer === undefined) {
+      return;
+    }
+    const key = pathKey(offer.path);
+    this.declinedFolders.add(key);
+    this.offers = this.offers.filter((candidate) => pathKey(candidate.path) !== key);
   }
 
   /** Throws a UserError when a room still has agents or queued notes. */
@@ -1407,6 +1624,7 @@ export class StudioCore {
     }
     this.noteCount += 1;
     const reviewer = typeof message.reviewer === 'string' ? message.reviewer.trim() : '';
+    const model = cleanModelId(message.model) || this.config().defaultModel;
     const note: Note = {
       id: `note-${this.noteCount}`,
       roomId: message.roomId,
@@ -1419,6 +1637,9 @@ export class StudioCore {
       persona: typeof message.persona === 'string' ? message.persona.trim() : '',
       review: message.review === true,
       reviewer: reviewer !== '' ? reviewer : DEFAULT_REVIEWER,
+      model,
+      effort: effortFor(this.models, model, cleanEffort(message.effort)),
+      reviewerModel: cleanModelId(message.reviewerModel),
       createdAt: this.adapter.now(),
     };
     if (isSpecLink(specLink)) {
@@ -1620,6 +1841,12 @@ export class StudioCore {
     }
     const demo = note.engine === 'demo';
     const session = this.createSession(note.roomId, note.prompt, demo ? 'demo' : 'kiro-cli');
+    if (!demo) {
+      session.model = note.model || this.config().defaultModel;
+      if (note.effort) {
+        session.effort = note.effort;
+      }
+    }
     let handle: RunnerHandle;
     try {
       handle = demo
@@ -1688,6 +1915,8 @@ export class StudioCore {
     this.denyAll(sessionId);
     this.sessions = this.sessions.filter((session) => session.id !== sessionId);
     this.notifications = this.notifications.filter((card) => card.sessionId !== sessionId);
+    this.offers = this.offers.filter((offer) => offer.sessionId !== sessionId);
+    this.roomlessFiles.delete(sessionId);
     for (const [hookSession, linked] of this.hookLinks) {
       if (linked === sessionId) {
         this.hookLinks.delete(hookSession);
@@ -1920,6 +2149,8 @@ export class StudioCore {
       ...mergeDefaults(emptyStats(this.adapter.now()), rawStats),
       completedByRoom: countsOf(isPlainObject(rawStats) ? rawStats.completedByRoom : undefined),
     };
+    this.models = cleanModels(this.adapter.load(KEYS.models));
+    this.onboarding = mergeDefaults(DEFAULT_ONBOARDING, this.adapter.load(KEYS.onboarding));
     const loadedCrews = hydrateCrews(this.adapter.load(KEYS.crews));
     this.crews = loadedCrews ?? [];
     this.crewIdCount = 0;
@@ -2071,13 +2302,24 @@ export class StudioCore {
       this.toast(`Kiro CLI is not ready (${this.kiroCli.note}), so ${crew.name} runs as a demo.`);
     }
 
+    // A member runs on its own model, else the crew's, else the defaultModel setting.
+    const resolveMember = (member: CrewMember): { model: string; effort: string } => {
+      const model = cleanModelId(member.model) || cleanModelId(crew.model) || this.config().defaultModel;
+      return { model, effort: effortFor(this.models, model, cleanEffort(member.effort)) };
+    };
     const session = this.createSession(ROOKERY_ID, orders, demo ? 'demo' : 'kiro-cli');
     session.crew = {
       crewId: crew.id,
       crewName: crew.name,
       scopeLabel,
       scopeRoomId,
-      stages: crew.members.map((member) => ({ name: member.name, role: member.role, status: 'waiting', note: '' })),
+      stages: crew.members.map((member) => ({
+        name: member.name,
+        role: member.role,
+        status: 'waiting' as const,
+        note: '',
+        ...(demo ? {} : { model: resolveMember(member).model }),
+      })),
       current: -1,
       report: '',
       startedAt: this.adapter.now(),
@@ -2098,6 +2340,7 @@ export class StudioCore {
         scopeText,
         demo,
         hooks: this.crewHooksFor(session.id),
+        resolveMember,
         launch,
         prepare: () => this.prepareReview(session, 'memory'),
         setTimer: (fn, ms) => this.adapter.setTimer(fn, ms),
@@ -2119,6 +2362,15 @@ export class StudioCore {
     const change = (apply: (session: Session) => void): void => this.changeSession(sessionId, apply);
     return {
       ...this.hooksFor(sessionId),
+      // A crew has one session but many models, so a report only teaches the core about the list.
+      model: (report) => this.learnModels(report.models),
+      stageModel: (index, model) =>
+        change((session) => {
+          const stage = session.crew?.stages[index];
+          if (stage !== undefined && model !== '') {
+            stage.model = model;
+          }
+        }),
       stage: (index, status, note) =>
         change((session) => {
           const stage = session.crew?.stages[index];
@@ -2268,6 +2520,10 @@ export class StudioCore {
       throw error;
     }
     this.handles.set(session.id, handle);
+    if (!this.onboarding.demoTried) {
+      this.onboarding = { ...this.onboarding, demoTried: true };
+      this.adapter.save(KEYS.onboarding, this.onboarding);
+    }
   }
 
   /** Starts the demo runner for a session. The demo count is 1-based and includes this demo. */
@@ -2467,7 +2723,7 @@ export class StudioCore {
   }
 
   /** Sends a follow-up to the agent's runner, which resumes its session. A demo agent only logs it. */
-  private followUp(sessionId: unknown, text: unknown): void {
+  private followUp(sessionId: unknown, text: unknown, modelValue?: unknown, effortValue?: unknown): void {
     const session = this.requireSession(sessionId);
     if (this.leaving.has(session.id)) {
       throw new UserError('This agent is already signed off.');
@@ -2482,7 +2738,27 @@ export class StudioCore {
       this.toast('Noted. This agent cannot take follow-ups.');
       return;
     }
-    handle.followUp(line);
+    // A model or effort chosen in the dossier replaces the run's. Without one, the run keeps its own.
+    let choice: { model: string; effort: string } | undefined;
+    const pickedModel = cleanModelId(modelValue);
+    const pickedEffort = cleanEffort(effortValue);
+    if (session.runner === 'kiro-cli' && session.crew === undefined && (pickedModel !== '' || pickedEffort !== '')) {
+      const model = pickedModel || session.model || this.config().defaultModel;
+      choice = { model, effort: effortFor(this.models, model, pickedEffort) };
+    }
+    handle.followUp(line, choice);
+    if (choice !== undefined) {
+      if (choice.model !== session.model) {
+        // The stream reports the new model with the next run.
+        delete session.actualModel;
+      }
+      session.model = choice.model;
+      if (choice.effort !== '') {
+        session.effort = choice.effort;
+      } else {
+        delete session.effort;
+      }
+    }
     this.dropNotifications(session.id, ['done', 'error']);
     this.pushLog(session, `You: ${line}`);
   }
@@ -2828,6 +3104,10 @@ export class StudioCore {
       persona: reviewer,
       review: false,
       reviewer,
+      // The reviewer runs on its own model when the builder's note named one, else on the builder's.
+      model: builderNote?.reviewerModel || builderNote?.model || this.config().defaultModel,
+      effort: builderNote?.reviewerModel ? '' : (builderNote?.effort ?? ''),
+      reviewerModel: '',
       createdAt: this.adapter.now(),
       handoffFrom: session.id,
     };
@@ -2919,6 +3199,13 @@ export class StudioCore {
       }),
       context: (percent) => change((session) => {
         session.contextPercent = Math.min(100, Math.max(0, percent));
+      }),
+      model: (report) => change((session) => {
+        this.learnModels(report.models);
+        const actual = cleanModelId(report.current);
+        if (actual !== '') {
+          session.actualModel = actual;
+        }
       }),
       finish: (summary) => change((session) => {
         if (summary !== undefined && summary !== '') {

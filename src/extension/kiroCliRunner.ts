@@ -9,7 +9,8 @@ import * as path from 'node:path';
 import type { MemberRunHandle, MemberRunHooks, MemberRunRequest } from '../shared/crewRun';
 import { UserError } from '../shared/studioCore';
 import type { RunnerHandle, RunnerHooks } from '../shared/studioCore';
-import type { EngineInfo, Note, Room, Session, SessionState } from '../shared/types';
+import { isEffort, isModelId } from '../shared/models';
+import type { EngineInfo, ModelInfo, Note, Room, Session, SessionState } from '../shared/types';
 import { createStreamParser, summaryOf, toolStatusLine } from './streamParser';
 import type { StreamEvent } from './streamParser';
 
@@ -20,18 +21,19 @@ interface CommandResult {
   failed: boolean;
   code: number | null;
   output: string;
+  stdout: string;
 }
 
 function runCommand(file: string, args: string[], timeoutMs: number): Promise<CommandResult> {
   return new Promise((resolve) => {
-    execFile(file, args, { timeout: timeoutMs, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout, stderr) => {
+    execFile(file, args, { timeout: timeoutMs, windowsHide: true, maxBuffer: 4 << 20 }, (error, stdout, stderr) => {
       const output = `${stdout}\n${stderr}`;
       if (error === null) {
-        resolve({ failed: false, code: 0, output });
+        resolve({ failed: false, code: 0, output, stdout });
         return;
       }
       const code = typeof error.code === 'number' ? error.code : null;
-      resolve({ failed: code === null, code, output });
+      resolve({ failed: code === null, code, output, stdout });
     });
   });
 }
@@ -47,6 +49,41 @@ export async function probeKiroCli(cliPath: string): Promise<EngineInfo> {
     return { engine: 'kiro-cli', available: false, note: 'not logged in' };
   }
   return { engine: 'kiro-cli', available: true, note: 'ready' };
+}
+
+/**
+ * The models `kiro-cli chat --list-models -f json` lists, with their credit rates. The command
+ * does not say which models take an effort level, so the entries come back with none. Never rejects.
+ */
+export async function listModels(cliPath: string): Promise<ModelInfo[]> {
+  const result = await runCommand(cliPath, ['chat', '--list-models', '-f', 'json'], 20000);
+  if (result.failed || result.code !== 0) {
+    return [];
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.stdout.slice(Math.max(0, result.stdout.indexOf('{'))));
+  } catch {
+    return [];
+  }
+  const models = typeof parsed === 'object' && parsed !== null ? (parsed as { models?: unknown }).models : undefined;
+  if (!Array.isArray(models)) {
+    return [];
+  }
+  const out: ModelInfo[] = [];
+  for (const raw of models) {
+    const m = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+    if (typeof m.model_id !== 'string') {
+      continue;
+    }
+    out.push({
+      id: m.model_id,
+      description: typeof m.description === 'string' ? m.description : '',
+      rate: typeof m.rate_multiplier === 'number' ? m.rate_multiplier : 1,
+      effort: [],
+    });
+  }
+  return out;
 }
 
 /** The agent personas of a workspace: one per .kiro/agents/*.json, by its `name` or else its file name. */
@@ -96,6 +133,10 @@ export interface LaunchOptions {
   trustAllTools: boolean;
   mode: 'default' | 'spec';
   persona: string;
+  /** Passed as --model when it is a model id. */
+  model?: string;
+  /** Passed as --effort when it is one of the effort levels. */
+  effort?: string;
   resumeId?: string;
   prompt: string;
 }
@@ -111,6 +152,12 @@ export function buildArgs(options: LaunchOptions): string[] {
   }
   if (options.persona !== '') {
     args.push('--agent', options.persona);
+  }
+  if (options.model !== undefined && isModelId(options.model)) {
+    args.push('--model', options.model);
+  }
+  if (options.effort !== undefined && isEffort(options.effort)) {
+    args.push('--effort', options.effort);
   }
   if (options.resumeId !== undefined) {
     args.push('--resume-id', options.resumeId);
@@ -223,6 +270,9 @@ export function startKiroCliRunner(
 ): RunnerHandle {
   let child: ChildProcess | undefined;
   let kiroSessionId: string | undefined;
+  // The model and effort the next launch asks for. A follow-up may change them.
+  let model = note.model ?? 'auto';
+  let effort = note.effort ?? '';
   let stopped = false;
   /** True from the moment a run reports its end until the next run starts. The process may still be closing. */
   let runEnded = false;
@@ -357,6 +407,9 @@ export function startKiroCliRunner(
           return;
         case 'context':
           hooks.context(event.percent);
+          return;
+        case 'models':
+          hooks.model?.({ current: event.current, models: event.models });
           return;
         case 'error':
           hooks.log(`Kiro CLI: ${event.message}`);
@@ -498,6 +551,8 @@ export function startKiroCliRunner(
       trustAllTools: options.trustAllTools,
       mode: note.mode,
       persona: note.persona,
+      model,
+      effort,
       prompt: buildPrompt(options.room, note.prompt),
     }),
     true,
@@ -516,7 +571,7 @@ export function startKiroCliRunner(
         child = undefined;
       }
     },
-    followUp(text: string): void {
+    followUp(text: string, change?: { model?: string; effort?: string }): void {
       if (stopped) {
         throw new UserError('That agent was stopped.');
       }
@@ -526,10 +581,16 @@ export function startKiroCliRunner(
       if (kiroSessionId === undefined) {
         throw new UserError('The agent has no session to resume yet.');
       }
+      if (change?.model !== undefined) {
+        model = change.model;
+        effort = change.effort ?? '';
+      }
       const args = buildArgs({
         trustAllTools: options.trustAllTools,
         mode: note.mode,
         persona: note.persona,
+        model,
+        effort,
         resumeId: kiroSessionId,
         prompt: text,
       });
@@ -625,6 +686,9 @@ export function startKiroMemberRun(
       case 'context':
         hooks.context(event.percent);
         return;
+      case 'models':
+        hooks.model?.({ current: event.current, models: event.models });
+        return;
       case 'error':
         hooks.log(`Kiro CLI: ${event.message}`);
         return;
@@ -685,6 +749,8 @@ export function startKiroMemberRun(
     trustAllTools: options.trustAllTools,
     mode: 'default',
     persona: req.persona,
+    model: req.model,
+    effort: req.effort,
     resumeId: req.resumeId,
     prompt: req.prompt,
   });

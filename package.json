@@ -136,6 +136,11 @@
           "default": true,
           "scope": "machine",
           "description": "Holds agent actions until you approve them."
+        },
+        "kiroFamiliars.defaultModel": {
+          "type": "string",
+          "default": "auto",
+          "description": "The model a new note asks kiro-cli for (its --model id, for example claude-sonnet-5.5). auto lets Kiro choose. Each note, follow-up, reviewer and crew member can still pick its own."
         }
       }
     }
