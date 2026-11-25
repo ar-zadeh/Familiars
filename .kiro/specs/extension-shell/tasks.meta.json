@@ -1,0 +1,185 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Create package.json": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572341
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567582260
+      }
+    ],
+    "1.2 Install dependencies and create package-lock.json": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572389
+      }
+    ],
+    "2.1 Create tsconfig.json": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572417
+      }
+    ],
+    "2.2 Create .vscodeignore": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572443
+      }
+    ],
+    "2.3 Create README.md": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572473
+      }
+    ],
+    "3.1 Create esbuild.config.mjs with build mode, the extension target and the webview target": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572502
+      }
+    ],
+    "3.2 Add watch mode and tests mode to esbuild.config.mjs": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572526
+      }
+    ],
+    "4.1 Create src/extension/panelHtml.ts": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572596
+      }
+    ],
+    "4.2 Create src/extension/panel.ts": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572624
+      }
+    ],
+    "4.3 Create src/extension/extension.ts": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572656
+      }
+    ],
+    "5.1 Create src/webview/styles/tokens.css": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572684
+      }
+    ],
+    "5.2 Create src/webview/styles/fonts.css": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572721
+      }
+    ],
+    "5.3 Create src/webview/styles/placeholder.css": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572758
+      }
+    ],
+    "5.4 Create src/webview/ui/PlaceholderPage.tsx": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572795
+      }
+    ],
+    "5.5 Create src/webview/main.tsx": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572829
+      }
+    ],
+    "6.1 Create the HTML template src/webview/index.html": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572857
+      }
+    ],
+    "6.2 Add the HTML copy to esbuild.config.mjs and write the hook bridge placeholder": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572891
+      }
+    ],
+    "6.3 Add the OFL copies to build mode": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572933
+      }
+    ],
+    "6.4 Add the Third_Party_Notices step to build mode": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567572996
+      }
+    ],
+    "6.5 Verify the build outputs": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567573034
+      }
+    ],
+    "7.1 Create scripts/package-vsix.mjs": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567573065
+      }
+    ],
+    "8.1 Add the build, watch, typecheck, test and package scripts to package.json": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567573091
+      }
+    ],
+    "8.2 Add the check and preview scripts and confirm their behaviour": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567573120
+      }
+    ],
+    "9.1 Run npm run package and report the .vsix": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567573152
+      }
+    ],
+    "10.1 Hand checks with the packaged extension": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567573180
+      }
+    ]
+  }
+}

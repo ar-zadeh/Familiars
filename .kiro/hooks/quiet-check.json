@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Quiet check when the agent stops",
+      "description": "Checks that .kiro/ isn't git-ignored, then runs the typecheck and the few tests in testing.md. Prints nothing when everything passes, so a passing check costs no credits.",
+      "trigger": "Stop",
+      "action": { "type": "command", "command": "node scripts/quiet-check.mjs --hook" },
+      "timeout": 180
+    }
+  ]
+}

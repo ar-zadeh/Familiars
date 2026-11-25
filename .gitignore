@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-tests/
+out/
+coverage/
+*.vsix
+*.log
+.DS_Store
+Thumbs.db
+
