@@ -8,6 +8,7 @@ import type { Theme } from '../../shared/types';
 import {
   ATRIUM_BOX,
   LECTERN,
+  LEDGER,
   STATIONS,
   STATION_SLOTS,
   SLOTS,
@@ -647,6 +648,7 @@ function drawAtriumFurniture(ctx: Ctx, lectern: LecternView): void {
     drawStation(ctx, station.id, station.label, station.slot);
   }
   drawLectern(ctx, lectern);
+  drawLedgerLectern(ctx);
 }
 
 function drawStation(ctx: Ctx, id: string, label: string, slotIndex: number): void {
@@ -730,6 +732,33 @@ function drawLectern(ctx: Ctx, view: LecternView): void {
     drawSeal(ctx, x, y - 9);
   }
   drawBookStacks(ctx, view.stages);
+}
+
+/** The ledger's lectern: a closed leather book on a stand, with one candle. */
+function drawLedgerLectern(ctx: Ctx): void {
+  const { x, y } = LEDGER;
+  contactShadow(ctx, x, y + 5, 20, 6, 0.4);
+  ellipseInk(ctx, x, y + 3, 13, 4, '#3b1f17', 1.6);
+  rectInk(ctx, x - 4, y - 8, 8, 12, '#5b2f22', 1, 1.8);
+  polyInk(
+    ctx,
+    [
+      [x - 20, y - 8],
+      [x + 20, y - 8],
+      [x + 15, y - 24],
+      [x - 15, y - 24],
+    ],
+    '#7a4330',
+    2,
+  );
+  // The closed ledger: dark leather, a brass band and a clasp.
+  rectInk(ctx, x - 13, y - 22, 26, 12, '#3a1d22', 1.5, 1.8);
+  line(ctx, x - 9, y - 21, x - 9, y - 11, BRASS, 1);
+  rectInk(ctx, x + 8, y - 18, 4, 4, BRASS, 1, 1);
+  // One candle on the right. Its flame is drawn each frame.
+  contactShadow(ctx, x + 22, y - 1, 5, 2, 0.35);
+  rectInk(ctx, x + 18, y - 5, 8, 3, BRASS, 1, 1.2);
+  drawCandleStick(ctx, x + 22, y - 5, 9);
 }
 
 /** The book on the desk: open and glowing once there are specs, shut when there are none. */

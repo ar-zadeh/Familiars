@@ -5,7 +5,7 @@
 // tier 'always' lights burn all night in their own colour.
 
 import type { Slot } from '../../shared/types';
-import { FENCE_Y, LECTERN, WALL_FACE, doorLantern, roomLayout, SLOTS, STATIONS, STATION_SLOTS, type Vec } from './geometry';
+import { FENCE_Y, LECTERN, LEDGER, WALL_FACE, doorLantern, roomLayout, SLOTS, STATIONS, STATION_SLOTS, type Vec } from './geometry';
 
 export type LightKind =
   | 'candelabra'
@@ -136,6 +136,8 @@ export function lightSpots(open: readonly boolean[], lecternFraction: number): L
   for (const dx of [-22, 22]) {
     spots.push({ kind: 'lectern-candle', pos: { x: LECTERN.x + dx, y: LECTERN.y - 14 }, tier: 'always', radius: 70, colour: CANDLE, intensity: 0.8, flicker: 0.14, bloom: 0.4 });
   }
+  // The ledger lectern has one candle, on its right.
+  spots.push({ kind: 'lectern-candle', pos: { x: LEDGER.x + 22, y: LEDGER.y - 14 }, tier: 'always', radius: 70, colour: CANDLE, intensity: 0.8, flicker: 0.14, bloom: 0.4 });
   // The open book on the Lectern. It has no flame of its own, so drawLights draws nothing for it.
   spots.push({ kind: 'lectern-book', pos: { x: LECTERN.x, y: LECTERN.y - 16 }, tier: 'always', radius: 70, colour: CANDLE, intensity: lecternFraction, flicker: 0, bloom: 0.3 });
   for (const pos of lampPostPositions()) {

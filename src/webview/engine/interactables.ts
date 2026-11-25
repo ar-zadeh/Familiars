@@ -5,6 +5,8 @@ import type { Room, Slot } from '../../shared/types';
 import {
   LECTERN,
   LECTERN_STAND,
+  LEDGER,
+  LEDGER_STAND,
   STATIONS,
   SLOTS,
   STATION_SLOTS,
@@ -18,6 +20,7 @@ export type Interaction =
   | { kind: 'open-wing'; slot: Slot }
   | { kind: 'agent'; sessionId: string; name: string }
   | { kind: 'grimoire' }
+  | { kind: 'ledger' }
   | { kind: 'game'; gameId: string; label: string };
 
 export interface Interactable {
@@ -64,6 +67,14 @@ export function staticInteractables(rooms: readonly Room[]): Interactable[] {
     stand: LECTERN_STAND,
     anchor: { x: LECTERN.x, y: LECTERN.y - 32 },
     hit: { x: LECTERN.x - 26, y: LECTERN.y - 28, w: 52, h: 36 },
+  });
+  list.push({
+    target: { kind: 'ledger' },
+    label: 'Evening Focus Ledger',
+    at: { x: LEDGER.x, y: LEDGER.y - 12 },
+    stand: LEDGER_STAND,
+    anchor: { x: LEDGER.x, y: LEDGER.y - 32 },
+    hit: { x: LEDGER.x - 26, y: LEDGER.y - 28, w: 52, h: 36 },
   });
   for (const station of STATIONS) {
     const slot = STATION_SLOTS[station.slot];

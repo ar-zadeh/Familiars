@@ -248,6 +248,12 @@ export const LECTERN_BLOCK: Rect = { x: 686, y: 436, w: 28, h: 18 };
 /** Where the player stands to use the lectern. */
 export const LECTERN_STAND: Vec = { x: 700, y: 428 };
 
+/** The Evening Focus Ledger lectern, across the front hall from the Spec Grimoire. */
+export const LEDGER: Vec = { x: 590, y: 450 };
+export const LEDGER_BLOCK: Rect = { x: 576, y: 436, w: 28, h: 18 };
+/** Where the player stands to use the ledger. */
+export const LEDGER_STAND: Vec = { x: 590, y: 428 };
+
 export interface StationSlot {
   /** Centre of the small table. */
   pos: Vec;
@@ -323,7 +329,7 @@ export function buildNavWorld(): NavWorld {
     { x: 560, y: 500, w: 280, h: 90 },
     { x: 650, y: 580, w: 100, h: 220 },
   ];
-  const blockers: Rect[] = [LECTERN_BLOCK, ...STATION_SLOTS.map(stationBlock)];
+  const blockers: Rect[] = [LECTERN_BLOCK, LEDGER_BLOCK, ...STATION_SLOTS.map(stationBlock)];
   for (const slot of SLOTS) {
     const layout = roomLayout(slot);
     walkable.push(layout.floor, layout.doorGap);

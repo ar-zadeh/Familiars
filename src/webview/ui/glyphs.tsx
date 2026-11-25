@@ -110,6 +110,15 @@ export function BookIcon() {
   );
 }
 
+export function LedgerIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <rect x="3.2" y="2" width="9.6" height="12" rx="1" />
+      <path d="M5.6 2v12M8 5.6h2.8M8 8.2h2.8" />
+    </svg>
+  );
+}
+
 export function FlameIcon() {
   return (
     <svg {...ICON_PROPS}>

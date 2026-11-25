@@ -17,6 +17,7 @@ import { Book } from './Book';
 import { CallingCards } from './CallingCards';
 import { DebugView } from './DebugView';
 import { Dossier } from './Dossier';
+import { Ledger } from './Ledger';
 import { GameOverlay, MINIGAMES_SLICE, readCurtain, type CurtainInfo } from './GameOverlay';
 import { GameShelf } from './GameShelf';
 import { GAMES, gameById } from '../games/registry';
@@ -36,6 +37,7 @@ type Layer =
   | { kind: 'new-room' }
   | { kind: 'board'; roomId: string }
   | { kind: 'book' }
+  | { kind: 'ledger' }
   | { kind: 'dossier'; sessionId: string }
   | { kind: 'game'; gameId: string };
 
@@ -46,9 +48,10 @@ type Layer =
 const LAYER_RANK: Record<Layer['kind'], number> = {
   board: 1,
   book: 2,
-  dossier: 3,
-  'new-room': 4,
-  game: 5,
+  ledger: 3,
+  dossier: 4,
+  'new-room': 5,
+  game: 6,
 };
 
 /** Adds a layer to the stack, replacing one of the same kind. The stack stays sorted by rank, top last. */
@@ -93,6 +96,7 @@ export function App() {
   );
   const openWing = useCallback((slot: Slot) => send({ type: 'room:assign', slot }), []);
   const openBook = useCallback(() => openLayer({ kind: 'book' }), [openLayer]);
+  const openLedger = useCallback(() => openLayer({ kind: 'ledger' }), [openLayer]);
   const openDossier = useCallback(
     (sessionId: string) => {
       playSound('wood-tap');
@@ -238,7 +242,7 @@ export function App() {
   // While the board, the Book or the new-room dialog is open, the world ignores the keyboard.
   const gameLayer = layers.find((layer) => layer.kind === 'game');
   const gameOpen = gameLayer !== undefined;
-  const modalOpen = gameOpen || layers.some((layer) => layer.kind === 'board' || layer.kind === 'book' || layer.kind === 'new-room');
+  const modalOpen = gameOpen || layers.some((layer) => layer.kind === 'board' || layer.kind === 'book' || layer.kind === 'ledger' || layer.kind === 'new-room');
   useEffect(() => {
     world.current?.setModal(modalOpen);
   }, [modalOpen]);
@@ -307,8 +311,8 @@ export function App() {
   }, [snapshot, closeKind]);
 
   const onInteract = useCallback(
-    (target: Interaction) => openInteraction(target, { toast, openBoard, openWing, openDossier, openBook, openGame }),
-    [toast, openBoard, openWing, openDossier, openBook, openGame],
+    (target: Interaction) => openInteraction(target, { toast, openBoard, openWing, openDossier, openBook, openLedger, openGame }),
+    [toast, openBoard, openWing, openDossier, openBook, openLedger, openGame],
   );
 
   const visitCard = useCallback(
@@ -364,6 +368,7 @@ export function App() {
         snapshot={snapshot}
         onFocusRoom={focusRoom}
         onSpecs={openBook}
+        onLedger={openLedger}
         onNewRoomFolder={() => openLayer({ kind: 'new-room' })}
       />
 
@@ -385,6 +390,8 @@ export function App() {
       ) : null}
 
       {snapshot && topLayer?.kind === 'book' ? <Book snapshot={snapshot} onClose={() => closeKind('book')} /> : null}
+
+      {snapshot && topLayer?.kind === 'ledger' ? <Ledger snapshot={snapshot} onClose={() => closeKind('ledger')} /> : null}
 
       {newRoom ? <NewRoomDialog workspaceName={snapshot?.workspaceName ?? ''} onClose={() => closeKind('new-room')} /> : null}
 

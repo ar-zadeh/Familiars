@@ -1,7 +1,7 @@
 // The top bar: the crest and workspace, one lamp-token per pinned room, the focus candles,
 // the Specs, ambience and sound buttons, and the overflow menu.
 
-import { Crest, FlameIcon, FocusCandle, BookIcon, RainIcon, SilenceIcon, SoundIcon } from './glyphs';
+import { Crest, FlameIcon, FocusCandle, BookIcon, LedgerIcon, RainIcon, SilenceIcon, SoundIcon } from './glyphs';
 import { RoomMenu } from './RoomMenu';
 import { RoomSlot } from './RoomSlot';
 import { workingCount } from '../../shared/roomText';
@@ -15,10 +15,11 @@ interface TopBarProps {
   snapshot: Snapshot | null;
   onFocusRoom: (room: Room) => void;
   onSpecs: () => void;
+  onLedger: () => void;
   onNewRoomFolder: () => void;
 }
 
-export function TopBar({ snapshot, onFocusRoom, onSpecs, onNewRoomFolder }: TopBarProps) {
+export function TopBar({ snapshot, onFocusRoom, onSpecs, onLedger, onNewRoomFolder }: TopBarProps) {
   const rooms = snapshot?.rooms ?? [];
   const max = snapshot?.config.maxFocusSlots ?? 4;
   const working = snapshot ? workingCount(snapshot) : 0;
@@ -67,6 +68,10 @@ export function TopBar({ snapshot, onFocusRoom, onSpecs, onNewRoomFolder }: TopB
         <button type="button" className="bar-button" onClick={onSpecs} title="Spec Grimoire (G)">
           <BookIcon />
           <span>Specs</span>
+        </button>
+        <button type="button" className="bar-button" onClick={onLedger} title="Evening Focus Ledger">
+          <LedgerIcon />
+          <span>Ledger</span>
         </button>
         <button
           type="button"

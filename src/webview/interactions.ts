@@ -10,6 +10,7 @@ export interface InteractionContext {
   /** Opens the folder picker for the slot of a closed wing. */
   openWing(slot: Slot): void;
   openBook(): void;
+  openLedger(): void;
   openGame(gameId: string): void;
   openDossier(sessionId: string): void;
 }
@@ -27,6 +28,9 @@ export function openInteraction(target: Interaction, ctx: InteractionContext): v
       break;
     case 'grimoire':
       ctx.openBook();
+      break;
+    case 'ledger':
+      ctx.openLedger();
       break;
     case 'game':
       ctx.openGame(target.gameId);
