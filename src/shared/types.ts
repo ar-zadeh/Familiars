@@ -41,11 +41,20 @@ export type Ambience = 'off' | 'hearth' | 'rain';
 export interface Room {
   id: string;
   name: string;
-  /** Folder name in the workspace, or the workspace root name for the (root) room. */
+  /**
+   * The folder's path inside the workspace, or the workspace root name for the (root) room.
+   * For a room outside the workspace it is the absolute path.
+   */
   folder: string;
+  /** The absolute folder, with '/' separators. */
+  path: string;
   slot: Slot;
   theme: Theme;
   isRoot: boolean;
+  /** True when the folder is outside the workspace root. */
+  external: boolean;
+  /** True when the folder is no longer on disk. The room is shown closed and takes no notes. */
+  missing: boolean;
 }
 
 export interface Note {

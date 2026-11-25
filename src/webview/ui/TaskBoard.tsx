@@ -120,11 +120,27 @@ export function TaskBoard({ snapshot, roomId, onClose, onOpenDossier }: TaskBoar
           <div>
             <h2 className="board-title">Task board</h2>
             <p className="board-room">{room.name}/</p>
+            {room.external || room.missing ? (
+              <p className="board-path" title={room.path}>
+                {room.path}
+              </p>
+            ) : null}
           </div>
           <button type="button" className="icon-close" aria-label="Close the task board" onClick={onClose}>
             <CloseIcon />
           </button>
         </header>
+
+        {room.missing ? (
+          <div className="board-closed" role="status">
+            <p>
+              This room is closed. Its folder is gone, so no agent can start here. Your notes wait until you give the room a folder.
+            </p>
+            <button type="button" className="button-outline" onClick={() => send({ type: 'room:assign', slot: room.slot })}>
+              Assign a folder&hellip;
+            </button>
+          </div>
+        ) : null}
 
         <div className="board-body">
           <div className="cork">
@@ -457,13 +473,13 @@ function NoteForm({
         <button type="button" className="button-ghost" onClick={onClose}>
           Cancel
         </button>
-        <button type="submit" className="button-outline" disabled={!hasPrompt}>
+        <button type="submit" className="button-outline" disabled={!hasPrompt || room.missing}>
           Pin to Queue
         </button>
         <button
           type="button"
           className="button-candle"
-          disabled={!hasPrompt || (full && !overdrive)}
+          disabled={!hasPrompt || room.missing || (full && !overdrive)}
           onClick={() => create(true)}
         >
           Pin &amp; Summon

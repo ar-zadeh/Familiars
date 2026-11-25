@@ -1,11 +1,11 @@
-// The overflow menu in the top bar: unpinned folders, a new room folder, a demo agent and the hooks.
+// The overflow menu in the top bar: unpinned folders, assigning any folder to a room, a new room folder, a demo agent and the hooks.
 
 import { useEffect, useRef, useState } from 'react';
 import { send } from '../bridge';
 import type { Slot, Snapshot } from '../../shared/types';
 import { DotsIcon } from './glyphs';
 
-type View = { name: 'main' } | { name: 'pin'; folder: string } | { name: 'demo' };
+type View = { name: 'main' } | { name: 'pin'; folder: string } | { name: 'assign' } | { name: 'demo' };
 
 interface RoomMenuProps {
   snapshot: Snapshot;
@@ -72,6 +72,9 @@ export function RoomMenu({ snapshot, onNewRoomFolder }: RoomMenuProps) {
                 ))
               )}
               <hr className="menu-rule" />
+              <button type="button" role="menuitem" className="menu-item" onClick={() => setView({ name: 'assign' })}>
+                Assign folder to a room&hellip;
+              </button>
               <button
                 type="button"
                 role="menuitem"
@@ -107,6 +110,33 @@ export function RoomMenu({ snapshot, onNewRoomFolder }: RoomMenuProps) {
                 }}
               >
                 Remove Kiro hooks
+              </button>
+            </>
+          ) : view.name === 'assign' ? (
+            <>
+              <p className="section-label menu-label">Assign a folder to</p>
+              {([0, 1, 2, 3] as const).map((slot: Slot) => {
+                const holder = rooms.find((room) => room.slot === slot);
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    role="menuitem"
+                    className="menu-item"
+                    onClick={() => {
+                      send({ type: 'room:assign', slot });
+                      close();
+                    }}
+                  >
+                    <span>
+                      <kbd className="key-chip">{slot + 1}</kbd> {holder ? `replaces ${holder.name}` : 'free slot'}
+                    </span>
+                  </button>
+                );
+              })}
+              <hr className="menu-rule" />
+              <button type="button" className="menu-item menu-back" onClick={() => setView({ name: 'main' })}>
+                Back
               </button>
             </>
           ) : view.name === 'pin' ? (

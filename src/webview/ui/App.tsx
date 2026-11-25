@@ -122,6 +122,10 @@ export function App() {
 
   useEffect(() => {
     const stop = onMessage((message: HostToWebview) => {
+      if (message.type === 'folder:picked') {
+        // The new-room dialog listens for this itself.
+        return;
+      }
       if (message.type === 'state:snapshot') {
         setSnapshot(message.state);
         return;
@@ -381,7 +385,7 @@ export function App() {
 
       {snapshot && topLayer?.kind === 'book' ? <Book snapshot={snapshot} onClose={() => closeKind('book')} /> : null}
 
-      {newRoom ? <NewRoomDialog onClose={() => closeKind('new-room')} /> : null}
+      {newRoom ? <NewRoomDialog workspaceName={snapshot?.workspaceName ?? ''} onClose={() => closeKind('new-room')} /> : null}
 
       <GameShelf onOpen={openGame} />
 

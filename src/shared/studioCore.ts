@@ -8,7 +8,20 @@ import type { ApprovalNeededLine, BridgeEvent, HookLine } from './hookEvents';
 import { isWebviewMessage } from './protocol';
 import type { HostToWebview, WebviewToHost } from './protocol';
 import { generateCharacter } from './characterGen';
-import { SKIPPED, buildRooms, cleanRoomName, pinRoom, roomForPath, themeOf } from './rooms';
+import {
+  SKIPPED,
+  buildRooms,
+  cleanRoomName,
+  isAbsolutePath,
+  isInsidePath,
+  joinPath,
+  normalizePath,
+  pathKey,
+  pinRoom,
+  roomAtPath,
+  roomFor,
+  roomForAbsolute,
+} from './rooms';
 import { plainText } from './roomText';
 import { buildSpecModel, tickTask } from './specModel';
 import type { SpecFileKind, SpecModel, SpecSourceFiles } from './specModel';
@@ -76,13 +89,34 @@ export interface Adapter {
   load(key: string): unknown;
   /** Saves data under a versioned key. */
   save(key: string, value: unknown): void;
-  /** Top-level folder names of the first workspace folder, and that folder's name. */
-  listFolders(): Promise<{ rootName: string; folders: string[] }>;
-  /** Creates a folder in the workspace. Rejects when the folder cannot be made. */
-  createFolder(name: string): Promise<void>;
   /**
-   * Opens a file of the workspace, given its path relative to the workspace root. When `line` is given, the
-   * cursor goes to that zero-based line. Rejects when it cannot be opened.
+   * Top-level folder names of the first workspace folder, that folder's name and its absolute
+   * path. With no workspace open, the name and path are empty and there are no folders.
+   */
+  listFolders(): Promise<{ rootName: string; rootPath: string; folders: string[] }>;
+  /** Creates a folder at an absolute path, whose parent must exist. Rejects when the folder cannot be made. */
+  createFolder(path: string): Promise<void>;
+  /**
+   * Opens the native folder picker, which can choose any folder on disk. Resolves with the
+   * absolute path, or undefined when the user cancels.
+   */
+  pickFolder(options: { title: string; defaultPath?: string }): Promise<string | undefined>;
+  /** For each absolute path, whether a folder is there now. */
+  foldersExist(paths: string[]): Promise<boolean[]>;
+  /**
+   * Tells the host which room folders lie outside the workspace, so it can let chats in them find
+   * this window and open their files. Called each time the rooms change.
+   */
+  syncRoomFolders?(outside: string[]): void;
+  /**
+   * Checks that hook events from a chat in an outside room folder will reach this window.
+   * Resolves with a sentence about what will not work, or undefined when all is well.
+   */
+  checkHookLink?(folder: string): Promise<string | undefined>;
+  /**
+   * Opens a file, given its path relative to the workspace root, or an absolute path inside a
+   * room folder. When `line` is given, the cursor goes to that zero-based line. Rejects when it
+   * cannot be opened.
    */
   openFile(path: string, line?: number): Promise<void>;
   /**
@@ -271,7 +305,14 @@ const KEYS = {
   games: 'kiroFamiliars.v1.games',
   stats: 'kiroFamiliars.v1.stats',
   prefs: 'kiroFamiliars.v1.prefs',
+  rooms: 'kiroFamiliars.v1.rooms',
 } as const;
+
+/** Saved room assignments: whether the user has chosen, and the absolute folder of each slot ('' for an empty slot). */
+const DEFAULT_SAVED_ROOMS = { assigned: false, slots: ['', '', '', ''] as string[] };
+
+/** A saved folder path longer than this is ignored. */
+const MAX_SAVED_PATH = 1024;
 
 /** A game id: a lower-case word, so it can never be __proto__ or another object key with a special meaning. */
 const GAME_ID = /^[a-z][a-z0-9-]{0,39}$/;
@@ -391,8 +432,11 @@ export class StudioCore {
   private readonly listeners = new Set<(snapshot: Snapshot) => void>();
 
   private rooms: Room[] = [];
-  private roomsBuilt = false;
+  /** The one room build, shared by every ready message. */
+  private initRun: Promise<void> | undefined;
   private rootName = '';
+  /** The absolute path of the workspace root, or '' when no folder is open. */
+  private rootPath = '';
   /** Top-level folders that can be rooms: no dot folders and none of the SKIPPED names. */
   private folders: string[] = [];
   private notificationCount = 0;
@@ -477,7 +521,7 @@ export class StudioCore {
       engines: [this.kiroCli, DEMO_ENGINE],
       personas: this.personas,
       otherFolders: this.folders.filter(
-        (folder) => !this.rooms.some((room) => !room.isRoot && room.folder === folder),
+        (folder) => !this.rooms.some((room) => !room.isRoot && !room.external && room.folder === folder),
       ),
       workspaceName: this.rootName,
       specs: this.currentSpecs(),
@@ -575,7 +619,7 @@ export class StudioCore {
               // The event holds paths only, not file text, so the core cannot compare a tasks.md
               // write with ownTasksWrites. The Grimoire's own check-off never goes through a hook,
               // so its writes never reach this branch.
-              const spec = specWriteOf(path);
+              const spec = hook.root === undefined ? specWriteOf(path) : undefined;
               if (spec !== undefined) {
                 this.showQuill(spec.spec, spec.file);
               }
@@ -607,7 +651,15 @@ export class StudioCore {
    * The core session for a hook event. Uses the session this hook session is linked to, else the
    * Own_Session that the event names, else a new familiar that starts thinking at once.
    */
-  private sessionFor(event: { sid: string; own: string; prompt?: string; trg?: string }): string {
+  private sessionFor(event: {
+    sid: string;
+    own: string;
+    prompt?: string;
+    trg?: string;
+    cat?: string;
+    paths?: string[];
+    root?: string;
+  }): string {
     const linked = this.hookLinks.get(event.sid);
     if (linked !== undefined && this.sessions.some((session) => session.id === linked)) {
       return linked;
@@ -622,6 +674,8 @@ export class StudioCore {
       }
     }
     const session = this.createSession(null, event.prompt || 'Kiro chat', 'kiro-hook');
+    // The room comes first, so the baseline is taken in the folder the chat works in.
+    this.placeSession(session, { cat: event.cat ?? '', paths: event.paths ?? [], root: event.root });
     this.setState(session, 'thinking', toolStatusLine('thinking'));
     this.hookLinks.set(event.sid, session.id);
     if (event.trg !== 'UserPromptSubmit') {
@@ -636,18 +690,31 @@ export class StudioCore {
    * event's paths falls in. A write moves the session to the room of its first path when that
    * room differs. Other categories never move it.
    */
-  private placeSession(session: Session, event: { cat: string; paths: string[] }): void {
+  private placeSession(session: Session, event: { cat: string; paths: string[]; root?: string }): void {
+    // A chat in a folder outside the workspace names that folder as `root`. It belongs to the room
+    // that holds the folder, or to no room when the folder is no longer a room.
+    const base = event.root ?? this.rootPath;
+    const rootRoom = event.root === undefined ? undefined : roomAtPath(this.rooms, event.root);
+    if (event.root !== undefined && rootRoom === undefined) {
+      return;
+    }
+    const roomOf = (path: string): Room | undefined => roomForAbsolute(this.rooms, joinPath(base, path));
     if (session.roomId === null) {
+      if (rootRoom !== undefined) {
+        session.roomId = rootRoom.id;
+      }
       for (const path of event.paths) {
-        const room = roomForPath(this.rooms, path);
+        if (session.roomId !== null) {
+          break;
+        }
+        const room = roomOf(path);
         if (room !== undefined) {
           session.roomId = room.id;
-          break;
         }
       }
     }
     if (event.cat === 'write' && event.paths.length > 0) {
-      const room = roomForPath(this.rooms, event.paths[0]);
+      const room = roomOf(event.paths[0]);
       if (room !== undefined) {
         session.roomId = room.id;
       }
@@ -805,6 +872,7 @@ export class StudioCore {
         return;
       case 'engines:refresh':
         this.runAsync(() => this.refreshEngines());
+        this.runAsync(() => this.checkRoomFolders());
         return;
       case 'specs:refresh':
         this.runAsync(() => this.rescanSpecs());
@@ -816,7 +884,16 @@ export class StudioCore {
         this.pinFolder(message.folder, message.slot);
         return;
       case 'room:create':
-        this.runAsync(() => this.createRoom(message.name));
+        this.runAsync(() => this.createRoom(message.name, message.parent));
+        return;
+      case 'room:assign':
+        this.runAsync(() => this.assignRoom(message.slot));
+        return;
+      case 'room:clear':
+        this.clearRoom(message.slot);
+        return;
+      case 'folder:pick':
+        this.runAsync(() => this.pickParent(message.purpose));
         return;
       case 'note:create':
         this.createNote(message);
@@ -887,7 +964,7 @@ export class StudioCore {
         if (typeof message.path !== 'string' || message.path.trim() === '') {
           throw new UserError('That file path is not valid.');
         }
-        this.runAsync(() => this.adapter.openFile(message.path, message.line));
+        this.runAsync(() => this.adapter.openFile(this.openPathOf(message.path, message.sessionId), message.line));
         return;
       case 'hooks:connect':
         this.runHookAction('connectHooks');
@@ -906,17 +983,69 @@ export class StudioCore {
   // runs through runAsync, so each change ends with a snapshot.
 
   /** Reads the workspace folders and builds the Rooms. Later calls change nothing. */
-  private async init(): Promise<void> {
-    if (this.roomsBuilt) {
-      return;
-    }
-    const { rootName, folders } = await this.adapter.listFolders();
+  private init(): Promise<void> {
+    this.initRun ??= this.buildInitialRooms();
+    return this.initRun;
+  }
+
+  private async buildInitialRooms(): Promise<void> {
+    const { rootName, rootPath, folders } = await this.adapter.listFolders();
     this.rootName = rootName;
+    this.rootPath = rootPath === '' ? '' : normalizePath(rootPath);
     this.folders = folders.filter(
       (folder) => !folder.startsWith('.') && !(SKIPPED as readonly string[]).includes(folder),
     );
-    this.rooms = buildRooms(rootName, folders);
-    this.roomsBuilt = true;
+    // Saved assignments win. With none saved, the workspace's top-level folders are the rooms.
+    const saved = mergeDefaults(DEFAULT_SAVED_ROOMS, this.adapter.load(KEYS.rooms));
+    this.rooms = saved.assigned ? this.roomsFromSaved(saved.slots) : buildRooms(rootName, this.rootPath, folders);
+    await this.checkRoomFolders();
+    this.adapter.syncRoomFolders?.(this.outsidePaths());
+  }
+
+  /** The rooms of a saved assignment: one per slot with a usable absolute path, no folder twice. */
+  private roomsFromSaved(slots: readonly string[]): Room[] {
+    const rooms: Room[] = [];
+    const seen = new Set<string>();
+    slots.slice(0, 4).forEach((path, slot) => {
+      if (typeof path !== 'string' || path === '' || path.length > MAX_SAVED_PATH || !isAbsolutePath(path)) {
+        return;
+      }
+      const key = pathKey(path);
+      if (seen.has(key)) {
+        return;
+      }
+      seen.add(key);
+      rooms.push(roomFor(this.rootName, this.rootPath, path, slot as Slot));
+    });
+    return rooms;
+  }
+
+  /** Marks each room whose folder is gone. A room that comes back opens again. */
+  private async checkRoomFolders(): Promise<void> {
+    const checked = this.rooms.map((room) => room.path);
+    let found: boolean[];
+    try {
+      found = await this.adapter.foldersExist(checked);
+    } catch {
+      return;
+    }
+    const exists = new Map(checked.map((path, index): [string, boolean] => [pathKey(path), found[index] !== false]));
+    this.rooms = this.rooms.map((room) => {
+      const present = exists.get(pathKey(room.path));
+      return present === undefined ? room : { ...room, missing: !present };
+    });
+  }
+
+  /** The folders of the rooms that lie outside the workspace. */
+  private outsidePaths(): string[] {
+    return this.rooms.filter((room) => room.external).map((room) => room.path);
+  }
+
+  /** Saves which folder holds each slot, so the choice survives a reload, and tells the host about outside folders. */
+  private saveRooms(): void {
+    const slots = [0, 1, 2, 3].map((slot) => this.rooms.find((room) => room.slot === slot)?.path ?? '');
+    this.adapter.save(KEYS.rooms, { assigned: true, slots });
+    this.adapter.syncRoomFolders?.(this.outsidePaths());
   }
 
   /** Checks Kiro CLI and lists the personas. A check already running is reused. */
@@ -945,37 +1074,57 @@ export class StudioCore {
 
   /** Moves a Room to a Slot. Each Room keeps exactly one Slot. */
   private pinRoomTo(roomId: string, slot: number): void {
-    if (!Number.isInteger(slot) || slot < 0 || slot > 3) {
-      throw new UserError('That slot does not exist. Pick a slot from 0 to 3.');
-    }
+    this.requireSlot(slot);
     if (!this.rooms.some((room) => room.id === roomId)) {
       throw new UserError('That room is not on the map.');
     }
     this.rooms = pinRoom(this.rooms, roomId, slot as Slot);
+    this.saveRooms();
+  }
+
+  /** Throws a UserError when a room is not on the map, or its folder is gone. */
+  private requireOpenRoom(roomId: string): void {
+    const room = this.rooms.find((candidate) => candidate.id === roomId);
+    if (room === undefined) {
+      throw new UserError('That room is not on the map.');
+    }
+    if (room.missing) {
+      throw new UserError(`${room.name} is closed: its folder ${room.path} is gone. Assign a folder to room ${room.slot + 1} again.`);
+    }
+  }
+
+  /** Returns a valid slot number, or throws a UserError. */
+  private requireSlot(slot: unknown): Slot {
+    if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 0 || slot > 3) {
+      throw new UserError('That slot does not exist. Pick a slot from 0 to 3.');
+    }
+    return slot as Slot;
   }
 
   /**
    * Pins a workspace folder that is not a room into a slot. A room that holds the slot steps
    * out, and its folder joins the other folders. A room with agents or queued notes cannot step out.
    */
-  private pinFolder(folder: unknown, slot: unknown): void {
-    if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 0 || slot > 3) {
-      throw new UserError('That slot does not exist. Pick a slot from 0 to 3.');
-    }
+  private pinFolder(folder: unknown, slotValue: unknown): void {
+    const slot = this.requireSlot(slotValue);
     if (typeof folder !== 'string' || !this.folders.includes(folder)) {
       throw new UserError('That folder is not in the workspace.');
     }
-    if (this.rooms.some((room) => !room.isRoot && room.folder === folder)) {
+    const room = roomFor(this.rootName, this.rootPath, joinPath(this.rootPath, folder), slot);
+    if (roomAtPath(this.rooms, room.path) !== undefined) {
       throw new UserError('That folder is already a room.');
     }
-    const holder = this.rooms.find((room) => room.slot === slot);
+    const holder = this.rooms.find((candidate) => candidate.slot === slot);
     if (holder !== undefined) {
       this.requireEmptyRoom(holder);
     }
-    this.rooms = [
-      ...this.rooms.filter((room) => room.slot !== slot),
-      { id: `folder:${folder}`, name: folder, folder, slot: slot as Slot, theme: themeOf(folder), isRoot: false },
-    ];
+    this.placeRoom(room);
+  }
+
+  /** Puts a room in its slot, replacing the room that was there, and saves the assignment. */
+  private placeRoom(room: Room): void {
+    this.rooms = [...this.rooms.filter((candidate) => candidate.slot !== room.slot), room];
+    this.saveRooms();
   }
 
   /** Throws a UserError when a room still has agents or queued notes. */
@@ -988,41 +1137,126 @@ export class StudioCore {
     }
   }
 
-  /** Creates the Room folder through the Adapter, then adds the Room to a free Slot. */
-  private async createRoom(rawName: string): Promise<void> {
+  /** Opens the folder picker for a slot, then gives the chosen folder to that slot. */
+  private async assignRoom(slotValue: unknown): Promise<void> {
+    const slot = this.requireSlot(slotValue);
+    const holder = this.rooms.find((room) => room.slot === slot);
+    if (holder !== undefined) {
+      // Fail before the picker opens, so the user does not choose a folder that cannot be used.
+      this.requireEmptyRoom(holder);
+    }
+    const picked = await this.adapter.pickFolder({
+      title: `Choose the folder for room ${slot + 1}`,
+      defaultPath: holder?.path ?? (this.rootPath !== '' ? this.rootPath : undefined),
+    });
+    if (picked === undefined) {
+      return;
+    }
+    await this.assignPath(slot, picked);
+  }
+
+  /** Gives an absolute folder to a slot. A folder can be in only one room. */
+  private async assignPath(slot: Slot, rawPath: string): Promise<void> {
+    if (typeof rawPath !== 'string' || !isAbsolutePath(rawPath)) {
+      throw new UserError('That is not a folder on disk. Pick a folder.');
+    }
+    const path = normalizePath(rawPath);
+    const [exists] = await this.adapter.foldersExist([path]);
+    if (exists !== true) {
+      throw new UserError(`${path} is not a folder that exists.`);
+    }
+    // Other messages can run while the picker is open and the folder is checked, so the rules run again.
+    const twin = roomAtPath(this.rooms, path);
+    if (twin !== undefined && twin.slot !== slot) {
+      throw new UserError(`${twin.name} already holds that folder (room ${twin.slot + 1}). A folder can be in only one room.`);
+    }
+    const holder = this.rooms.find((room) => room.slot === slot);
+    if (twin !== undefined) {
+      this.toast(`${twin.name} already holds that folder in room ${slot + 1}.`);
+      return;
+    }
+    if (holder !== undefined) {
+      this.requireEmptyRoom(holder);
+    }
+    const room = roomFor(this.rootName, this.rootPath, path, slot);
+    this.placeRoom(room);
+    await this.announceRoom(room, `${room.name} is now room ${slot + 1}.`);
+  }
+
+  /** Toasts a line about a room that was just placed, with a warning when chats in an outside folder will not reach it. */
+  private async announceRoom(room: Room, line: string): Promise<void> {
+    let warning: string | undefined;
+    if (room.external && this.adapter.checkHookLink !== undefined) {
+      try {
+        warning = await this.adapter.checkHookLink(room.path);
+      } catch {
+        warning = 'Kiro Familiars could not check whether chats in that folder will reach this room.';
+      }
+    }
+    this.toast(warning === undefined ? line : `${line} ${warning}`);
+  }
+
+  /** Empties a slot. The room in it must have no agents or notes. */
+  private clearRoom(slotValue: unknown): void {
+    const slot = this.requireSlot(slotValue);
+    const holder = this.rooms.find((room) => room.slot === slot);
+    if (holder === undefined) {
+      throw new UserError(`Room ${slot + 1} is already empty.`);
+    }
+    this.requireEmptyRoom(holder);
+    this.rooms = this.rooms.filter((room) => room.slot !== slot);
+    this.saveRooms();
+    this.toast(`${holder.name} is cleared from room ${slot + 1}.`);
+  }
+
+  /** Opens the folder picker for a dialog and sends the chosen folder back. */
+  private async pickParent(purpose: 'new-room-parent'): Promise<void> {
+    const picked = await this.adapter.pickFolder({
+      title: 'Where should the new folder go?',
+      defaultPath: this.rootPath !== '' ? this.rootPath : undefined,
+    });
+    if (picked !== undefined) {
+      this.adapter.post({ type: 'folder:picked', purpose, path: normalizePath(picked) });
+    }
+  }
+
+  /**
+   * Creates the Room folder through the Adapter, then adds the Room to a free Slot. The folder
+   * goes in `parent`, an absolute folder, or in the workspace root when there is no parent.
+   */
+  private async createRoom(rawName: string, parent?: string): Promise<void> {
     const name = cleanRoomName(typeof rawName === 'string' ? rawName : '');
-    this.freeSlotFor(name);
-    await this.adapter.createFolder(name);
+    const where = parent === undefined || parent === '' ? this.rootPath : normalizePath(parent);
+    if (where === '' || !isAbsolutePath(where)) {
+      throw new UserError('Choose a folder to create it in.');
+    }
+    const path = joinPath(where, name);
+    this.freeSlotFor(name, path);
+    await this.adapter.createFolder(path);
     // Other messages can run while the folder is made, so the checks run again.
-    const slot = this.freeSlotFor(name);
-    if (!this.folders.includes(name)) {
+    const slot = this.freeSlotFor(name, path);
+    if (pathKey(where) === pathKey(this.rootPath) && !this.folders.includes(name)) {
       this.folders.push(name);
     }
-    this.rooms = [
-      ...this.rooms.filter((room) => room.slot !== slot),
-      {
-        id: `folder:${name}`,
-        name,
-        folder: name,
-        slot,
-        theme: themeOf(name),
-        isRoot: false,
-      },
-    ];
+    const room = roomFor(this.rootName, this.rootPath, path, slot);
+    this.placeRoom(room);
+    if (room.external) {
+      await this.announceRoom(room, `${room.name} is now room ${slot + 1}.`);
+    }
   }
 
   /**
    * Checks a cleaned room name and returns the free Slot it would take. Throws a UserError when
    * the name cannot be used or no Slot is free.
    */
-  private freeSlotFor(name: string): Slot {
+  private freeSlotFor(name: string, path: string): Slot {
     if (name === '') {
       throw new UserError('That folder name will not work. Try a different name.');
     }
     if ((SKIPPED as readonly string[]).includes(name)) {
       throw new UserError(`${name} is a reserved folder name. Try a different name.`);
     }
-    if (this.rooms.some((room) => room.id === `folder:${name}`)) {
+    if (roomAtPath(this.rooms, path) !== undefined) {
       throw new UserError(`A room named ${name} already exists.`);
     }
     const taken = new Set(this.rooms.map((room) => room.slot));
@@ -1034,16 +1268,35 @@ export class StudioCore {
         this.requireEmptyRoom(root);
         return root.slot;
       }
-      throw new UserError('All four slots are taken. Move a room out of a slot first.');
+      throw new UserError('All four slots are taken. Clear a room or move it out of a slot first.');
     }
     return free;
   }
 
+  /** The path to open for a file the webview named: relative to the workspace, or to the room of the session when that room is outside it. */
+  private openPathOf(path: string, sessionId: string | undefined): string {
+    const session = sessionId === undefined ? undefined : this.sessions.find((candidate) => candidate.id === sessionId);
+    const room = session === undefined ? undefined : this.rooms.find((candidate) => candidate.id === session.roomId);
+    if (room === undefined || !room.external) {
+      return path;
+    }
+    if (isAbsolutePath(path)) {
+      if (!isInsidePath(room.path, path)) {
+        throw new UserError('That file is outside the room.');
+      }
+      return normalizePath(path);
+    }
+    if (normalizePath(path).split('/').includes('..')) {
+      throw new UserError('That file is outside the room.');
+    }
+    return joinPath(room.path, normalizePath(path));
+  }
   /** Adds a Note to a Room. It starts at once when startNow is set, and otherwise waits in the queue. */
   private createNote(message: Extract<WebviewToHost, { type: 'note:create' }>): void {
     if (!this.rooms.some((room) => room.id === message.roomId)) {
       throw new UserError('That room is not on the map.');
     }
+    this.requireOpenRoom(message.roomId);
     const prompt = typeof message.prompt === 'string' ? message.prompt.trim() : '';
     if (prompt === '') {
       throw new UserError('A note needs a prompt.');
@@ -1252,6 +1505,7 @@ export class StudioCore {
     if (room === undefined) {
       throw new UserError('That room is not on the map.');
     }
+    this.requireOpenRoom(room.id);
     if (note.engine === 'kiro-cli' && !this.kiroCli.available) {
       // Kiro CLI cannot run this note, so it runs as a demo.
       note.engine = 'demo';
@@ -1827,10 +2081,17 @@ export class StudioCore {
   /** The room a session works in, as the host needs to know it. A session with no room counts as (root). */
   private scopeOf(session: Session): ReviewScope {
     const room = this.rooms.find((candidate) => candidate.id === session.roomId);
+    if (room !== undefined && room.external) {
+      // An outside room is its own root: its files are named relative to it.
+      return { root: room.path, folder: '', otherFolders: [] };
+    }
     if (room !== undefined && !room.isRoot) {
       return { folder: room.folder, otherFolders: [] };
     }
-    return { folder: '', otherFolders: this.rooms.filter((other) => !other.isRoot).map((other) => other.folder) };
+    return {
+      folder: '',
+      otherFolders: this.rooms.filter((other) => !other.isRoot && !other.external).map((other) => other.folder),
+    };
   }
 
   /**

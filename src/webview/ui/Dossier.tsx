@@ -138,7 +138,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
                     const stat = session.diff[file];
                     return (
                       <li key={file}>
-                        <button type="button" className="file-link" onClick={() => send({ type: 'file:open', path: file })} title={`Open ${file}`}>
+                        <button type="button" className="file-link" onClick={() => send({ type: 'file:open', path: file, sessionId: session.id })} title={`Open ${file}`}>
                           {file}
                         </button>
                         {stat ? (
@@ -290,7 +290,7 @@ function ChangedRow({ file, sessionId }: { file: ChangedFile; sessionId: string 
         {gone ? (
           <span className="file-name">{file.path}</span>
         ) : (
-          <button type="button" className="file-link" onClick={() => send({ type: 'file:open', path: file.path })} title={`Open ${file.path}`}>
+          <button type="button" className="file-link" onClick={() => send({ type: 'file:open', path: file.path, sessionId })} title={`Open ${file.path}`}>
             {file.path}
           </button>
         )}

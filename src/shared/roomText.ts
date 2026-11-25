@@ -15,8 +15,11 @@ export function sessionsOf(snapshot: Snapshot, roomId: string): Session[] {
   return snapshot.sessions.filter((session) => session.roomId === roomId);
 }
 
-/** The status line of a room token: "2 at work", "Ada is ready", "summoning\u2026". */
+/** The status line of a room token: "2 at work", "Ada is ready", "summoning\u2026", or "closed" when its folder is gone. */
 export function roomLine(snapshot: Snapshot, room: Room): { status: RoomStatus; line: string } {
+  if (room.missing) {
+    return { status: 'idle', line: 'closed \u00b7 folder missing' };
+  }
   const sessions = sessionsOf(snapshot, room.id);
   const status = roomStatus(sessions);
   switch (status) {

@@ -1,7 +1,7 @@
 // The Bridge_Script. Kiro runs `node hook-bridge.cjs <category>` for each hook event and writes the
 // hook payload to stdin. While Kiro Familiars is open (a fresh heartbeat), it appends one line to
 // the run-time event log. Otherwise it exits 0 at once. It prints nothing and makes no network
-// request. Node built-ins only, and it imports only the two shared helper files below.
+// request. Node built-ins only, and it imports only the shared helper files below.
 
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -15,7 +15,7 @@ import {
   writeFileSync,
   type Stats,
 } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   approvalAction,
   clip,
@@ -23,12 +23,10 @@ import {
   type ApprovalNeededLine,
   type HookLine,
 } from '../shared/hookEvents';
-import { runtimeFolder } from '../shared/runtimeKey';
+import { findRuntime, isFresh, isRecord, readJson } from '../shared/runtimeLookup';
 
 /** Safety_Timer: exit 0 after this long, so a hung read never stalls Kiro. */
 const SAFETY_MS = 2500;
-/** A heartbeat counts as fresh for this long after it was written. */
-const FRESH_MS = 15000;
 const COMMAND_MAX = 200;
 const PROMPT_MAX = 240;
 /** Files over this size are indexed but not copied. */
@@ -84,13 +82,13 @@ function handle(text: string, safety: ReturnType<typeof setTimeout>): void {
 
   const found = findRuntime(cwd);
   if (!found) return exit();
-  const { root, folder, heartbeat } = found;
+  const { root, folder, heartbeat, outside } = found;
 
   const sid = textOf(payload.session_id);
   if (sid === '') return exit();
 
   if (payload.hook_event_name === 'PermissionRequest') {
-    return permission(payload, { cwd, root, folder, sid, heartbeat, safety });
+    return permission(payload, { cwd, root, outside, folder, sid, heartbeat, safety });
   }
 
   const toolInput: Record_ = isRecord(payload.tool_input) ? payload.tool_input : {};
@@ -105,6 +103,7 @@ function handle(text: string, safety: ReturnType<typeof setTimeout>): void {
     sid,
     own: process.env.KIRO_FAMILIARS_SESSION ?? '',
     paths,
+    ...(outside ? { root } : {}),
     tool: textOf(payload.tool_name),
     cmd: clip(textOf(toolInput.command), COMMAND_MAX),
     prompt: clip(textOf(payload.prompt), PROMPT_MAX),
@@ -121,32 +120,11 @@ function handle(text: string, safety: ReturnType<typeof setTimeout>): void {
   exit();
 }
 
-/**
- * Looks for a fresh heartbeat for `cwd`, then for each parent folder in turn.
- * Returns the workspace root that owns the heartbeat, its run-time folder and the heartbeat.
- */
-function findRuntime(
-  cwd: string,
-): { root: string; folder: string; heartbeat: Record_ } | undefined {
-  const now = Date.now();
-  let dir = resolve(cwd);
-  for (;;) {
-    const folder = runtimeFolder(dir);
-    const heartbeat = readJson(join(folder, 'heartbeat.json'));
-    if (isFresh(heartbeat, now)) return { root: dir, folder, heartbeat };
-    const parent = dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
-}
-
-function isFresh(heartbeat: unknown, now: number): heartbeat is Record_ {
-  return isRecord(heartbeat) && typeof heartbeat.at === 'number' && now - heartbeat.at < FRESH_MS;
-}
-
 interface PermissionContext {
   cwd: string;
   root: string;
+  /** True when `root` is an outside room folder, so the event names it. */
+  outside: boolean;
   folder: string;
   sid: string;
   heartbeat: Record_;
@@ -159,7 +137,7 @@ interface PermissionContext {
  * Kiro shows its own prompt.
  */
 function permission(payload: Record_, ctx: PermissionContext): void {
-  const { cwd, root, folder, sid, heartbeat, safety } = ctx;
+  const { cwd, root, outside, folder, sid, heartbeat, safety } = ctx;
   if (heartbeat.approvalGate !== true || heartbeat.panelOpen !== true) return exit();
 
   const own = process.env.KIRO_FAMILIARS_SESSION ?? '';
@@ -187,6 +165,7 @@ function permission(payload: Record_, ctx: PermissionContext): void {
     rid,
     tool,
     paths,
+    ...(outside ? { root } : {}),
     cmd,
     summary: approvalAction(tool, paths, cmd),
   };
@@ -382,20 +361,8 @@ function removeQuietly(file: string): void {
   }
 }
 
-function readJson(file: string): unknown {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    return undefined;
-  }
-}
-
 function textOf(value: unknown): string {
   return typeof value === 'string' ? value : '';
-}
-
-function isRecord(value: unknown): value is Record_ {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 main();

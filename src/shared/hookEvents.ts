@@ -14,8 +14,10 @@ export interface HookLine {
   sid: string;
   /** env KIRO_FAMILIARS_SESSION, '' when unset */
   own: string;
-  /** Relative to the workspace root, '/' separators. */
+  /** Relative to the workspace root, or to oot when that is set. '/' separators. */
   paths: string[];
+  /** Set only for a chat in a folder outside the workspace: the absolute folder that paths are relative to. */
+  root?: string;
   /** payload.tool_name, or '' */
   tool: string;
   /** tool_input.command, cut to 200 characters */
@@ -37,6 +39,8 @@ export interface ApprovalNeededLine {
   rid: string;
   tool: string;
   paths: string[];
+  /** As on HookLine. */
+  root?: string;
   cmd: string;
   /** approvalAction(tool, paths, cmd) */
   summary: string;
@@ -84,7 +88,7 @@ export function parseEventLine(line: string): BridgeEvent | undefined {
   if (typeof t !== 'number' || typeof sid !== 'string' || sid === '') return undefined;
 
   if (ev === 'hook') {
-    const { trg, cat, own, paths, tool, cmd, prompt } = value;
+    const { trg, cat, own, paths, tool, cmd, prompt, root } = value;
     if (
       typeof trg !== 'string' ||
       typeof cat !== 'string' ||
@@ -92,15 +96,18 @@ export function parseEventLine(line: string): BridgeEvent | undefined {
       !isStringArray(paths) ||
       typeof tool !== 'string' ||
       typeof cmd !== 'string' ||
-      typeof prompt !== 'string'
+      typeof prompt !== 'string' ||
+      (root !== undefined && typeof root !== 'string')
     ) {
       return undefined;
     }
-    return { v: 1, t, ev, trg, cat, sid, own, paths, tool, cmd, prompt };
+    return root === undefined
+      ? { v: 1, t, ev, trg, cat, sid, own, paths, tool, cmd, prompt }
+      : { v: 1, t, ev, trg, cat, sid, own, paths, root, tool, cmd, prompt };
   }
 
   if (ev === 'approval_needed') {
-    const { trg, cat, own, rid, tool, paths, cmd, summary } = value;
+    const { trg, cat, own, rid, tool, paths, cmd, summary, root } = value;
     if (
       trg !== 'PermissionRequest' ||
       cat !== 'permission' ||
@@ -109,11 +116,14 @@ export function parseEventLine(line: string): BridgeEvent | undefined {
       typeof tool !== 'string' ||
       !isStringArray(paths) ||
       typeof cmd !== 'string' ||
-      typeof summary !== 'string'
+      typeof summary !== 'string' ||
+      (root !== undefined && typeof root !== 'string')
     ) {
       return undefined;
     }
-    return { v: 1, t, ev, trg, cat, sid, own, rid, tool, paths, cmd, summary };
+    return root === undefined
+      ? { v: 1, t, ev, trg, cat, sid, own, rid, tool, paths, cmd, summary }
+      : { v: 1, t, ev, trg, cat, sid, own, rid, tool, paths, root, cmd, summary };
   }
 
   if (ev === 'approval_expired') {

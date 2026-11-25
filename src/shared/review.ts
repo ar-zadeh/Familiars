@@ -51,7 +51,12 @@ export interface UndoReport {
 
 /** Where a session works, so the host can tell which files are in its room. */
 export interface ReviewScope {
-  /** The room's folder name. Empty for the (root) room. */
+  /**
+   * The folder that paths are relative to, for a room outside the workspace. Left out for a room
+   * in the workspace, whose paths are relative to the workspace root.
+   */
+  root?: string;
+  /** The room's folder inside \oot\ or the workspace. Empty for the (root) room and for an outside room. */
   folder: string;
   /** For the (root) room: the folder names of the other rooms, which are not in its scope. */
   otherFolders: string[];

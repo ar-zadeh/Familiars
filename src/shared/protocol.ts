@@ -13,7 +13,13 @@ export type WebviewToHost =
   | { type: 'specs:refresh' }
   | { type: 'room:pin'; roomId: string; slot: Slot }
   | { type: 'room:pin-folder'; folder: string; slot: Slot }
-  | { type: 'room:create'; name: string }
+  | { type: 'room:create'; name: string; /** Absolute folder to create it in. The workspace root when left out. */ parent?: string }
+  /** Opens the native folder picker for a slot, then gives the chosen folder to the room in that slot. */
+  | { type: 'room:assign'; slot: Slot }
+  /** Empties a slot. The room in it must have no agents or notes. */
+  | { type: 'room:clear'; slot: Slot }
+  /** Opens the native folder picker and answers with a folder:picked message. */
+  | { type: 'folder:pick'; purpose: 'new-room-parent' }
   | {
       type: 'note:create';
       roomId: string;
@@ -42,7 +48,8 @@ export type WebviewToHost =
   /** Opens the diff of one file, or of the first changed file when path is left out. */
   | { type: 'review:diff'; sessionId: string; path?: string }
   | { type: 'review:undo'; sessionId: string }
-  | { type: 'file:open'; path: string; line?: number }
+  /** A path relative to the workspace, or to the room of \sessionId\ when that room is outside the workspace. */
+  | { type: 'file:open'; path: string; line?: number; sessionId?: string }
   | { type: 'hooks:connect' }
   | { type: 'hooks:remove' }
   | { type: 'prefs:set'; reducedMotion?: boolean; soundEnabled?: boolean; ambience?: Ambience }
@@ -60,7 +67,9 @@ export type HostToWebview =
   | { type: 'effect:handoff'; roomId: string; fromSessionId: string; toSessionId: string }
   | { type: 'effect:focus-room'; roomId: string }
   | { type: 'effect:open-dossier'; sessionId: string }
-  | { type: 'effect:toast'; text: string };
+  | { type: 'effect:toast'; text: string }
+  /** The folder the user chose in the native picker, for a dialog that asked for one. */
+  | { type: 'folder:picked'; purpose: 'new-room-parent'; path: string };
 
 /** Every type in WebviewToHost. The Record forces this table to list each one. */
 const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
@@ -71,6 +80,9 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   'room:pin': true,
   'room:pin-folder': true,
   'room:create': true,
+  'room:assign': true,
+  'room:clear': true,
+  'folder:pick': true,
   'note:create': true,
   'note:start': true,
   'note:delete': true,

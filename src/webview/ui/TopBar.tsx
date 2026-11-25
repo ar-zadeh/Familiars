@@ -1,13 +1,12 @@
 // The top bar: the crest and workspace, one lamp-token per pinned room, the focus candles,
 // the Specs, ambience and sound buttons, and the overflow menu.
 
-import { Crest, FlameIcon, FocusCandle, Lamp, BookIcon, RainIcon, SilenceIcon, SoundIcon } from './glyphs';
+import { Crest, FlameIcon, FocusCandle, BookIcon, RainIcon, SilenceIcon, SoundIcon } from './glyphs';
 import { RoomMenu } from './RoomMenu';
-import { roomLine, workingCount } from '../../shared/roomText';
+import { RoomSlot } from './RoomSlot';
+import { workingCount } from '../../shared/roomText';
 import { send } from '../bridge';
-import { STATUS_COLOURS } from '../../shared/status';
 import type { Ambience, Room, Slot, Snapshot } from '../../shared/types';
-import type { CSSProperties } from 'react';
 
 const SLOTS: readonly Slot[] = [0, 1, 2, 3];
 const NEXT_AMBIENCE: Record<Ambience, Ambience> = { off: 'hearth', hearth: 'rain', rain: 'off' };
@@ -39,36 +38,18 @@ export function TopBar({ snapshot, onFocusRoom, onSpecs, onNewRoomFolder }: TopB
       </div>
 
       <nav className="topbar-rooms" aria-label="Rooms">
-        {SLOTS.map((slot) => {
-          const room = rooms.find((candidate) => candidate.slot === slot);
-          if (!room || !snapshot) {
-            return (
-              <button key={slot} type="button" className="room-token room-token-empty" onClick={onNewRoomFolder}>
-                <span className="room-token-add">+ Room</span>
-                <kbd className="key-chip">{slot + 1}</kbd>
-              </button>
-            );
-          }
-          const { status, line } = roomLine(snapshot, room);
-          const style = { '--lamp': STATUS_COLOURS[status] } as CSSProperties;
-          return (
-            <button
+        {SLOTS.map((slot) =>
+          snapshot ? (
+            <RoomSlot
               key={slot}
-              type="button"
-              className={`room-token room-token-${status}`}
-              style={style}
-              onClick={() => onFocusRoom(room)}
-              title={`Focus ${room.name} (${slot + 1})`}
-            >
-              <Lamp status={status} size={13} />
-              <span className="room-token-text">
-                <span className="room-token-name">{room.name}</span>
-                <span className="room-token-line">{line}</span>
-              </span>
-              <kbd className="key-chip">{slot + 1}</kbd>
-            </button>
-          );
-        })}
+              slot={slot}
+              room={rooms.find((candidate) => candidate.slot === slot)}
+              snapshot={snapshot}
+              onFocusRoom={onFocusRoom}
+              onNewRoomFolder={onNewRoomFolder}
+            />
+          ) : null,
+        )}
       </nav>
 
       <div className="topbar-right">

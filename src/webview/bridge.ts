@@ -18,6 +18,7 @@ const HOST_MESSAGE_TYPES: Record<HostToWebview['type'], true> = {
   'effect:focus-room': true,
   'effect:open-dossier': true,
   'effect:toast': true,
+  'folder:picked': true,
 };
 
 function isHostMessage(x: unknown): x is HostToWebview {

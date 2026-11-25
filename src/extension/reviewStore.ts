@@ -1,6 +1,7 @@
 // Keeps each session's baseline and does the file work behind the dossier's review buttons.
 // No vscode import: reviewHost.ts adds the diff view on top of this.
 
+import * as path from 'node:path';
 import type { ChangedFile, ReviewBegin, ReviewCollected, ReviewScope, UndoReport } from '../shared/review';
 import { captureBaseline, collectChanges, hookTurnFolder, viewBaseline } from './baseline';
 import type { Baseline, BaselineView } from './baseline';
@@ -37,14 +38,16 @@ export class ReviewStore {
   }
 
   private async take(request: ReviewBegin): Promise<Baseline> {
-    const root = this.workspaceRoot();
+    // A room outside the workspace is its own root. The hook bridge still saves its copies in the workspace's run-time folder.
+    const workspace = this.workspaceRoot();
+    const root = request.scope.root !== undefined ? path.resolve(request.scope.root) : workspace;
     if (root === undefined) {
       return failedBaseline('', request, 'no workspace folder is open');
     }
     try {
       const hookTurnDir =
-        request.source === 'hook' && request.hookSessionId !== undefined
-          ? await hookTurnFolder(this.runtimeFolder(root), request.hookSessionId)
+        request.source === 'hook' && request.hookSessionId !== undefined && workspace !== undefined
+          ? await hookTurnFolder(this.runtimeFolder(workspace), request.hookSessionId)
           : undefined;
       return await captureBaseline({ root, scope: request.scope, source: request.source, hookTurnDir });
     } catch (error) {
@@ -59,7 +62,9 @@ export class ReviewStore {
     }
     const baseline = await entry.baseline;
     // A hook session can change rooms while it works, so it is judged by the room it ended in.
-    if (baseline.hook !== undefined) {
+    // That holds only inside the folder its baseline was taken in.
+    const scopeRoot = scope.root !== undefined ? path.resolve(scope.root) : this.workspaceRoot();
+    if (baseline.hook !== undefined && scopeRoot === baseline.root) {
       baseline.scope = scope;
     }
     return collectChanges(baseline, touched);

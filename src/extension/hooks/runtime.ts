@@ -22,6 +22,7 @@ export class HookRuntime {
   private heartbeat: Heartbeat | undefined;
   private watcher: EventWatcher | undefined;
   private isRunning = false;
+  private aliases: string[] = [];
 
   constructor(private readonly deps: HookRuntimeDeps) {}
 
@@ -44,7 +45,8 @@ export class HookRuntime {
     // The watcher starts first. It begins at the current end of the log, so no event that the
     // bridge writes after the heartbeat appears can fall before the watcher's starting point.
     this.watcher = new EventWatcher(log, this.deps.deliver);
-    this.heartbeat = new Heartbeat(folder, this.deps.state);
+    this.heartbeat = new Heartbeat(folder, this.deps.state, root);
+    this.heartbeat.setAliases(this.aliases);
     this.watcher.start();
     this.heartbeat.start();
     this.isRunning = true;
@@ -57,6 +59,12 @@ export class HookRuntime {
     this.heartbeat?.stop();
     this.heartbeat = undefined;
     this.isRunning = false;
+  }
+
+  /** Sets the room folders outside the workspace that get an alias heartbeat. Kept for the next start when not running. */
+  setAliases(folders: readonly string[]): void {
+    this.aliases = [...folders];
+    this.heartbeat?.setAliases(this.aliases);
   }
 
   /** Writes the heartbeat now. No-op when not running. */

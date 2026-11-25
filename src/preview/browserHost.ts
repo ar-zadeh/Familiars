@@ -11,6 +11,8 @@ import type { Adapter } from '../shared/studioCore';
 /** Sample top-level folders. Four folders fill every slot, so no (root) room is added. */
 const SAMPLE_FOLDERS = ['docs', 'frontend', 'backend', 'tests'] as const;
 const SAMPLE_ROOT_NAME = 'studio';
+/** The sample workspace's fake location. Any folder you type in the preview is faked relative to its parent. */
+const SAMPLE_ROOT_PATH = '/home/you/studio';
 
 /** Joins lines into one file text, with a final line break. */
 function fileText(...rows: string[]): string {
@@ -157,10 +159,22 @@ function createPreviewAdapter(target: Window): Adapter {
       saved.set(key, structuredClone(value));
     },
     async listFolders() {
-      return { rootName: SAMPLE_ROOT_NAME, folders: [...SAMPLE_FOLDERS] };
+      return { rootName: SAMPLE_ROOT_NAME, rootPath: SAMPLE_ROOT_PATH, folders: [...SAMPLE_FOLDERS] };
     },
     async createFolder(): Promise<void> {
       // Nothing is written to disk in the preview. The core adds the Room itself.
+    },
+    async pickFolder(options): Promise<string | undefined> {
+      // A browser has no native folder picker, so a small dialog asks for a name and the folder is faked.
+      const answer = target.prompt(`${options.title}\n\nThe preview cannot open the native picker. Type a folder name or a path; nothing is read from disk.`, '');
+      const text = answer?.trim() ?? '';
+      if (text === '') {
+        return undefined;
+      }
+      return /^([A-Za-z]:[\\/]|\/)/.test(text) ? text : `/home/you/${text}`;
+    },
+    async foldersExist(paths: string[]): Promise<boolean[]> {
+      return paths.map(() => true);
     },
     async openFile(path: string): Promise<void> {
       target.postMessage({ type: 'effect:toast', text: `The preview cannot open ${path}.` }, target.location.origin);

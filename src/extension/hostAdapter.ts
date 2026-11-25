@@ -3,7 +3,7 @@
 
 import * as vscode from 'vscode';
 import * as path from 'node:path';
-import { promises as fsp } from 'node:fs';
+import { promises as fsp, readdirSync, readFileSync } from 'node:fs';
 import { UserError } from '../shared/studioCore';
 import type { Adapter, RunnerHandle } from '../shared/studioCore';
 import type { BridgeEvent } from '../shared/hookEvents';
@@ -11,6 +11,8 @@ import type { HostToWebview } from '../shared/protocol';
 import type { Config, EngineInfo } from '../shared/types';
 import type { SpecSourceFiles } from '../shared/specModel';
 import { runtimeFolder } from '../shared/runtimeKey';
+import { findRuntime } from '../shared/runtimeLookup';
+import { isInsidePath, normalizePath } from '../shared/rooms';
 import { MAX_FILE_BYTES } from './baseline';
 import { listPersonas, probeKiroCli, startKiroCliRunner } from './kiroCliRunner';
 import * as approvalGate from './approvalGate';
@@ -192,6 +194,51 @@ async function listSpecSources(): Promise<SpecSourceFiles[]> {
   return Promise.all(folders.map((folder) => readSpecFolder(vscode.Uri.joinPath(specsDir, folder), folder)));
 }
 
+/** True when a folder exists at `folder`. */
+async function isFolder(folder: string): Promise<boolean> {
+  try {
+    return (await fsp.stat(folder)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Checks whether hook events from a chat in an outside room folder will reach this window.
+ * Uses the bridge's own lookup, so the answer is what the bridge will find. Returns a sentence
+ * about what will not work, or undefined when all is well.
+ */
+function hookLinkWarning(folder: string, hooksRunning: boolean): string | undefined {
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (workspace === undefined) {
+    return undefined;
+  }
+  if (!hooksRunning) {
+    // Nothing watches in this workspace either, so the folder is no worse off.
+    return undefined;
+  }
+  const found = findRuntime(folder);
+  if (found === undefined || !found.outside || runtimeFolder(workspace) !== found.folder) {
+    return `Kiro chats opened in that folder will not reach this window: the hook bridge could not find its heartbeat from ${folder}.`;
+  }
+  if (!hasBridgeHooks(folder)) {
+    return `Kiro reads hooks from the folder a chat is opened in, and ${path.basename(folder) || folder} has no Kiro Familiars hooks. kiro-cli runs from this room work. To see Kiro chats there, install the hooks in that folder too.`;
+  }
+  return undefined;
+}
+
+/** True when a hook file in the folder's .kiro/hooks runs the Kiro Familiars bridge. */
+function hasBridgeHooks(folder: string): boolean {
+  const dir = path.join(folder, '.kiro', 'hooks');
+  try {
+    return readdirSync(dir)
+      .filter((file) => file.toLowerCase().endsWith('.json'))
+      .some((file) => readFileSync(path.join(dir, file), 'utf8').includes('hook-bridge'));
+  } catch {
+    return false;
+  }
+}
+
 /** A spec folder name that cannot leave `.kiro/specs/`. */
 function isSingleFolderName(name: string): boolean {
   return name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name);
@@ -202,6 +249,8 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
   let panelPost: ((message: HostToWebview) => void) | undefined;
   let hookRuntime: HookRuntime | undefined;
   const hookListeners = new Set<(event: BridgeEvent) => void>();
+  /** The room folders outside the workspace, with '/' separators. The only places outside the workspace that openFile may open. */
+  let outsideFolders: string[] = [];
   const review = new VsCodeReviewHost(
     new ReviewStore(() => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, runtimeFolder),
   );
@@ -225,8 +274,12 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
       });
     },
 
-    async listFolders(): Promise<{ rootName: string; folders: string[] }> {
-      const root = firstWorkspaceFolder();
+    async listFolders(): Promise<{ rootName: string; rootPath: string; folders: string[] }> {
+      const root = vscode.workspace.workspaceFolders?.[0];
+      if (!root) {
+        // With no folder open, every room is one the user assigns.
+        return { rootName: '', rootPath: '', folders: [] };
+      }
       let entries: [string, vscode.FileType][];
       try {
         entries = await vscode.workspace.fs.readDirectory(root.uri);
@@ -237,24 +290,60 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
         .filter(([, type]) => (type & vscode.FileType.Directory) !== 0)
         .map(([name]) => name)
         .sort();
-      return { rootName: root.name, folders };
+      return { rootName: root.name, rootPath: root.uri.fsPath, folders };
     },
 
-    async createFolder(name: string): Promise<void> {
-      // The core already cleans room names. This check stops a name that would leave the workspace root.
-      if (name === '' || name === '.' || name === '..' || /[\\/]/.test(name)) {
+    async createFolder(folderPath: string): Promise<void> {
+      // The core already cleans room names. This check stops a name that would leave its parent.
+      const name = path.basename(folderPath);
+      if (name === '' || name === '.' || name === '..' || path.resolve(folderPath) !== path.resolve(path.dirname(folderPath), name)) {
         throw new UserError('That folder name will not work. Try a different name.');
       }
-      const root = firstWorkspaceFolder();
-      await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(root.uri, name));
+      if (!(await isFolder(path.dirname(folderPath)))) {
+        throw new UserError('The folder to create it in does not exist.');
+      }
+      try {
+        await fsp.mkdir(folderPath, { recursive: false });
+      } catch (error) {
+        // A folder that is already there simply becomes the room.
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || !(await isFolder(folderPath))) {
+          throw new UserError(`Could not create ${name}.`);
+        }
+      }
+    },
+
+    async pickFolder(options: { title: string; defaultPath?: string }): Promise<string | undefined> {
+      const picked = await vscode.window.showOpenDialog({
+        canSelectFolders: true,
+        canSelectFiles: false,
+        canSelectMany: false,
+        title: options.title,
+        openLabel: 'Choose folder',
+        defaultUri: options.defaultPath === undefined ? undefined : vscode.Uri.file(options.defaultPath),
+      });
+      return picked?.[0]?.fsPath;
+    },
+
+    async foldersExist(paths: string[]): Promise<boolean[]> {
+      return Promise.all(paths.map((folder) => isFolder(folder)));
+    },
+
+    syncRoomFolders(outside: string[]): void {
+      outsideFolders = outside.map((folder) => normalizePath(folder));
+      hookRuntime?.setAliases(outsideFolders.map((folder) => path.resolve(folder)));
+    },
+
+    async checkHookLink(folder: string): Promise<string | undefined> {
+      return hookLinkWarning(path.resolve(folder), hookRuntime?.running === true);
     },
 
     async openFile(relativePath: string, line?: number): Promise<void> {
       const root = firstWorkspaceFolder();
       const rootPath = path.resolve(root.uri.fsPath);
       const target = path.resolve(rootPath, relativePath);
-      // A path that leaves the workspace folder is refused.
-      if (target !== rootPath && !target.startsWith(rootPath + path.sep)) {
+      // A path that leaves the workspace folder is refused, unless it is inside a room folder the user assigned.
+      const inRoom = outsideFolders.some((folder) => isInsidePath(folder, target));
+      if (!inRoom && target !== rootPath && !target.startsWith(rootPath + path.sep)) {
         throw new UserError('That file is outside the workspace.');
       }
       // A zero-based line puts the cursor at column 0 of that line. Any other value is ignored.
@@ -318,8 +407,9 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
       const config = readConfig();
       return startKiroCliRunner(session, note, hooks, {
         cliPath: config.kiroCliPath?.trim() || 'kiro-cli',
-        // kiro-cli runs in the workspace root, where it finds agents, steering and hooks.
-        root: firstWorkspaceFolder().uri.fsPath,
+        // kiro-cli runs in the workspace root, where it finds agents, steering and hooks. A room
+        // outside the workspace is its own working folder.
+        root: room.external ? path.resolve(room.path) : firstWorkspaceFolder().uri.fsPath,
         room,
         trustAllTools: config.trustAllTools ?? true,
         notify: (text) => panelPost?.({ type: 'effect:toast', text }),
@@ -374,6 +464,7 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
 
     setHookRuntime(runtime: HookRuntime | undefined): void {
       hookRuntime = runtime;
+      runtime?.setAliases(outsideFolders.map((folder) => path.resolve(folder)));
     },
 
     emitHookEvent(event: BridgeEvent): void {

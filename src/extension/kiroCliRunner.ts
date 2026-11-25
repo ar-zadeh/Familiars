@@ -118,8 +118,14 @@ export function buildArgs(options: LaunchOptions): string[] {
   return args;
 }
 
-/** The first prompt of a note: where the agent works, then the note's instructions. */
+/**
+ * The first prompt of a note: where the agent works, then the note's instructions. A room outside
+ * the workspace is the folder kiro-cli runs in, so the prompt names it.
+ */
 export function buildPrompt(room: Room, instructions: string): string {
+  if (room.external) {
+    return `You are working in the folder ${room.path}, which is outside the workspace and is your working directory. Keep your changes inside it unless the task needs otherwise.\n\n${instructions}`;
+  }
   const where = room.isRoot ? 'the root folder' : `the ${room.folder}/ folder`;
   return `You are working in ${where} of this workspace. Keep your changes inside it unless the task needs otherwise.\n\n${instructions}`;
 }
@@ -179,7 +185,10 @@ const EXIT_NO_MODE = 4;
 
 export interface KiroRunnerOptions {
   cliPath: string;
-  /** The workspace root. kiro-cli runs here, never in the room folder. */
+  /**
+   * The folder kiro-cli runs in. For a room inside the workspace it is the workspace root, never
+   * the room folder. For a room outside the workspace it is the room folder itself.
+   */
   root: string;
   room: Room;
   trustAllTools: boolean;

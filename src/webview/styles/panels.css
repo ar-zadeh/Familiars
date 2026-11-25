@@ -1520,3 +1520,142 @@ select.input option {
 .dossier-note {
   color: var(--bone-2);
 }
+
+/* ---- Room slots: the token, its small menu, and closed rooms ------------------------------ */
+
+.room-slot {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 200px;
+  display: flex;
+}
+
+.room-slot .room-token {
+  flex: 1 1 auto;
+  max-width: none;
+  padding-right: 24px;
+}
+
+.room-slot-more {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.room-slot:hover .room-slot-more,
+.room-slot-more:focus-visible,
+.room-slot-more[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.room-slot-more:hover {
+  color: var(--bone);
+  background: var(--ink-4);
+}
+
+.room-slot-more svg {
+  width: 14px;
+  height: 14px;
+}
+
+.room-slot .room-token .key-chip {
+  margin-right: 2px;
+}
+
+.room-slot-menu {
+  top: 46px;
+  left: 0;
+  right: auto;
+  width: 280px;
+}
+
+.menu-path {
+  margin: 0 10px 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--bone-2);
+  word-break: break-all;
+}
+
+.menu-note {
+  margin: 0 10px 6px;
+  font-size: 13px;
+  color: var(--rose);
+}
+
+.menu-item-danger {
+  color: var(--rose);
+}
+
+.room-token-closed {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.room-token-closed .room-token-line {
+  color: var(--rose);
+}
+
+.board-path {
+  margin: 2px 0 0;
+  max-width: 560px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.board-closed {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 18px;
+  background: color-mix(in srgb, var(--rose) 9%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--rose) 40%, transparent);
+}
+
+.board-closed p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--bone);
+}
+
+.input-readonly {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+  color: var(--bone-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+
+.link-button {
+  align-self: flex-start;
+  padding: 0;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--brass);
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
