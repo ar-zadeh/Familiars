@@ -3,6 +3,7 @@
 // The figure's feet are at (0, 0) in local space and the head is about 32 units up.
 
 import type { Character } from '../../shared/characterGen';
+import { drawBodyCostume, drawCloakCostume, drawFaceCostume, drawHeadCostume } from './costumeArt';
 import { drawGlow } from './dynamic';
 import type { Carry, Pose } from './placement';
 import type { Facing } from './geometry';
@@ -89,6 +90,8 @@ export function drawFigure(ctx: Ctx, look: Character, s: FigureState): void {
     line(ctx, -5.5, -5, 5.5, -5, look.cloakLining, 0.9);
   }
 
+  drawCloakCostume(ctx, look, view);
+
   // The dropped hood lies on the shoulders.
   ctx.beginPath();
   ctx.ellipse(0, -16.8, 7.4, 3, 0, 0, Math.PI * 2);
@@ -109,6 +112,7 @@ export function drawFigure(ctx: Ctx, look: Character, s: FigureState): void {
   }
 
   drawHead(ctx, look, s, view);
+  drawBodyCostume(ctx, look, view, s.time, s.bob);
   drawArms(ctx, look, s, view, false);
   drawCarry(ctx, look, s, view);
 
@@ -163,6 +167,10 @@ function drawHead(ctx: Ctx, look: Character, s: FigureState, view: View): void {
 
   drawFrontHair(ctx, look, view);
   drawHeadAccessory(ctx, look, view, cy);
+  if (s.pose !== 'hooded') {
+    drawFaceCostume(ctx, look, view);
+    drawHeadCostume(ctx, look, view);
+  }
 
   if (s.pose === 'hooded') {
     drawHoodUp(ctx, look, view, cy);

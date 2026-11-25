@@ -3,12 +3,13 @@
 
 import { useEffect, useRef } from 'react';
 import { generateCharacter } from '../../shared/characterGen';
+import { withCostume } from '../../shared/costumes';
 import { drawFigure } from '../engine/characterRenderer';
 
 const SIZE = 76;
 const SCALE = 3.6;
 
-export function Portrait({ sessionId }: { sessionId: string }) {
+export function Portrait({ sessionId, persona = '' }: { sessionId: string; persona?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -28,7 +29,7 @@ export function Portrait({ sessionId }: { sessionId: string }) {
     ctx.save();
     ctx.translate(SIZE / 2, SIZE - 8);
     ctx.scale(SCALE, SCALE);
-    drawFigure(ctx, generateCharacter(sessionId), {
+    drawFigure(ctx, withCostume(generateCharacter(sessionId), persona), {
       facing: 'south',
       pose: 'idle',
       carry: 'none',
@@ -39,7 +40,7 @@ export function Portrait({ sessionId }: { sessionId: string }) {
       bob: false,
     });
     ctx.restore();
-  }, [sessionId]);
+  }, [sessionId, persona]);
 
   return (
     <span className="portrait">

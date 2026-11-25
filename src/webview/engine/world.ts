@@ -13,6 +13,7 @@
 //   7. unlit labels on top: plaques, closed-wing notices, name tags and the use prompt
 
 import { generateCharacter, fullName, type Character } from '../../shared/characterGen';
+import { personaOf, tagName } from '../../shared/costumes';
 import { isStillWorking, plaqueText, roomStatus } from '../../shared/status';
 import type { Room, RoomStatus, Slot, Snapshot } from '../../shared/types';
 import {
@@ -470,9 +471,9 @@ export class World {
         this.sessionInfo.set(session.id, { fill: contextFill(session) });
         const existing = this.actors.get(session.id);
         if (existing) {
-          syncActor(existing, session, room.slot, layout, order, room.id);
+          syncActor(existing, session, room.slot, layout, order, room.id, personaOf(snapshot.notes, session.id));
         } else {
-          this.actors.set(session.id, createActor(session, room.slot, layout, order, room.id));
+          this.actors.set(session.id, createActor(session, room.slot, layout, order, room.id, personaOf(snapshot.notes, session.id)));
         }
       });
     }
@@ -1250,7 +1251,7 @@ export class World {
         y -= gap;
       }
       if (!prompted && nameTagVisible(actor)) {
-        drawNameTag(ctx, fullName(actor.look), x, y, scale);
+        drawNameTag(ctx, tagName(fullName(actor.look), actor.reviewer), x, y, scale);
         y -= gap;
       }
       if (introVisible(actor)) {

@@ -2,6 +2,7 @@
 // Plain TypeScript: no DOM, so it can be tested later.
 
 import { generateCharacter, type Character } from '../../shared/characterGen';
+import { withCostume } from '../../shared/costumes';
 import type { Session, SessionState, Slot } from '../../shared/types';
 import { distance, type Facing, type RoomLayout, type Vec } from './geometry';
 import { GHOST_SECONDS, STUCK_SECONDS, steer, type Body } from './crowd';
@@ -29,6 +30,10 @@ export type RevealPhase = 'ghost' | 'revealing' | 'revealed';
 export interface Actor {
   id: string;
   look: Character;
+  /** The persona that costumes the look. Empty for the default agent. */
+  persona: string;
+  /** True for a reviewer: its name tag says (Rev). */
+  reviewer: boolean;
   slot: Slot;
   roomId: string;
   state: SessionState;
@@ -63,7 +68,13 @@ export interface Actor {
   clock: number;
 }
 
-export function createActor(session: Session, slot: Slot, layout: RoomLayout, order: number, roomId: string): Actor {
+/** The persona of a session's note, and whether the note is a reviewer's. */
+export interface Who {
+  persona: string;
+  reviewer: boolean;
+}
+
+export function createActor(session: Session, slot: Slot, layout: RoomLayout, order: number, roomId: string, who: Who): Actor {
   const place = placeFor(session.state, layout, order);
   const atDoor = startsAtDoor(session.state);
   const start = atDoor ? layout.doorway : place.at;
@@ -71,7 +82,9 @@ export function createActor(session: Session, slot: Slot, layout: RoomLayout, or
   const ghost = session.state === 'spawning' || session.state === 'hood-reveal';
   return {
     id: session.id,
-    look: generateCharacter(session.id),
+    look: withCostume(generateCharacter(session.id), who.persona),
+    persona: who.persona,
+    reviewer: who.reviewer,
     slot,
     roomId,
     state: session.state,
@@ -99,7 +112,12 @@ export function createActor(session: Session, slot: Slot, layout: RoomLayout, or
 }
 
 /** Takes in a new snapshot's view of the session. */
-export function syncActor(actor: Actor, session: Session, slot: Slot, layout: RoomLayout, order: number, roomId: string): void {
+export function syncActor(actor: Actor, session: Session, slot: Slot, layout: RoomLayout, order: number, roomId: string, who: Who): void {
+  if (actor.persona !== who.persona) {
+    actor.look = withCostume(generateCharacter(session.id), who.persona);
+    actor.persona = who.persona;
+  }
+  actor.reviewer = who.reviewer;
   actor.state = session.state;
   actor.slot = slot;
   actor.order = order;

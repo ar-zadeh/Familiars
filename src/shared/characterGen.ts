@@ -1,6 +1,7 @@
 // Generates a familiar's look from its session id. The same id always gives the same character.
 // Plain TypeScript: no vscode, no DOM, no node: imports.
 
+import type { CostumePiece } from './costumes';
 export type HairStyle = 'short' | 'bob' | 'long' | 'bun' | 'spiky' | 'curly' | 'ponytail';
 export type Accessory = 'glasses' | 'scarf' | 'beanie' | 'headphones' | 'lantern' | 'none';
 export type Trinket = 'mug' | 'plant' | 'duck' | 'crystal' | 'notes';
@@ -24,6 +25,8 @@ export interface Character {
   trinket: Trinket;
   /** One short line, shown in the speech tag when the hood lifts. */
   intro: string;
+  /** Costume pieces from a persona. Set by withCostume in costumes.ts. */
+  costume?: readonly CostumePiece[];
 }
 
 const FIRST_NAMES = [

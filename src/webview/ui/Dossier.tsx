@@ -9,6 +9,7 @@ import type { PendingApproval, Runner, Session, Snapshot } from '../../shared/ty
 import { contextFill } from '../engine/placement';
 import { BurningCandle, CloseIcon, Lamp } from './glyphs';
 import { Portrait } from './Portrait';
+import { personaOf, tagName } from '../../shared/costumes';
 import { nameOf, plainText, sessionLabel } from '../../shared/roomText';
 import type { ChangedFile } from '../../shared/review';
 import type { CSSProperties } from 'react';
@@ -39,7 +40,8 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
   }, [session, onClose]);
   if (!session) return null;
 
-  const name = nameOf(session.id);
+  const { persona, reviewer } = personaOf(snapshot.notes, session.id);
+  const name = tagName(nameOf(session.id), reviewer);
   const room = snapshot.rooms.find((candidate) => candidate.id === session.roomId);
   const note = snapshot.notes.find((candidate) => candidate.sessionId === session.id);
   const status = roomStatus([session]);
@@ -63,11 +65,11 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
   return (
     <aside className="dossier ui-layer" role="complementary" aria-label={`Dossier of ${name}`}>
       <header className="dossier-head">
-        <Portrait sessionId={session.id} />
+        <Portrait sessionId={session.id} persona={persona} />
         <div className="dossier-who">
           <h2 className="dossier-name">{name}</h2>
           <p className="dossier-role">
-            {note?.persona || 'Builder'} &middot; {room ? room.name : 'no room'}/ &middot; {RUNNER_LABEL[session.runner]}
+            {reviewer ? 'Reviewer' : 'Builder'}{persona ? <> &middot; {persona}</> : null} &middot; {room ? room.name : 'no room'}/ &middot; {RUNNER_LABEL[session.runner]}
           </p>
           <span className="pill" style={{ '--lamp': STATUS_COLOURS[status] } as CSSProperties}>
             <Lamp status={status} size={10} />

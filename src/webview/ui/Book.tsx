@@ -20,6 +20,7 @@ import { isStillWorking } from '../../shared/status';
 import type { Snapshot } from '../../shared/types';
 import { CloseIcon } from './glyphs';
 import { useFocusTrap } from './hooks';
+import { personaOf } from '../../shared/costumes';
 import { Portrait } from './Portrait';
 
 /** What the user picked on a page: a task stone or a criterion row. */
@@ -436,7 +437,7 @@ function RightPage({
                 {portraits.length > 0 ? (
                   <div className="stone-portraits">
                     {portraits.map((sessionId) => (
-                      <Portrait key={sessionId} sessionId={sessionId} />
+                      <Portrait key={sessionId} sessionId={sessionId} persona={personaOf(snapshot.notes, sessionId).persona} />
                     ))}
                   </div>
                 ) : null}
