@@ -9,11 +9,14 @@ import { isWebviewMessage } from './protocol';
 import type { HostToWebview, WebviewToHost } from './protocol';
 import { generateCharacter } from './characterGen';
 import { SKIPPED, buildRooms, cleanRoomName, pinRoom, roomForPath, themeOf } from './rooms';
+import { plainText } from './roomText';
+import type { ChangedFile, ReviewCollected, ReviewHost, ReviewScope, UndoReport } from './review';
 import { hookToolKind, isStillWorking, toolStatusLine } from './status';
 import type {
   Ambience,
   Config,
   EngineInfo,
+  Engine,
   FocusStats,
   GameStateMap,
   Note,
@@ -77,8 +80,23 @@ export interface Adapter {
   createFolder(name: string): Promise<void>;
   /** Opens a file of the workspace, given its path relative to the workspace root. Rejects when it cannot be opened. */
   openFile(path: string): Promise<void>;
-  /** Starts a runner for a session in a room. The core applies the hooks' calls to state. */
-  startRunner(session: Session, note: Note, hooks: RunnerHooks, room: Room): RunnerHandle;
+  /**
+   * Starts a runner for a session in a room. The core applies the hooks' calls to state. The
+   * runner calls `prepare` before each launch and each follow-up, and starts when it resolves.
+   */
+  startRunner(session: Session, note: Note, hooks: RunnerHooks, room: Room, prepare: () => Promise<void>): RunnerHandle;
+  /**
+   * Reads and writes the real files behind the dossier's review buttons. Hosts without a file
+   * system, such as the browser preview, leave it out, and demo agents pretend.
+   */
+  review?: ReviewHost;
+  /**
+   * Writes .kiro/agents/semantic_reviewer.json from the copy bundled in the extension. Never
+   * overwrites a file. Resolves true when it wrote the file, and false when one was there.
+   */
+  ensureReviewerAgent?(): Promise<boolean>;
+  /** Called when a note linked to a spec task is signed off. The spec feature ticks the task here. */
+  onSpecTaskSignedOff?(note: Note): void;
   /** Checks whether Kiro CLI is installed and logged in. Hosts without kiro-cli leave it out. */
   probeKiroCli?(): Promise<EngineInfo>;
   /** Names of the agent personas in .kiro/agents. Hosts without a workspace leave it out. */
@@ -141,6 +159,19 @@ const AMBIENCES: readonly Ambience[] = ['off', 'hearth', 'rain'];
 const MAX_NOTIFICATIONS = 8;
 
 const DEFAULT_REVIEWER = 'semantic_reviewer';
+
+/** The familiar hops this long after sign-off, then the next queued note starts. */
+const CELEBRATE_MS = 1600;
+/** The familiar then walks out this long before it is removed. */
+const DEPART_MS = 1600;
+/** A builder with Build to Review ticked hands over this long after it succeeds. */
+const HANDOFF_DELAY_MS = 900;
+/** Return-to-code times kept in the stats. */
+const MAX_RETURN_SAMPLES = 200;
+/** Longest title of a reviewer note. */
+const REVIEW_TITLE_MAX = 80;
+/** Longest builder summary put in a reviewer's prompt. */
+const REVIEW_SUMMARY_MAX = 600;
 
 const DEMO_ENGINE: EngineInfo = { engine: 'demo', available: true, note: '' };
 
@@ -303,6 +334,16 @@ export class StudioCore {
   private kiroCli: EngineInfo;
   private personas: string[] = [];
   private checking: Promise<void> | undefined;
+  /** When each session last finished, for the return-to-code time. */
+  private readonly doneAt = new Map<string, number>();
+  /** Bumped for each review read of a session, so only the newest result is used. */
+  private readonly reviewRuns = new Map<string, number>();
+  /** Sessions whose Undo is running. */
+  private readonly undoing = new Set<string>();
+  /** Sessions that were signed off and are celebrating or leaving. */
+  private readonly leaving = new Set<string>();
+  /** Builders whose automatic handoff waits for their changes to be read. */
+  private readonly pendingHandoff = new Set<string>();
 
   constructor(private readonly adapter: Adapter) {
     this.kiroCli = {
@@ -398,9 +439,13 @@ export class StudioCore {
       }
       switch (hook.trg) {
         case 'UserPromptSubmit':
-          if (external && session.state === 'done') {
+          if (external && (session.state === 'done' || session.state === 'in-review')) {
             this.dropNotifications(session.id, ['done', 'error']);
             this.setState(session, 'thinking', toolStatusLine('thinking'));
+          }
+          if (external) {
+            // A new turn: a new baseline, and the last turn's changes are no longer the current ones.
+            void this.prepareReview(session, 'hook', hook.sid);
           }
           if (external && session.task === 'Kiro chat' && hook.prompt !== '') {
             session.task = hook.prompt;
@@ -447,7 +492,7 @@ export class StudioCore {
    * The core session for a hook event. Uses the session this hook session is linked to, else the
    * Own_Session that the event names, else a new familiar that starts thinking at once.
    */
-  private sessionFor(event: { sid: string; own: string; prompt?: string }): string {
+  private sessionFor(event: { sid: string; own: string; prompt?: string; trg?: string }): string {
     const linked = this.hookLinks.get(event.sid);
     if (linked !== undefined && this.sessions.some((session) => session.id === linked)) {
       return linked;
@@ -464,6 +509,10 @@ export class StudioCore {
     const session = this.createSession(null, event.prompt || 'Kiro chat', 'kiro-hook');
     this.setState(session, 'thinking', toolStatusLine('thinking'));
     this.hookLinks.set(event.sid, session.id);
+    if (event.trg !== 'UserPromptSubmit') {
+      // A chat first seen mid-turn gets its baseline now. A prompt takes its own.
+      void this.prepareReview(session, 'hook', event.sid);
+    }
     return session.id;
   }
 
@@ -696,23 +745,19 @@ export class StudioCore {
         this.signOffSession(message.sessionId);
         return;
       case 'session:keep':
-        this.requireSession(message.sessionId);
-        this.dropNotifications(message.sessionId, ['done', 'error']);
+        this.keepSession(message.sessionId);
         return;
       case 'session:followup':
         this.followUp(message.sessionId, message.text);
         return;
       case 'session:handoff':
-        this.requireSession(message.sessionId);
-        this.toast('Handing work to a reviewer is coming soon.');
+        this.startHandoff(this.requireSession(message.sessionId), false);
         return;
       case 'review:diff':
-        this.requireSession(message.sessionId);
-        this.toast('The diff view is coming soon.');
+        this.openDiff(message.sessionId, message.path);
         return;
       case 'review:undo':
-        this.requireSession(message.sessionId);
-        this.toast('Undo is coming soon.');
+        this.undoSession(message.sessionId);
         return;
       case 'file:open':
         if (typeof message.path !== 'string' || message.path.trim() === '') {
@@ -922,8 +967,8 @@ export class StudioCore {
   }
 
   /**
-   * Signs off a started note once its agent has finished. The session is removed, and the
-   * oldest queued note of the same Room starts.
+   * Signs off a started note once its agent has finished. The familiar celebrates, the oldest
+   * queued note of the same Room starts, and the familiar departs and is removed.
    */
   private signOffNote(noteId: string): void {
     const note = this.findNote(noteId);
@@ -935,16 +980,88 @@ export class StudioCore {
       throw new UserError('This agent is still working. Sign off when it is done.');
     }
     note.state = 'signed-off';
-    this.recordCompleted(note.roomId);
-    if (note.sessionId !== undefined) {
-      this.removeSession(note.sessionId);
+    if (session !== undefined) {
+      this.completeSession(session, note);
+      return;
     }
+    // The agent is already gone, so there is nobody to celebrate.
+    this.recordCompleted(note.roomId);
+    this.tickSpecTask(note);
     // The sign-off has already happened, so a failed auto-start is reported on its own.
     try {
       this.startNextQueued(note.roomId);
     } catch (error) {
       this.adapter.post({ type: 'effect:toast', text: reasonFor(error) });
     }
+  }
+
+  /** Tells the host to tick the spec task a note came from. A host without the spec feature does nothing. */
+  private tickSpecTask(note: Note): void {
+    if (note.specTask === undefined) {
+      return;
+    }
+    try {
+      this.adapter.onSpecTaskSignedOff?.(note);
+    } catch (error) {
+      this.adapter.post({ type: 'effect:toast', text: reasonFor(error) });
+    }
+  }
+
+  /**
+   * The sign-off itself: the return-to-code time and the completion are counted, the cards go,
+   * the spec task is ticked, and the familiar celebrates. When the celebration ends, the room's
+   * oldest queued note starts and the familiar departs. It is removed when it has left.
+   */
+  private completeSession(session: Session, note: Note | undefined): void {
+    const id = session.id;
+    this.leaving.add(id);
+    this.handles.get(id)?.cancel();
+    this.handles.delete(id);
+    this.denyAll(id);
+    this.recordReturnToCode(id);
+    const roomId = note?.roomId ?? session.roomId;
+    if (roomId !== null) {
+      this.recordCompleted(roomId);
+    }
+    if (note !== undefined) {
+      this.tickSpecTask(note);
+    }
+    this.notifications = this.notifications.filter((card) => card.sessionId !== id);
+    this.pendingHandoff.delete(id);
+    this.pushLog(session, 'Signed off.');
+    this.setState(session, 'celebrating', 'Signed off');
+
+    this.adapter.setTimer(() => {
+      if (!this.sessions.some((candidate) => candidate.id === id)) {
+        return;
+      }
+      if (note !== undefined) {
+        try {
+          this.startNextQueued(note.roomId);
+        } catch (error) {
+          this.adapter.post({ type: 'effect:toast', text: reasonFor(error) });
+        }
+      }
+      this.changeSession(id, (departing) => this.setState(departing, 'departing', 'Leaving'));
+      this.adapter.setTimer(() => {
+        this.removeSession(id);
+        this.emit();
+      }, DEPART_MS);
+    }, CELEBRATE_MS);
+  }
+
+  /** Adds the time from the finished card to the sign-off to the focus stats. */
+  private recordReturnToCode(sessionId: string): void {
+    const finished = this.doneAt.get(sessionId);
+    if (finished === undefined) {
+      return;
+    }
+    const elapsed = Math.max(0, this.adapter.now() - finished);
+    this.stats = {
+      ...this.stats,
+      returnToCodeMs: [...this.stats.returnToCodeMs, elapsed].slice(-MAX_RETURN_SAMPLES),
+    };
+    this.saveStats();
   }
 
   /**
@@ -980,7 +1097,9 @@ export class StudioCore {
     try {
       handle = demo
         ? this.launchDemo(session)
-        : this.adapter.startRunner(session, note, this.hooksFor(session.id), room);
+        : this.adapter.startRunner(session, note, this.hooksFor(session.id), room, () =>
+            this.prepareReview(session, 'memory'),
+          );
     } catch (error) {
       this.removeSession(session.id);
       throw error;
@@ -988,6 +1107,14 @@ export class StudioCore {
     this.handles.set(session.id, handle);
     note.state = 'started';
     note.sessionId = session.id;
+    if (note.handoffFrom !== undefined) {
+      this.adapter.post({
+        type: 'effect:handoff',
+        roomId: note.roomId,
+        fromSessionId: note.handoffFrom,
+        toSessionId: session.id,
+      });
+    }
     return true;
   }
 
@@ -1020,6 +1147,11 @@ export class StudioCore {
     }
     this.handles.get(sessionId)?.cancel();
     this.handles.delete(sessionId);
+    this.doneAt.delete(sessionId);
+    this.reviewRuns.delete(sessionId);
+    this.leaving.delete(sessionId);
+    this.pendingHandoff.delete(sessionId);
+    this.adapter.review?.release(sessionId);
   }
 
   /**
@@ -1243,7 +1375,7 @@ export class StudioCore {
     const raw = note?.title ?? session.task;
     const task = raw.length > 60 ? `${raw.slice(0, 59)}\u2026` : raw;
     const action =
-      approval === undefined ? undefined : (approval.action ?? `run ${approval.command}`);
+      approval === undefined ? undefined : plainText(approval.action ?? `run ${approval.command}`);
     const text =
       kind === 'done'
         ? `${name} has finished '${task}'`
@@ -1290,18 +1422,41 @@ export class StudioCore {
       this.signOffNote(note.id);
       return;
     }
+    if (this.leaving.has(session.id)) {
+      throw new UserError('This agent is already signed off.');
+    }
     if (isStillWorking(session.state)) {
       throw new UserError('This agent is still working. Sign off when it is done.');
     }
-    if (session.roomId !== null) {
-      this.recordCompleted(session.roomId);
+    this.completeSession(session, undefined);
+  }
+
+  /** Puts a finished agent in review: it stays seated and can take follow-ups. */
+  private keepSession(sessionId: unknown): void {
+    const session = this.requireSession(sessionId);
+    this.requireSettled(session);
+    this.dropNotifications(session.id, ['done', 'error']);
+    if (session.state !== 'in-review') {
+      this.setState(session, 'in-review', 'In review');
     }
-    this.removeSession(session.id);
+  }
+
+  /** Throws a UserError for an agent that still works or has been signed off. */
+  private requireSettled(session: Session): void {
+    if (this.leaving.has(session.id)) {
+      throw new UserError('This agent is already signed off.');
+    }
+    if (isStillWorking(session.state)) {
+      throw new UserError('This agent is still working. Try again when it is done.');
+    }
   }
 
   /** Sends a follow-up to the agent's runner, which resumes its session. A demo agent only logs it. */
   private followUp(sessionId: unknown, text: unknown): void {
     const session = this.requireSession(sessionId);
+    if (this.leaving.has(session.id)) {
+      throw new UserError('This agent is already signed off.');
+    }
     const line = typeof text === 'string' ? text.trim() : '';
     if (line === '') {
       throw new UserError('Write a follow-up first.');
@@ -1315,6 +1470,357 @@ export class StudioCore {
     handle.followUp(line);
     this.dropNotifications(session.id, ['done', 'error']);
     this.pushLog(session, `You: ${line}`);
+  }
+
+  // ---- Review: baselines, the diff, Undo and the Build to Review handoff.
+
+  /** The room a session works in, as the host needs to know it. A session with no room counts as (root). */
+  private scopeOf(session: Session): ReviewScope {
+    const room = this.rooms.find((candidate) => candidate.id === session.roomId);
+    if (room !== undefined && !room.isRoot) {
+      return { folder: room.folder, otherFolders: [] };
+    }
+    return { folder: '', otherFolders: this.rooms.filter((other) => !other.isRoot).map((other) => other.folder) };
+  }
+
+  /**
+   * Starts a run or a turn for review: the last turn's changes are cleared, and the host takes
+   * its baselines. Resolves when they are taken. A new run of a finished agent shows as thinking at once.
+   */
+  private prepareReview(session: Session, source: 'memory' | 'hook', hookSessionId?: string): Promise<void> {
+    this.reviewRuns.set(session.id, (this.reviewRuns.get(session.id) ?? 0) + 1);
+    this.pendingHandoff.delete(session.id);
+    delete session.review;
+    session.diff = {};
+    session.touched = [];
+    if (source === 'memory' && session.state !== 'spawning') {
+      this.setState(session, 'thinking', toolStatusLine('thinking'));
+      this.dropNotifications(session.id, ['done', 'error']);
+    }
+    this.emit();
+    const host = this.adapter.review;
+    if (host === undefined || session.runner === 'demo') {
+      return Promise.resolve();
+    }
+    return host
+      .begin({ sessionId: session.id, scope: this.scopeOf(session), source, hookSessionId })
+      .catch(() => undefined);
+  }
+
+  /** Runs when a session has just finished or hit a snag: reads what it changed. */
+  private settled(session: Session): void {
+    if (session.state === 'done') {
+      this.doneAt.set(session.id, this.adapter.now());
+    }
+    if (session.runner === 'demo') {
+      this.applyCollected(session, this.demoReview(session));
+      return;
+    }
+    const host = this.adapter.review;
+    if (host === undefined) {
+      return;
+    }
+    const id = session.id;
+    const run = (this.reviewRuns.get(id) ?? 0) + 1;
+    this.reviewRuns.set(id, run);
+    session.review = { collecting: true, files: [], undoable: false, undoNote: '', undone: false };
+    const touched = [...session.touched];
+    const scope = this.scopeOf(session);
+    this.runAsync(async () => {
+      let result: ReviewCollected;
+      try {
+        result = await host.collect(id, touched, scope);
+      } catch {
+        result = { files: [], undoable: false, undoNote: 'The changes could not be read, so Undo is off.' };
+      }
+      const live = this.sessions.find((candidate) => candidate.id === id);
+      if (live !== undefined && this.reviewRuns.get(id) === run) {
+        this.applyCollected(live, result);
+      }
+    });
+  }
+
+  /** Stores what the host found, fills in the per-file counts and runs a handoff that was waiting. */
+  private applyCollected(session: Session, result: ReviewCollected): void {
+    session.review = {
+      collecting: false,
+      files: result.files,
+      undoable: result.undoable,
+      undoNote: result.undoNote,
+      undone: false,
+    };
+    session.diff = {};
+    for (const file of result.files) {
+      if (file.counted) {
+        session.diff[file.path] = { added: file.added, removed: file.removed };
+      }
+      if (!session.touched.includes(file.path)) {
+        session.touched.push(file.path);
+      }
+    }
+    if (this.pendingHandoff.delete(session.id) && session.state === 'done') {
+      this.autoHandoff(session.id);
+    }
+  }
+
+  /** A demo agent has no real files. Its fake diff counts become a review that Undo only pretends to undo. */
+  private demoReview(session: Session): ReviewCollected {
+    const files: ChangedFile[] = Object.entries(session.diff).map(([path, stat]) => ({
+      path,
+      kind: stat.removed === 0 ? 'created' : 'modified',
+      added: stat.added,
+      removed: stat.removed,
+      counted: true,
+      binary: false,
+      restorable: true,
+    }));
+    return {
+      files,
+      undoable: files.length > 0,
+      undoNote: files.length > 0 ? 'This is a demo agent, so Undo only pretends.' : '',
+    };
+  }
+
+  /** Opens the diff of one file, or of the first changed file. With none, the host opens a short summary. */
+  private openDiff(sessionId: unknown, path: unknown): void {
+    const session = this.requireSession(sessionId);
+    if (path !== undefined && typeof path !== 'string') {
+      throw new UserError('That file path is not valid.');
+    }
+    if (session.review?.collecting) {
+      throw new UserError('The changes are still being read. Try again in a moment.');
+    }
+    const files = session.review?.files ?? [];
+    if (path !== undefined && !files.some((file) => file.path === path)) {
+      throw new UserError('That file is not in this agent\u2019s changes.');
+    }
+    const host = this.adapter.review;
+    if (host === undefined) {
+      const lines = files.map((file) => `${file.path} +${file.added} \u2212${file.removed}`).join(', ');
+      this.toast(
+        files.length === 0
+          ? 'No files changed. In VS Code this opens a short summary.'
+          : `In VS Code this opens a diff beside the panel. Changes: ${lines}.`,
+      );
+      return;
+    }
+    this.runAsync(async () => {
+      const line = await host.openDiff(session.id, files, path);
+      if (line !== '') {
+        this.toast(line);
+      }
+    });
+  }
+
+  /** Undoes a finished agent's changes. The dossier asks for a second click first. */
+  private undoSession(sessionId: unknown): void {
+    const session = this.requireSession(sessionId);
+    this.requireSettled(session);
+    const review = session.review;
+    if (review === undefined || review.collecting) {
+      throw new UserError('The changes are still being read. Try again in a moment.');
+    }
+    if (review.undone) {
+      throw new UserError('This agent\u2019s changes were already undone.');
+    }
+    if (!review.undoable) {
+      throw new UserError(review.undoNote !== '' ? review.undoNote : 'There is nothing to undo.');
+    }
+    if (this.undoing.has(session.id)) {
+      throw new UserError('Undo is already running.');
+    }
+    const id = session.id;
+    const files = review.files.map((file) => ({ ...file }));
+    const host = this.adapter.review;
+    this.undoing.add(id);
+    this.runAsync(async () => {
+      try {
+        const report: UndoReport =
+          host === undefined || session.runner === 'demo'
+            ? {
+                restored: files.filter((file) => file.kind !== 'created').map((file) => file.path),
+                removed: files.filter((file) => file.kind === 'created').map((file) => file.path),
+                failed: [],
+              }
+            : await host.undo(id, files);
+        const live = this.sessions.find((candidate) => candidate.id === id);
+        if (live !== undefined) {
+          this.applyUndo(live, files, report);
+        }
+      } finally {
+        this.undoing.delete(id);
+      }
+    });
+  }
+
+  /** Marks each file as undone or not, writes the dossier line, shows the toast and counts the undo. */
+  private applyUndo(session: Session, files: ChangedFile[], report: UndoReport): void {
+    const done = new Set([...report.restored, ...report.removed]);
+    const reasons = new Map(report.failed.map((entry) => [entry.path, entry.reason]));
+    const marked = files.map((file) => {
+      const next: ChangedFile = { ...file };
+      if (done.has(file.path)) {
+        next.undone = true;
+        delete next.reason;
+      } else {
+        next.undone = false;
+        next.reason = reasons.get(file.path) ?? file.reason ?? 'it was not undone';
+      }
+      return next;
+    });
+    const failed = marked.filter((file) => file.undone === false);
+    const parts: string[] = [];
+    if (report.restored.length > 0) {
+      parts.push(`restored ${report.restored.length} ${report.restored.length === 1 ? 'file' : 'files'}`);
+    }
+    if (report.removed.length > 0) {
+      parts.push(`removed ${report.removed.length} created ${report.removed.length === 1 ? 'file' : 'files'}`);
+    }
+    let line = `Undo: ${parts.length > 0 ? parts.join(', ') : 'nothing was changed'}.`;
+    if (failed.length > 0) {
+      const named = failed.slice(0, 3).map((file) => `${file.path} (${file.reason})`).join('; ');
+      const more = failed.length > 3 ? `; and ${failed.length - 3} more` : '';
+      line += ` Could not undo ${named}${more}.`;
+    }
+    session.review = {
+      collecting: false,
+      files: marked,
+      undoable: false,
+      undoNote: failed.length > 0 ? line : '',
+      undone: true,
+    };
+    this.pushLog(session, line);
+    this.toast(line);
+    if (done.size > 0) {
+      this.stats = { ...this.stats, undos: this.stats.undos + 1 };
+      this.saveStats();
+    }
+  }
+
+  /** The Hand to reviewer button, and the automatic handoff after a successful builder. Once per builder. */
+  private startHandoff(session: Session, auto: boolean): void {
+    const refuse = (message: string): void => {
+      if (!auto) {
+        throw new UserError(message);
+      }
+    };
+    if (session.handedOff === true) {
+      return refuse('A reviewer already has this one.');
+    }
+    if (this.leaving.has(session.id)) {
+      return refuse('This agent is already signed off.');
+    }
+    if (session.state !== 'done' && session.state !== 'in-review') {
+      return refuse('Hand over once the agent has finished.');
+    }
+    if (session.roomId === null) {
+      return refuse('This agent has no room for a reviewer to join.');
+    }
+    session.handedOff = true;
+    this.runAsync(async () => {
+      let note: Note;
+      try {
+        note = await this.makeReviewerNote(session);
+      } catch (error) {
+        // No note was made, so the builder may try again.
+        session.handedOff = false;
+        throw error;
+      }
+      this.startNote(note);
+    });
+  }
+
+  /** The automatic handoff, 900 ms after a successful builder. Waits while its changes are read. */
+  private autoHandoff(sessionId: string): void {
+    const session = this.sessions.find((candidate) => candidate.id === sessionId);
+    if (session === undefined || session.state !== 'done') {
+      return;
+    }
+    if (session.review?.collecting) {
+      this.pendingHandoff.add(sessionId);
+      return;
+    }
+    try {
+      this.startHandoff(session, true);
+    } catch (error) {
+      this.toast(reasonFor(error));
+    }
+  }
+
+  /**
+   * Makes the reviewer's note: "Review: <task>" in the builder's room, run by the same engine
+   * with the chosen persona. Writes .kiro/agents/semantic_reviewer.json first when it is missing.
+   * The note is queued and counted as a handoff.
+   */
+  private async makeReviewerNote(session: Session): Promise<Note> {
+    const builderNote = this.notes.find((candidate) => candidate.sessionId === session.id);
+    const roomId = session.roomId as string;
+    const engine: Engine = builderNote?.engine ?? (session.runner === 'demo' ? 'demo' : 'kiro-cli');
+    const reviewer = builderNote?.reviewer || DEFAULT_REVIEWER;
+
+    if (reviewer === DEFAULT_REVIEWER && engine === 'kiro-cli' && this.kiroCli.available) {
+      const wrote = (await this.adapter.ensureReviewerAgent?.()) ?? false;
+      if (wrote) {
+        this.toast('Added .kiro/agents/semantic_reviewer.json to this workspace for the reviewer.');
+        try {
+          this.personas = (await this.adapter.listPersonas?.()) ?? this.personas;
+        } catch {
+          // The persona list refreshes the next time the task board opens.
+        }
+      }
+    }
+    if (!this.sessions.some((candidate) => candidate.id === session.id)) {
+      throw new UserError('That agent is gone.');
+    }
+
+    const task = builderNote?.title ?? session.task;
+    this.noteCount += 1;
+    const note: Note = {
+      id: `note-${this.noteCount}`,
+      roomId,
+      title: `Review: ${task}`.slice(0, REVIEW_TITLE_MAX),
+      prompt: this.reviewPrompt(session, builderNote),
+      state: 'queued',
+      overdrive: false,
+      engine,
+      mode: 'default',
+      persona: reviewer,
+      review: false,
+      reviewer,
+      createdAt: this.adapter.now(),
+      handoffFrom: session.id,
+    };
+    this.notes.push(note);
+    this.stats = { ...this.stats, handoffs: this.stats.handoffs + 1 };
+    this.saveStats();
+    return note;
+  }
+
+  /** What the reviewer is asked: the builder's task, the files it changed and its own summary. */
+  private reviewPrompt(session: Session, builderNote: Note | undefined): string {
+    const task = (builderNote?.prompt ?? session.task).trim();
+    const files = session.review?.files ?? [];
+    const listed =
+      files.length === 0
+        ? 'No changed files were recorded. Look in the room folder for what the builder did.'
+        : files
+            .map((file) => {
+              const counts = file.counted && !file.binary ? `, +${file.added} \u2212${file.removed}` : '';
+              return `- ${file.path} (${file.kind}${counts})`;
+            })
+            .join('\n');
+    const report = plainText(session.log[session.log.length - 1] || session.statusLine || '').trim();
+    const summary = report.length > REVIEW_SUMMARY_MAX ? `${report.slice(0, REVIEW_SUMMARY_MAX - 1)}\u2026` : report;
+    return [
+      "Review the changes the builder just made. Read every changed file, and don't edit anything.",
+      '',
+      `The builder's task: ${task}`,
+      '',
+      `Files the builder changed (${files.length}):`,
+      listed,
+      '',
+      `The builder's own summary: ${summary === '' ? '(none)' : summary}`,
+    ].join('\n');
   }
 
   // ---- 3.2 Sessions. The protocol has no session message, so this code is not reached from
@@ -1379,6 +1885,11 @@ export class StudioCore {
         }
         this.denyAll(session.id);
         this.setState(session, 'done', summary);
+        // A builder whose note asked for Build to Review calls its reviewer shortly after it succeeds.
+        const note = this.notes.find((candidate) => candidate.sessionId === session.id);
+        if (note?.review === true && note.handoffFrom === undefined) {
+          this.adapter.setTimer(() => this.autoHandoff(session.id), HANDOFF_DELAY_MS);
+        }
       }),
       fail: (message) => change((session) => {
         this.pushLog(session, message);
@@ -1399,12 +1910,16 @@ export class StudioCore {
       queue[0].priorState = state;
       return;
     }
+    const before = session.state;
     session.state = state;
     if (statusLine !== undefined) {
       session.statusLine = statusLine;
     }
     if (state !== 'waiting-approval') {
       delete session.pendingApproval;
+    }
+    if (state !== before && (state === 'done' || state === 'error-recovery')) {
+      this.settled(session);
     }
   }
 

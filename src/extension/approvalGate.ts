@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runtimeFolder } from '../shared/runtimeKey';
-import { nameOf } from '../shared/roomText';
+import { nameOf, plainText } from '../shared/roomText';
 import type { Snapshot } from '../shared/types';
 
 /** Request ids come from the event log, so they are checked before they become file names. */
@@ -71,7 +71,7 @@ export class ApprovalNotifier {
         continue;
       }
       this.shown.set(session.id, requestId);
-      const action = approval.action ?? `run ${approval.command}`;
+      const action = plainText(approval.action ?? `run ${approval.command}`);
       const text = `${nameOf(session.id)} asks to ${action}`;
       void vscode.window
         .showWarningMessage(text, 'Approve', 'Deny', 'Open')

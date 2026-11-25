@@ -111,6 +111,11 @@ export function App() {
         openDossier(message.sessionId);
         return;
       }
+      if (message.type === 'effect:handoff') {
+        world.current?.handoff(message.fromSessionId, message.toSessionId);
+        setEffects((previous) => [...previous, `golden note from ${message.fromSessionId} to ${message.toSessionId}`].slice(-EFFECT_LOG_LENGTH));
+        return;
+      }
       if (message.type === 'effect:toast') {
         toast(message.text);
       }

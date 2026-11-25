@@ -2,7 +2,7 @@
 // show, newest on top. They never hide on their own. Later dismisses a card.
 
 import { send } from '../bridge';
-import { nameOf } from '../../shared/roomText';
+import { nameOf, plainText } from '../../shared/roomText';
 import type { Notification, PendingApproval, Snapshot } from '../../shared/types';
 import { Seal } from './glyphs';
 import { formatAgo, useNow } from './hooks';
@@ -11,8 +11,8 @@ const MAX_VISIBLE = 2;
 
 /** The request text of an approval card: its action, or "run <command>" for demo approvals. */
 function approvalText(pending: PendingApproval | undefined, card: Notification): string {
-  if (pending !== undefined) return pending.action ?? `run ${pending.command}`;
-  return card.action ?? 'continue';
+  if (pending !== undefined) return plainText(pending.action ?? `run ${pending.command}`);
+  return plainText(card.action ?? 'continue');
 }
 
 interface CallingCardsProps {

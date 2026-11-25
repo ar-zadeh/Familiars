@@ -185,6 +185,11 @@ export interface KiroRunnerOptions {
   trustAllTools: boolean;
   /** Shows a warning toast. */
   notify(text: string): void;
+  /**
+   * Runs before each launch and each follow-up, so the core can take its baselines. The run
+   * starts when it resolves, also when the baselines could not be taken.
+   */
+  prepare?: () => Promise<void>;
 }
 
 /** A workspace-relative path with forward slashes, or the absolute path when it is outside the root. */
@@ -210,6 +215,8 @@ export function startKiroCliRunner(
   let stopped = false;
   /** True from the moment a run reports its end until the next run starts. The process may still be closing. */
   let runEnded = false;
+  /** True while the baselines are taken, between a request to run and the launch. */
+  let preparing = false;
   /** Bumped for each process, so late events of an older process are ignored. */
   let generation = 0;
   let timers: Array<ReturnType<typeof setTimeout>> = [];
@@ -456,6 +463,18 @@ export function startKiroCliRunner(
     });
   };
 
+  /** Takes the baselines, then launches. A run that was stopped meanwhile never starts. */
+  const prepareAndLaunch = (args: string[], intro: boolean): void => {
+    preparing = true;
+    const ready = options.prepare ? options.prepare().catch(() => undefined) : Promise.resolve();
+    void ready.then(() => {
+      preparing = false;
+      if (!stopped) {
+        launch(args, intro);
+      }
+    });
+  };
+
   // ---- Start ----
   const gateMissing = !options.trustAllTools && !isApprovalGateInstalled(options.root);
   if (gateMissing) {
@@ -463,7 +482,7 @@ export function startKiroCliRunner(
     options.notify(warning);
     hooks.log(warning);
   }
-  launch(
+  prepareAndLaunch(
     buildArgs({
       trustAllTools: options.trustAllTools,
       mode: note.mode,
@@ -490,7 +509,7 @@ export function startKiroCliRunner(
       if (stopped) {
         throw new UserError('That agent was stopped.');
       }
-      if (child && !runEnded) {
+      if (preparing || (child && !runEnded)) {
         throw new UserError('The agent is still working. Send the follow-up when it is done.');
       }
       if (kiroSessionId === undefined) {
@@ -505,16 +524,18 @@ export function startKiroCliRunner(
       });
       const closing = child;
       if (closing === undefined) {
-        launch(args, false);
+        prepareAndLaunch(args, false);
         return;
       }
       // The last run has reported its end but its process is still closing. Wait for it, so two
       // processes never hold one session.
       shown = undefined;
       show('thinking', toolStatusLine('thinking'));
+      preparing = true;
       closing.once('close', () => {
+        preparing = false;
         if (!stopped) {
-          launch(args, false);
+          prepareAndLaunch(args, false);
         }
       });
     },

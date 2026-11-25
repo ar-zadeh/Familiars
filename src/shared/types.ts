@@ -1,6 +1,8 @@
 // Plain data models shared by the studio core, the extension host and the browser preview.
 // No vscode, DOM or node: imports belong in this folder.
 
+import type { ReviewInfo } from './review';
+
 export type Runner = 'kiro-cli' | 'kiro-hook' | 'demo';
 
 export type SessionState =
@@ -57,12 +59,16 @@ export interface Note {
   mode: NoteMode;
   /** Name of an agent persona from .kiro/agents. Empty for the default agent. */
   persona: string;
-  /** True asks for a reviewer to join the builder when it finishes. The handoff comes later. */
+  /** True asks for a reviewer to join the builder when it finishes. */
   review: boolean;
   /** The reviewer persona for a Build to Review handoff. */
   reviewer: string;
   createdAt: number;
   sessionId?: string;
+  /** Set on a reviewer note: the builder session it reviews. */
+  handoffFrom?: string;
+  /** The spec task this note came from, so sign-off can tick it. Set by the spec feature. */
+  specTask?: { spec: string; taskId: string };
 }
 
 export interface DiffStat {
@@ -95,6 +101,10 @@ export interface Session {
   /** Context window used, 0 to 100. Set only by a real kiro-cli run. */
   contextPercent?: number;
   pendingApproval?: PendingApproval;
+  /** The files this session changed. Set when it finishes, and cleared when a new turn starts. */
+  review?: ReviewInfo;
+  /** True once a reviewer was called for this builder. A builder gets one. */
+  handedOff?: boolean;
 }
 
 export interface FocusStats {

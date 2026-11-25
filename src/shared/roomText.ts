@@ -59,3 +59,8 @@ export function sessionLabel(status: RoomStatus): string {
 export function workingCount(snapshot: Snapshot): number {
   return snapshot.sessions.filter((session) => isStillWorking(session.state)).length;
 }
+
+/** Text for a card or the dossier: the backticks that mark code in a status line are dropped. */
+export function plainText(text: string): string {
+  return text.replace(/`/g, '');
+}

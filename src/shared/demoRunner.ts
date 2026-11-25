@@ -20,7 +20,8 @@ interface DemoFile {
 
 /** Fixed fake diff counts, so every demo run reports the same numbers. */
 const LANTERN_FILE: DemoFile = { path: 'src/lantern.ts', added: 18, removed: 4 };
-const NOTES_FILE: DemoFile = { path: 'docs/notes.md', added: 7, removed: 2 };
+/** Nothing removed makes it a created file in the dossier. */
+const NOTES_FILE: DemoFile = { path: 'docs/notes.md', added: 7, removed: 0 };
 const DEMO_FILES: readonly DemoFile[] = [LANTERN_FILE, NOTES_FILE];
 
 const COMMAND = 'npm test';

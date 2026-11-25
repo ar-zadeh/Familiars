@@ -36,7 +36,8 @@ export type WebviewToHost =
   | { type: 'session:keep'; sessionId: string }
   | { type: 'session:followup'; sessionId: string; text: string }
   | { type: 'session:handoff'; sessionId: string }
-  | { type: 'review:diff'; sessionId: string }
+  /** Opens the diff of one file, or of the first changed file when path is left out. */
+  | { type: 'review:diff'; sessionId: string; path?: string }
   | { type: 'review:undo'; sessionId: string }
   | { type: 'file:open'; path: string }
   | { type: 'hooks:connect' }
@@ -48,6 +49,8 @@ export type WebviewToHost =
 export type HostToWebview =
   | { type: 'state:snapshot'; state: Snapshot }
   | { type: 'effect:bell'; roomId: string }
+  /** A golden note slides from the builder's seat to the reviewer's seat. */
+  | { type: 'effect:handoff'; roomId: string; fromSessionId: string; toSessionId: string }
   | { type: 'effect:focus-room'; roomId: string }
   | { type: 'effect:open-dossier'; sessionId: string }
   | { type: 'effect:toast'; text: string };

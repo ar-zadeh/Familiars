@@ -1457,3 +1457,66 @@ select.input option {
     animation: none;
   }
 }
+
+.file-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.file-name {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: line-through;
+  overflow-wrap: anywhere;
+}
+
+.file-kind {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.file-binary {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.file-diff {
+  flex: none;
+  padding: 0 2px;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--brass);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--hair-strong);
+  cursor: pointer;
+}
+
+.file-diff:hover {
+  color: var(--candle);
+  border-bottom-color: var(--candle);
+}
+
+.file-reason {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--rose);
+}
+
+.files li {
+  flex-wrap: wrap;
+}
+
+.dossier-note {
+  color: var(--bone-2);
+}

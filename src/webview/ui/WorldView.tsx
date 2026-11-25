@@ -13,6 +13,8 @@ export interface WorldHandle {
   /** Leaves room focus. Returns false when the camera was not framing a room. */
   back(): boolean;
   setModal(open: boolean): void;
+  /** A golden note slides from the builder's seat to the reviewer's seat. */
+  handoff(fromSessionId: string, toSessionId: string): void;
 }
 
 interface WorldViewProps {
@@ -46,6 +48,7 @@ export const WorldView = memo(function WorldView({ snapshot, toast, onInteract, 
       visit: (sessionId) => world.visit(sessionId),
       back: () => world.back(),
       setModal: (open) => world.setModal(open),
+      handoff: (from, to) => world.handoff(from, to),
     };
     return () => {
       handle.current = null;

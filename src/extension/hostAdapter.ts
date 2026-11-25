@@ -3,15 +3,20 @@
 
 import * as vscode from 'vscode';
 import * as path from 'node:path';
+import { promises as fsp } from 'node:fs';
 import { UserError } from '../shared/studioCore';
 import type { Adapter, RunnerHandle } from '../shared/studioCore';
 import type { BridgeEvent } from '../shared/hookEvents';
 import type { HostToWebview } from '../shared/protocol';
 import type { Config, EngineInfo } from '../shared/types';
+import { runtimeFolder } from '../shared/runtimeKey';
 import { listPersonas, probeKiroCli, startKiroCliRunner } from './kiroCliRunner';
 import * as approvalGate from './approvalGate';
 import * as installer from './hooks/installer';
 import type { HookRuntime } from './hooks/runtime';
+import { ReviewStore } from './reviewStore';
+import { VsCodeReviewHost } from './reviewHost';
+import reviewerAgent from './agents/semantic_reviewer.json';
 
 /** The Adapter the extension host gives the core, plus a way to connect the open panel and the hook runtime. */
 export interface HostAdapter extends Adapter {
@@ -70,8 +75,14 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
   let panelPost: ((message: HostToWebview) => void) | undefined;
   let hookRuntime: HookRuntime | undefined;
   const hookListeners = new Set<(event: BridgeEvent) => void>();
+  const review = new VsCodeReviewHost(
+    new ReviewStore(() => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, runtimeFolder),
+  );
+  context.subscriptions.push(review);
 
   return {
+    review,
+
     post(message: HostToWebview): void {
       panelPost?.(message);
     },
@@ -126,7 +137,7 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
       }
     },
 
-    startRunner(session, note, hooks, room): RunnerHandle {
+    startRunner(session, note, hooks, room, prepare): RunnerHandle {
       const config = readConfig();
       return startKiroCliRunner(session, note, hooks, {
         cliPath: config.kiroCliPath?.trim() || 'kiro-cli',
@@ -135,6 +146,7 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
         room,
         trustAllTools: config.trustAllTools ?? true,
         notify: (text) => panelPost?.({ type: 'effect:toast', text }),
+        prepare,
       });
     },
 
@@ -144,6 +156,26 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
 
     async listPersonas(): Promise<string[]> {
       return listPersonas(firstWorkspaceFolder().uri.fsPath);
+    },
+
+    async ensureReviewerAgent(): Promise<boolean> {
+      if (!vscode.workspace.isTrusted) {
+        throw new UserError('Trust this workspace so Kiro Familiars can add the reviewer agent.');
+      }
+      const dir = path.join(firstWorkspaceFolder().uri.fsPath, '.kiro', 'agents');
+      try {
+        await fsp.mkdir(dir, { recursive: true });
+        // Flag wx: an existing file is never overwritten.
+        await fsp.writeFile(path.join(dir, 'semantic_reviewer.json'), `${JSON.stringify(reviewerAgent, null, 2)}\n`, {
+          flag: 'wx',
+        });
+        return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+          return false;
+        }
+        throw new UserError('Could not write .kiro/agents/semantic_reviewer.json.');
+      }
     },
 
     config(): Partial<Config> {

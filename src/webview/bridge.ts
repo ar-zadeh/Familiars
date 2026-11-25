@@ -14,6 +14,7 @@ interface VsCodeApi {
 const HOST_MESSAGE_TYPES: Record<HostToWebview['type'], true> = {
   'state:snapshot': true,
   'effect:bell': true,
+  'effect:handoff': true,
   'effect:focus-room': true,
   'effect:open-dossier': true,
   'effect:toast': true,

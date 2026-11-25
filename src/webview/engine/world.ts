@@ -68,6 +68,7 @@ import { LightPool, applyLighting, disposeLighting } from './lighting';
 import { lightSpots, moonShafts, type LightSpot, type MoonShaft } from './lightSpots';
 import { NavGrid } from './nav';
 import { Particles } from './particles';
+import { HANDOFF_PATIENCE, HANDOFF_SECONDS, drawGoldenNote, newHandoff, notePosition, type Handoff } from './handoff';
 import { contextFill, sessionsInRoom } from './placement';
 import { THEME_STYLES } from './palette';
 import type { Ctx } from './primitives';
@@ -149,6 +150,7 @@ export class World {
   private readonly sessionInfo = new Map<string, SessionInfo>();
   private readonly actors = new Map<string, Actor>();
   private readonly emitTimers = new Map<string, number>();
+  private readonly handoffs: Handoff[] = [];
   private doneCursor = -1;
 
   private readonly playerLook: Character = {
@@ -275,6 +277,13 @@ export class World {
     this.modal = open;
     if (open) {
       this.keys.clear();
+    }
+  }
+
+  /** A golden note slides from the builder's seat to the reviewer's seat, once the reviewer has appeared. */
+  handoff(fromSessionId: string, toSessionId: string): void {
+    if (!this.reduced) {
+      this.handoffs.push(newHandoff(fromSessionId, toSessionId));
     }
   }
 
@@ -648,6 +657,7 @@ export class World {
         }
       }
     }
+    this.updateHandoffs(dt);
     this.updatePlayer(dt);
     this.emitHearthEmbers(dt);
     this.particles.update(dt);
@@ -655,6 +665,52 @@ export class World {
 
     this.camera.update(dt, this.player.pos, this.snapCamera);
     this.snapCamera = false;
+  }
+
+  /** The table-top point of a familiar's seat, where the golden note starts or lands. */
+  private seatPoint(sessionId: string): Vec | null {
+    const actor = this.actors.get(sessionId);
+    const seat = actor ? roomLayout(actor.slot).seats[actor.order] : undefined;
+    return seat ? seat.laptop : null;
+  }
+
+  private updateHandoffs(dt: number): void {
+    for (let i = this.handoffs.length - 1; i >= 0; i -= 1) {
+      const h = this.handoffs[i];
+      const from = this.seatPoint(h.from);
+      const to = this.seatPoint(h.to);
+      if (h.age === null) {
+        // The note leaves once the reviewer's hood has lifted.
+        if (from && to && this.actors.get(h.to)?.phase !== 'ghost') {
+          h.age = 0;
+        } else {
+          h.waited += dt;
+          if (h.waited > HANDOFF_PATIENCE) this.handoffs.splice(i, 1);
+        }
+        continue;
+      }
+      h.age += dt;
+      if (!to || h.age >= HANDOFF_SECONDS) {
+        if (to) this.particles.burst(to.x, to.y - 6, 14, '#f2c86f');
+        this.handoffs.splice(i, 1);
+        continue;
+      }
+      h.trail -= dt;
+      if (from && h.trail <= 0) {
+        h.trail = 0.07;
+        const at = notePosition(from, to, h.age / HANDOFF_SECONDS);
+        this.particles.burst(at.x, at.y, 1, '#f2c86f');
+      }
+    }
+  }
+
+  private drawHandoffs(ctx: Ctx): void {
+    for (const h of this.handoffs) {
+      if (h.age === null) continue;
+      const from = this.seatPoint(h.from);
+      const to = this.seatPoint(h.to);
+      if (from && to) drawGoldenNote(ctx, from, to, h.age / HANDOFF_SECONDS);
+    }
   }
 
   /** Embers float up from the hearth. Not under reduced motion. */
@@ -784,6 +840,7 @@ export class World {
     for (const d of drawables) {
       d.draw(ctx);
     }
+    this.drawHandoffs(ctx);
 
     // 5. Mist, flames and particles.
     drawMist(ctx, t, this.mist, still);

@@ -8,7 +8,8 @@ import type { PendingApproval, Runner, Session, Snapshot } from '../../shared/ty
 import { contextFill } from '../engine/placement';
 import { BurningCandle, CloseIcon, Lamp } from './glyphs';
 import { Portrait } from './Portrait';
-import { nameOf, sessionLabel } from '../../shared/roomText';
+import { nameOf, plainText, sessionLabel } from '../../shared/roomText';
+import type { ChangedFile } from '../../shared/review';
 import type { CSSProperties } from 'react';
 
 const RUNNER_LABEL: Record<Runner, string> = {
@@ -20,7 +21,7 @@ const RUNNER_LABEL: Record<Runner, string> = {
 /** The request text of a pending approval: its action, or "run <command>" for demo approvals. */
 function approvalText(pending: PendingApproval | undefined): string {
   if (pending === undefined) return 'continue';
-  return pending.action ?? `run ${pending.command}`;
+  return plainText(pending.action ?? `run ${pending.command}`);
 }
 
 interface DossierProps {
@@ -45,15 +46,19 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
   const waiting = session.state === 'waiting-approval';
   const fill = contextFill(session);
 
-  const files = Object.keys(session.diff);
+  const review = session.review;
+  // A finished session lists what the host found. Before that, the files the agent reported.
+  const changed: ChangedFile[] = review ? review.files : [];
+  const reported = Object.keys(session.diff);
   for (const file of session.touched) {
-    if (!files.includes(file)) files.push(file);
+    if (!reported.includes(file)) reported.push(file);
   }
-  const added = Object.values(session.diff).reduce((sum, d) => sum + d.added, 0);
-  const removed = Object.values(session.diff).reduce((sum, d) => sum + d.removed, 0);
-  const hasDiff = Object.keys(session.diff).length > 0;
-  const report = session.log.length > 0 ? session.log[session.log.length - 1] : session.statusLine;
-
+  const fileCount = review ? changed.length : reported.length;
+  const counted = review ? changed.filter((file) => file.counted) : [];
+  const added = review ? counted.reduce((sum, file) => sum + file.added, 0) : Object.values(session.diff).reduce((sum, d) => sum + d.added, 0);
+  const removed = review ? counted.reduce((sum, file) => sum + file.removed, 0) : Object.values(session.diff).reduce((sum, d) => sum + d.removed, 0);
+  const collecting = review?.collecting === true;
+  const report = plainText(session.log.length > 0 ? session.log[session.log.length - 1] : session.statusLine);
   return (
     <aside className="dossier ui-layer" role="complementary" aria-label={`Dossier of ${name}`}>
       <header className="dossier-head">
@@ -91,48 +96,61 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
 
         <section className="dossier-section">
           <h3 className="section-label">Changes</h3>
-          {files.length === 0 ? (
-            <p className="dossier-small">No changes yet.</p>
+          {collecting ? (
+            <p className="dossier-small">Reading what changed&hellip;</p>
+          ) : fileCount === 0 ? (
+            <p className="dossier-small">{review ? 'No files changed.' : 'No changes yet.'}</p>
           ) : (
             <p className="dossier-big">
               <span className="plus">+{added}</span> / <span className="minus">&minus;{removed}</span>
               <span className="dossier-across">
                 {' '}
-                across {files.length} {files.length === 1 ? 'file' : 'files'}
+                across {fileCount} {fileCount === 1 ? 'file' : 'files'}
               </span>
             </p>
           )}
+          {review?.undone ? <p className="dossier-small">Undone.</p> : null}
+          {review && review.undoNote !== '' ? <p className="dossier-small dossier-note">{plainText(review.undoNote)}</p> : null}
           <div className="dossier-buttons">
-            <button type="button" className="button-outline" disabled={!hasDiff} onClick={() => send({ type: 'review:diff', sessionId: session.id })}>
+            <button
+              type="button"
+              className="button-outline"
+              disabled={working || collecting}
+              onClick={() => send({ type: 'review:diff', sessionId: session.id })}
+            >
               Open diff
             </button>
-            <UndoButton disabled={!hasDiff} onConfirm={() => send({ type: 'review:undo', sessionId: session.id })} />
+            <UndoButton
+              disabled={working || !review || !review.undoable}
+              onConfirm={() => send({ type: 'review:undo', sessionId: session.id })}
+            />
           </div>
         </section>
 
-        {files.length > 0 ? (
+        {fileCount > 0 && !collecting ? (
           <section className="dossier-section">
             <h3 className="section-label">Files touched</h3>
             <ul className="files">
-              {files.map((file) => {
-                const stat = session.diff[file];
-                return (
-                  <li key={file}>
-                    <button type="button" className="file-link" onClick={() => send({ type: 'file:open', path: file })} title={`Open ${file}`}>
-                      {file}
-                    </button>
-                    {stat ? (
-                      <span className="file-stat">
-                        <span className="plus">+{stat.added}</span> <span className="minus">&minus;{stat.removed}</span>
-                      </span>
-                    ) : null}
-                  </li>
-                );
-              })}
+              {review
+                ? changed.map((file) => <ChangedRow key={file.path} file={file} sessionId={session.id} />)
+                : reported.map((file) => {
+                    const stat = session.diff[file];
+                    return (
+                      <li key={file}>
+                        <button type="button" className="file-link" onClick={() => send({ type: 'file:open', path: file })} title={`Open ${file}`}>
+                          {file}
+                        </button>
+                        {stat ? (
+                          <span className="file-stat">
+                            <span className="plus">+{stat.added}</span> <span className="minus">&minus;{stat.removed}</span>
+                          </span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
             </ul>
           </section>
         ) : null}
-
         <section className="dossier-section">
           <h3 className="section-label">The agent&rsquo;s report</h3>
           <p className="dossier-report">{report || 'Nothing to report yet.'}</p>
@@ -145,7 +163,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
           ) : (
             <ol className="timeline">
               {session.log.map((line, index) => (
-                <li key={index}>{line}</li>
+                <li key={index}>{plainText(line)}</li>
               ))}
             </ol>
           )}
@@ -176,12 +194,19 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
             <button type="button" className="button-candle" onClick={() => { send({ type: 'session:signoff', sessionId: session.id }); onClose(); }}>
               Approve &amp; sign off
             </button>
-            <button type="button" className="button-outline" onClick={() => send({ type: 'session:handoff', sessionId: session.id })}>
-              Hand to reviewer
+            <button
+              type="button"
+              className="button-outline"
+              disabled={session.handedOff === true}
+              onClick={() => send({ type: 'session:handoff', sessionId: session.id })}
+            >
+              {session.handedOff === true ? 'Handed to reviewer' : 'Hand to reviewer'}
             </button>
-            <button type="button" className="button-ghost" onClick={() => { send({ type: 'session:keep', sessionId: session.id }); onClose(); }}>
-              Keep {name} at the table
-            </button>
+            {session.state !== 'in-review' ? (
+              <button type="button" className="button-ghost" onClick={() => { send({ type: 'session:keep', sessionId: session.id }); onClose(); }}>
+                Keep {name} at the table
+              </button>
+            ) : null}
           </div>
         ) : (
           <div className="dossier-buttons">
@@ -245,5 +270,57 @@ function FollowUp({ sessionId }: { sessionId: Session['id'] }) {
         Send
       </button>
     </form>
+  );
+}
+
+const KIND_WORD: Record<ChangedFile['kind'], string> = {
+  created: 'created',
+  modified: 'modified',
+  deleted: 'deleted',
+};
+
+/** One changed file: its name, what happened to it, its own counts, and a button for its diff. */
+function ChangedRow({ file, sessionId }: { file: ChangedFile; sessionId: string }) {
+  const gone = file.kind === 'deleted';
+  return (
+    <li>
+      <span className="file-main">
+        {gone ? (
+          <span className="file-name">{file.path}</span>
+        ) : (
+          <button type="button" className="file-link" onClick={() => send({ type: 'file:open', path: file.path })} title={`Open ${file.path}`}>
+            {file.path}
+          </button>
+        )}
+        <span className="file-kind">
+          {KIND_WORD[file.kind]}
+          {file.undone === true ? ', undone' : ''}
+        </span>
+      </span>
+      <span className="file-stat">
+        {file.binary ? (
+          <span className="file-binary">binary</span>
+        ) : file.counted ? (
+          <>
+            <span className="plus">+{file.added}</span> <span className="minus">&minus;{file.removed}</span>
+          </>
+        ) : (
+          <span className="file-binary">no count</span>
+        )}
+      </span>
+      <button
+        type="button"
+        className="file-diff"
+        onClick={() => send({ type: 'review:diff', sessionId, path: file.path })}
+        title={`Open the diff of ${file.path}`}
+      >
+        Diff
+      </button>
+      {!file.restorable && file.undone !== true ? (
+        <span className="file-reason">Cannot be restored: {file.reason ?? 'no copy of the original'}.</span>
+      ) : file.undone === false && file.reason ? (
+        <span className="file-reason">Not undone: {file.reason}.</span>
+      ) : null}
+    </li>
   );
 }
