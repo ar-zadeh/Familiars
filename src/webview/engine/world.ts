@@ -5,11 +5,12 @@
 // Frame order, each frame:
 //   1. update (familiars, player, camera, particles)
 //   2. static layers: garden, house shell, furniture
-//   3. mist, room signs, laptops
-//   4. depth-sorted: chairs, familiars, the player
-//   5. flames, particles
-//   6. >>> LIGHTING PASS: applyLighting(...) <<<   (lighting.ts, built in the next step)
-//   7. tags and the use prompt
+//   3. wisps, door lanterns
+//   4. depth-sorted: chairs, familiars, the player, and each room's table with its laptops. A
+//      north-side familiar is drawn before the table, so the table's edge hides its lower half.
+//   5. mist, flames, particles
+//   6. lighting pass: fog, light map, bloom, dust, vignette, grain (lighting.ts)
+//   7. unlit labels on top: plaques, closed-wing notices, name tags and the use prompt
 
 import { generateCharacter, fullName, type Character } from '../../shared/characterGen';
 import { isStillWorking, plaqueText, roomStatus } from '../../shared/status';
@@ -34,6 +35,7 @@ import {
   drawDoorLantern,
   drawGlow,
   drawLaptop,
+  WISPS,
   drawLights,
   drawMist,
   drawNameTag,
@@ -44,6 +46,7 @@ import {
   drawTrinket,
   drawWisps,
   disposeDynamic,
+  wispPosition,
 } from './dynamic';
 import {
   PLAYER_START,
@@ -60,8 +63,9 @@ import {
 } from './geometry';
 import { hitTest, nearestInRange, staticInteractables, type Interactable, type Interaction } from './interactables';
 import { StaticLayers, roomSpecs } from './layers';
-import { applyLighting } from './lighting';
-import { lightSpots, type LightSpot } from './lightSpots';
+import { drawClosedNotice } from './furnitureLayer';
+import { LightPool, applyLighting, disposeLighting } from './lighting';
+import { lightSpots, moonShafts, type LightSpot, type MoonShaft } from './lightSpots';
 import { NavGrid } from './nav';
 import { Particles } from './particles';
 import { contextFill, sessionsInRoom } from './placement';
@@ -78,6 +82,8 @@ const FRAME_MS = 1000 / 30;
 const MAX_PIXELS = 1920 * 1080;
 const LAYER_SCALE = 1.5;
 const PLAYER_SPEED = 118;
+/** How far a familiar on the north side of the table sinks toward it, so the table edge hides its lower half. */
+const SEAT_DROP = 10;
 const CLOSED_WING_MESSAGE = 'This wing is closed \u2014 create a folder to open it.';
 
 const FONT_LOADS = [
@@ -132,8 +138,13 @@ export class World {
 
   private statics: Interactable[] = [];
   private lights: LightSpot[] = [];
+  private shafts: MoonShaft[] = [];
+  private readonly lightPool = new LightPool();
+  private hearthTimer = 0;
+  private staticDrawables: Drawable[] = [];
+  private readonly drawables: Drawable[] = [];
   private readonly roomInfo: RoomInfo[] = SLOTS.map(() => ({ status: 'idle', text: 'QUIET' }));
-  private roomLit: boolean[] = [false, false, false, false];
+  private readonly roomStatuses: RoomStatus[] = ['idle', 'idle', 'idle', 'idle'];
   private readonly roomSessionIds: string[][] = [[], [], [], []];
   private readonly sessionInfo = new Map<string, SessionInfo>();
   private readonly actors = new Map<string, Actor>();
@@ -257,6 +268,9 @@ export class World {
     this.navCache.clear();
     this.particles.clear();
     disposeDynamic();
+    disposeLighting();
+    this.staticDrawables = [];
+    this.drawables.length = 0;
     this.canvas.width = 0;
     this.canvas.height = 0;
   }
@@ -348,6 +362,8 @@ export class World {
     }
     this.statics = staticInteractables(rooms);
     this.lights = lightSpots(this.open);
+    this.shafts = moonShafts(this.open);
+    this.staticDrawables = this.buildStaticDrawables();
   }
 
   private applySessions(snapshot: Snapshot): void {
@@ -371,7 +387,7 @@ export class World {
       const workingHere = inRoom.filter((s) => isStillWorking(s.state)).length;
       const status = roomStatus(inRoom);
       this.roomInfo[room.slot] = { status, text: plaqueText(status, workingHere) };
-      this.roomLit[room.slot] = status !== 'idle';
+      this.roomStatuses[room.slot] = status;
       const layout = roomLayout(room.slot);
       inRoom.forEach((session, order) => {
         seen.add(session.id);
@@ -388,7 +404,7 @@ export class World {
     for (const slot of SLOTS) {
       if (!this.open[slot]) {
         this.roomInfo[slot] = { status: 'idle', text: 'QUIET' };
-        this.roomLit[slot] = false;
+        this.roomStatuses[slot] = 'idle';
       }
     }
     // Sessions that left the snapshot, or lost their room, walk out and fade.
@@ -552,13 +568,14 @@ export class World {
     for (const actor of this.actors.values()) {
       if (actor.phase === 'ghost' || actor.leaving || actor.fade < 0.4) continue;
       const name = actor.look.firstName;
+      const drop = this.seatDrop(actor);
       list.push({
         target: { kind: 'agent', sessionId: actor.id, name },
         label: `Inspect ${name}`,
         at: { x: actor.pos.x, y: actor.pos.y - 10 },
         stand: actor.standAt ?? actor.pos,
-        anchor: { x: actor.pos.x, y: actor.pos.y - 46 },
-        hit: { x: actor.pos.x - 10, y: actor.pos.y - 38, w: 20, h: 42 },
+        anchor: { x: actor.pos.x, y: actor.pos.y - 46 + drop },
+        hit: { x: actor.pos.x - 10, y: actor.pos.y - 38 + drop, w: 20, h: 42 },
       });
     }
     return list;
@@ -600,6 +617,7 @@ export class World {
       }
     }
     this.updatePlayer(dt);
+    this.emitHearthEmbers(dt);
     this.particles.update(dt);
     this.mist += (this.mistTarget - this.mist) * (1 - Math.exp(-dt * 0.8));
 
@@ -607,9 +625,19 @@ export class World {
     this.snapCamera = false;
   }
 
+  /** Embers float up from the hearth. Not under reduced motion. */
+  private emitHearthEmbers(dt: number): void {
+    if (this.reduced) return;
+    this.hearthTimer += dt;
+    if (this.hearthTimer < 0.18) return;
+    this.hearthTimer = 0;
+    this.particles.hearthEmber(700, 184);
+  }
+
   private emitEffects(actor: Actor, dt: number): void {
     if (actor.phase !== 'revealed' || !actor.arrived) return;
     const pose = actorPose(actor);
+    if (pose === 'slump' && this.reduced) return;
     let interval = 0;
     if (pose === 'type') interval = 0.45;
     else if (pose === 'slump') interval = 0.35;
@@ -707,64 +735,102 @@ export class World {
     ctx.drawImage(layers.shell, 0, 0, WORLD_W, WORLD_H);
     ctx.drawImage(layers.furniture, 0, 0, WORLD_W, WORLD_H);
 
-    // 3. Mist, wisps, room signs and laptops.
-    drawMist(ctx, t, this.mist, this.reduced);
-    drawWisps(ctx, t, this.reduced);
-    this.drawRooms(ctx, t);
+    // Under reduced motion every flicker and pulse stands still.
+    const still = this.reduced;
+    const lively = still ? 0 : t;
 
-    // 4. Chairs, familiars and the player, back to front.
-    const drawables = this.collectDrawables();
+    // 3. Wisps and the door lanterns.
+    drawWisps(ctx, t, still);
+    this.drawDoorLanterns(ctx, lively);
+
+    // 4. Chairs, tables, familiars and the player, back to front.
+    const drawables = this.drawables;
+    drawables.length = 0;
+    for (const d of this.staticDrawables) drawables.push(d);
+    this.addMovingDrawables(drawables);
     drawables.sort((a, b) => a.y - b.y);
     for (const d of drawables) {
       d.draw(ctx);
     }
 
-    // 5. Flames and particles.
-    drawLights(ctx, this.lights, this.roomLit, t);
+    // 5. Mist, flames and particles.
+    drawMist(ctx, t, this.mist, still);
+    drawLights(ctx, this.lights, this.roomStatuses, lively);
     this.particles.draw(ctx);
 
-    // 6. LIGHTING PASS. The next step replaces this call with the light map, bloom and fog.
+    // 6. Lighting: fog, light map, bloom, dust, vignette and grain.
+    this.gatherLights();
     applyLighting({
       ctx,
       time: t,
-      viewW: this.viewW,
-      viewH: this.viewH,
-      pixelRatio: dpr,
       camera: { x: cam.x, y: cam.y, zoom: cam.zoom },
       lights: this.lights,
-      roomLit: this.roomLit,
-      mist: this.mist,
+      roomStatus: this.roomStatuses,
+      shafts: this.shafts,
+      dynamic: this.lightPool,
+      reduced: still,
     });
 
-    // 7. Tags and the use prompt.
+    // 7. Labels, drawn last and unlit so they stay readable.
+    this.drawRoomLabels(ctx, lively);
     this.drawTags(ctx);
   }
 
-  private drawRooms(ctx: Ctx, t: number): void {
+  private drawDoorLanterns(ctx: Ctx, t: number): void {
     for (const slot of SLOTS) {
-      const spec = this.specs[slot];
-      if (!spec) continue;
-      const info = this.roomInfo[slot];
-      drawRoomPlaque(ctx, slot, spec.name, info.status, info.text, t);
-      drawDoorLantern(ctx, slot, info.status, t);
-
-      const layout = roomLayout(slot);
-      const ids = this.roomSessionIds[slot];
-      for (const seat of layout.seats) {
-        const id = ids[seat.index];
-        const actor = id ? this.actors.get(id) : undefined;
-        if (!actor) {
-          drawLaptop(ctx, seat, null, t);
-          continue;
-        }
-        const active = actor.phase === 'revealed' && isStillWorking(actor.state);
-        drawLaptop(ctx, seat, { active, fill: this.sessionInfo.get(id)?.fill ?? 0 }, t);
-        drawTrinket(ctx, actor.look.trinket, seat.trinket, t);
+      if (this.specs[slot]) {
+        drawDoorLantern(ctx, slot, this.roomInfo[slot].status, t);
       }
     }
   }
 
-  private collectDrawables(): Drawable[] {
+  /** Brass plaques with their status text, and the notice on a closed wing. */
+  private drawRoomLabels(ctx: Ctx, t: number): void {
+    for (const slot of SLOTS) {
+      const spec = this.specs[slot];
+      if (!spec) {
+        drawClosedNotice(ctx, roomLayout(slot));
+        continue;
+      }
+      const info = this.roomInfo[slot];
+      drawRoomPlaque(ctx, slot, spec.name, info.status, info.text, t);
+    }
+  }
+
+  /**
+   * A room's table, with its laptops and trinkets. The table is already in the furniture layer, so
+   * this copies its far part back over the familiars on the north side. They sit behind it.
+   */
+  private drawTable(ctx: Ctx, slot: Slot): void {
+    const furniture = this.layers?.furniture;
+    const layout = roomLayout(slot);
+    if (furniture) {
+      const s = furniture.width / WORLD_W;
+      const t = layout.table;
+      // Stop short of the table's shadow and legs, which are not part of the cover.
+      const x0 = Math.floor((t.x - 2) * s);
+      const y0 = Math.floor((t.y - 2) * s);
+      const x1 = Math.ceil((t.x + t.w + 2) * s);
+      const y1 = Math.ceil((t.y + t.h - 4) * s);
+      ctx.drawImage(furniture, x0, y0, x1 - x0, y1 - y0, x0 / s, y0 / s, (x1 - x0) / s, (y1 - y0) / s);
+    }
+    const ids = this.roomSessionIds[slot];
+    const t = this.time;
+    for (const seat of layout.seats) {
+      const id = ids[seat.index];
+      const actor = id ? this.actors.get(id) : undefined;
+      if (!actor) {
+        drawLaptop(ctx, seat, null, t);
+        continue;
+      }
+      const active = actor.phase === 'revealed' && isStillWorking(actor.state);
+      drawLaptop(ctx, seat, { active, fill: this.sessionInfo.get(id)?.fill ?? 0 }, t);
+      drawTrinket(ctx, actor.look.trinket, seat.trinket, t);
+    }
+  }
+
+  /** Chairs and tables: everything in the depth-sorted pass that depends only on the rooms. */
+  private buildStaticDrawables(): Drawable[] {
     const list: Drawable[] = [];
     for (const slot of SLOTS) {
       const spec = this.specs[slot];
@@ -779,15 +845,82 @@ export class World {
           list.push({ y: seat.chair.y + 6, draw: (c) => drawChairSeatAndBack(c, seat, colour, 'back') });
         }
       }
+      // After the north sitters (feet at 130) and before the south chairs' seats (at 180).
+      list.push({ y: layout.table.y + 20, draw: (c) => this.drawTable(c, slot) });
     }
-    for (const actor of this.actors.values()) {
-      list.push({ y: actor.pos.y, draw: (c) => this.drawActor(c, actor) });
-    }
-    const player = this.player;
-    list.push({ y: player.pos.y, draw: (c) => this.drawPlayer(c) });
     return list;
   }
 
+  private addMovingDrawables(list: Drawable[]): void {
+    for (const actor of this.actors.values()) {
+      list.push({ y: actor.pos.y, draw: (c) => this.drawActor(c, actor) });
+    }
+    list.push({ y: this.player.pos.y, draw: (c) => this.drawPlayer(c) });
+  }
+
+  /** How far down a seated familiar is drawn: only the north side of the table sinks behind it. */
+  private seatDrop(actor: Actor): number {
+    if (actor.seated <= 0) return 0;
+    return roomLayout(actor.slot).seats[actor.order]?.row === 'north' ? actor.seated * SEAT_DROP : 0;
+  }
+
+  /** Fills the pool with the lights that move or change with state. */
+  private gatherLights(): void {
+    const pool = this.lightPool;
+    pool.reset();
+    const still = this.reduced;
+
+    for (const actor of this.actors.values()) {
+      if (actor.fade <= 0.02) continue;
+      const { x } = actor.pos;
+      const y = actor.pos.y + this.seatDrop(actor);
+      const fade = actor.fade;
+      const clock = actor.clock;
+
+      if (actor.phase === 'ghost') {
+        pool.add(x, y - 17, 75, '#b9aaff', (still ? 0.9 : 0.85 + 0.15 * Math.sin(clock * 2.4)) * fade, 0.6);
+        continue;
+      }
+      if (actor.phase === 'revealing') {
+        const lift = Math.min(1, actor.sinceReveal / REVEAL_SECONDS);
+        pool.add(x, y - 17 - lift * 10, 75 + lift * 15, '#b9aaff', (1 - lift * 0.7) * fade, 0.5);
+      }
+
+      const carry = actorCarry(actor);
+      if (carry === 'lantern-green' || carry === 'lantern-rose') {
+        const hand = actor.facing === 'south' ? 9 : actor.facing === 'north' ? -9 : actor.facing === 'east' ? 6.5 : -6.5;
+        if (carry === 'lantern-green') {
+          pool.add(x + hand, y - 6, 95, '#86e3b4', 0.95 * fade, 0.7);
+        } else {
+          const pulse = still ? 0.85 : 0.75 + 0.25 * Math.sin(clock * 4);
+          pool.add(x + hand, y - 6, 90, '#ff8da2', pulse * fade, 0.7);
+        }
+      }
+      if (actor.phase === 'revealed' && actor.arrived && actorPose(actor) === 'slump') {
+        const flare = still ? 0.8 : 0.78 + 0.12 * Math.sin(clock * 5) + 0.06 * Math.sin(clock * 13);
+        pool.add(x, y - 14, 80, '#e5533d', flare * fade, 0.5);
+      }
+    }
+
+    // A working laptop lights its keys.
+    for (const slot of SLOTS) {
+      if (!this.specs[slot]) continue;
+      const ids = this.roomSessionIds[slot];
+      for (const seat of roomLayout(slot).seats) {
+        const actor = ids[seat.index] ? this.actors.get(ids[seat.index]) : undefined;
+        if (actor && actor.phase === 'revealed' && isStillWorking(actor.state)) {
+          pool.add(seat.laptop.x, seat.laptop.y - 4, 38, '#f2b45a', 0.5 * actor.fade, 0);
+        }
+      }
+    }
+
+    // The keeper's own lantern, and the wisps.
+    pool.add(this.player.pos.x, this.player.pos.y - 9, 70, '#f2b45a', 0.6, 0.2);
+    for (const w of WISPS) {
+      const p = wispPosition(w, this.time, still);
+      pool.add(p.x, p.y, 52, w.colour, 0.6, 0.4);
+    }
+  }
   private figureState(actor: Actor): FigureState {
     return {
       facing: actor.facing,
@@ -813,14 +946,17 @@ export class World {
       return;
     }
 
+    // On the north side of the table the familiar sinks toward it, so the table hides its lower half.
+    ctx.translate(0, this.seatDrop(actor));
+
     const state = this.figureState(actor);
     const carry = state.carry;
     if (carry === 'lantern-green' || carry === 'lantern-rose') {
-      const pulse = carry === 'lantern-rose' ? 0.75 + 0.25 * Math.sin(actor.clock * 4) : 0.9;
+      const pulse = carry === 'lantern-rose' && !this.reduced ? 0.75 + 0.25 * Math.sin(actor.clock * 4) : 0.9;
       drawGlow(ctx, 9, -9, 20, carry === 'lantern-green' ? '#86e3b4' : '#ff8da2', 0.5 * pulse);
     }
     if (state.pose === 'slump') {
-      drawGlow(ctx, 0, -14, 22, '#e5533d', 0.3 + 0.1 * Math.sin(actor.clock * 5));
+      drawGlow(ctx, 0, -14, 22, '#e5533d', 0.3 + (this.reduced ? 0 : 0.1 * Math.sin(actor.clock * 5)));
     }
     const hop = state.pose === 'hop' ? -Math.abs(Math.sin(actor.clock * 7)) * 6 : 0;
     ctx.fillStyle = 'rgba(7,6,10,0.35)';
@@ -870,7 +1006,7 @@ export class World {
     for (const actor of this.actors.values()) {
       if (actor.phase === 'ghost' || actor.fade < 0.5) continue;
       const x = actor.pos.x;
-      let y = actor.pos.y - 40;
+      let y = actor.pos.y - 40 + this.seatDrop(actor);
       const gap = 18 * scale;
       if (actor.state === 'done' && actor.arrived && !actor.leaving) {
         drawReadyTag(ctx, x, y, scale);

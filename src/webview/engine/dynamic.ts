@@ -66,17 +66,31 @@ export function disposeDynamic(): void {
 // Flames
 // ---------------------------------------------------------------------------------------------
 
-export function drawFlame(ctx: Ctx, x: number, y: number, t: number, seed: number, scale = 1): void {
+const FLAME_CORE = new Map<string, string>();
+
+/** The pale heart of a flame: the flame colour mixed halfway to white. */
+function flameCore(colour: string): string {
+  let core = FLAME_CORE.get(colour);
+  if (!core) {
+    const n = parseInt(colour.slice(1), 16);
+    const mix = (v: number): number => Math.round(v + (255 - v) * 0.6);
+    core = `rgb(${mix((n >> 16) & 255)},${mix((n >> 8) & 255)},${mix(n & 255)})`;
+    FLAME_CORE.set(colour, core);
+  }
+  return core;
+}
+
+export function drawFlame(ctx: Ctx, x: number, y: number, t: number, seed: number, scale = 1, colour = '#f2a541'): void {
   const flicker = 0.85 + 0.15 * Math.sin(t * 11 + seed * 3.1) + 0.06 * Math.sin(t * 23 + seed);
   const sway = Math.sin(t * 6 + seed) * 0.5;
   const h = 6.5 * scale * flicker;
   const w = 2.4 * scale;
-  drawGlow(ctx, x, y - h * 0.4, 9 * scale, '#f2a541', 0.28 * flicker);
+  drawGlow(ctx, x, y - h * 0.4, 9 * scale, colour, 0.28 * flicker);
   ctx.beginPath();
   ctx.moveTo(x, y - h);
   ctx.quadraticCurveTo(x + w * 1.4 + sway, y - h * 0.35, x, y + 0.4);
   ctx.quadraticCurveTo(x - w * 1.4 + sway, y - h * 0.35, x, y - h);
-  ctx.fillStyle = '#f2a541';
+  ctx.fillStyle = colour;
   ctx.fill();
   ctx.lineWidth = 0.8;
   ctx.strokeStyle = INK;
@@ -85,7 +99,7 @@ export function drawFlame(ctx: Ctx, x: number, y: number, t: number, seed: numbe
   ctx.moveTo(x, y - h * 0.62);
   ctx.quadraticCurveTo(x + w * 0.7, y - h * 0.22, x, y);
   ctx.quadraticCurveTo(x - w * 0.7, y - h * 0.22, x, y - h * 0.62);
-  ctx.fillStyle = '#ffe3a0';
+  ctx.fillStyle = flameCore(colour);
   ctx.fill();
 }
 
@@ -111,10 +125,21 @@ function flameOffsets(kind: LightSpot['kind']): ReadonlyArray<readonly [number, 
   }
 }
 
-/** Draws every flame, lamp glow and pumpkin glow. Room-tier lights burn only where `roomLit` is true. */
-export function drawLights(ctx: Ctx, spots: readonly LightSpot[], roomLit: readonly boolean[], t: number): void {
+/**
+ * Draws every flame, lamp glow and pumpkin glow. Room-tier lights burn only in rooms that are not
+ * idle, and burn in the colour of the room's status.
+ */
+export function drawLights(ctx: Ctx, spots: readonly LightSpot[], statuses: readonly RoomStatus[], t: number): void {
   spots.forEach((spot, index) => {
-    if (spot.tier === 'room' && spot.slot !== undefined && !roomLit[spot.slot]) {
+    let colour = '#f2a541';
+    if (spot.tier === 'room' && spot.slot !== undefined) {
+      const status = statuses[spot.slot];
+      if (status === 'idle') {
+        return;
+      }
+      colour = STATUS_COLOURS[status];
+    }
+    if (spot.kind === 'door-lantern') {
       return;
     }
     if (spot.kind === 'hearth') {
@@ -129,7 +154,7 @@ export function drawLights(ctx: Ctx, spots: readonly LightSpot[], roomLit: reado
       drawGlow(ctx, spot.pos.x, spot.pos.y, 16, '#ffb43a', 0.38 * flicker);
     } else {
       for (const [dx, dy] of flameOffsets(spot.kind)) {
-        drawFlame(ctx, spot.pos.x + dx, spot.pos.y + dy, t, index + dx, spot.kind === 'candelabra' ? 0.8 : 1);
+        drawFlame(ctx, spot.pos.x + dx, spot.pos.y + dy, t, index + dx, spot.kind === 'candelabra' ? 0.8 : 1, colour);
       }
     }
   });
@@ -378,7 +403,7 @@ export function drawTrinket(ctx: Ctx, kind: Trinket, p: Vec, t: number): void {
 // Garden wisps and mist
 // ---------------------------------------------------------------------------------------------
 
-interface WispSpec {
+export interface WispSpec {
   cx: number;
   cy: number;
   ax: number;
@@ -388,7 +413,7 @@ interface WispSpec {
   colour: string;
 }
 
-const WISPS: readonly WispSpec[] = [
+export const WISPS: readonly WispSpec[] = [
   { cx: 40, cy: 430, ax: 26, ay: 150, speed: 0.31, phase: 0, colour: '#bfe8c8' },
   { cx: 1362, cy: 410, ax: 26, ay: 170, speed: 0.27, phase: 2.1, colour: '#cbbcff' },
   { cx: 700, cy: 98, ax: 120, ay: 16, speed: 0.36, phase: 4.2, colour: '#bfe8c8' },

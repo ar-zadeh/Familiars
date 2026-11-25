@@ -1,10 +1,11 @@
-// Every flame and lamp in the world, as plain data. The frame loop draws their flames now, and the
-// lighting pass will read the same list for its light map. Plain TypeScript, no DOM.
+// Every flame and lamp in the world, as plain data. The frame loop draws their flames, and the
+// lighting pass reads the same list for its light map. Plain TypeScript, no DOM.
 //
-// tier 'room' lights are lit while the room has work or news. tier 'always' lights burn all night.
+// tier 'room' lights are lit while the room has work or news, and take the room's status colour.
+// tier 'always' lights burn all night in their own colour.
 
 import type { Slot } from '../../shared/types';
-import { FENCE_Y, LECTERN, roomLayout, SLOTS, STATIONS, STATION_SLOTS, type Vec } from './geometry';
+import { FENCE_Y, LECTERN, WALL_FACE, doorLantern, roomLayout, SLOTS, STATIONS, STATION_SLOTS, type Vec } from './geometry';
 
 export type LightKind =
   | 'candelabra'
@@ -14,7 +15,8 @@ export type LightKind =
   | 'lectern-candle'
   | 'hearth'
   | 'lamp-post'
-  | 'pumpkin';
+  | 'pumpkin'
+  | 'door-lantern';
 
 export interface LightSpot {
   kind: LightKind;
@@ -22,8 +24,46 @@ export interface LightSpot {
   /** The room the light belongs to, when it is inside one. */
   slot?: Slot;
   tier: 'room' | 'always';
-  /** Reach of the glow, in world units. For the lighting pass. */
+  /** Reach of the glow, in world units. */
   radius: number;
+  /** The light's colour. null means the room's status colour. */
+  colour: string | null;
+  /** 0..1: how much of the light map this light fills at its centre. */
+  intensity: number;
+  /** 0..1: how much the light wobbles. */
+  flicker: number;
+  /** 0..1: how strong a halo the light gets after the light map. */
+  bloom: number;
+}
+
+const CANDLE = '#f2b45a';
+const HEARTH_FIRE = '#ff9a4a';
+const LAMP = '#f2c777';
+const PUMPKIN_GLOW = '#ffb43a';
+
+/** The pool of moonlight that falls from a north window, falling south-east like the floor patches. */
+export interface MoonShaft {
+  /** Left end of the window, on the floor line. */
+  x: number;
+  y: number;
+  w: number;
+}
+export const SHAFT_DROP = 96;
+export const SHAFT_SLANT = 56;
+
+/** One shaft for each window of each room that exists. */
+export function moonShafts(open: readonly boolean[]): MoonShaft[] {
+  const shafts: MoonShaft[] = [];
+  for (const slot of SLOTS) {
+    if (!open[slot]) {
+      continue;
+    }
+    const layout = roomLayout(slot);
+    for (const w of layout.windows) {
+      shafts.push({ x: w.x, y: layout.rect.y + WALL_FACE, w: w.w });
+    }
+  }
+  return shafts;
 }
 
 const LAMP_POST_X = [140, 380, 622, 778, 1020, 1260] as const;
@@ -54,22 +94,29 @@ export function lightSpots(open: readonly boolean[]): LightSpot[] {
     }
     const layout = roomLayout(slot);
     for (const pos of layout.candelabras) {
-      spots.push({ kind: 'candelabra', pos: { x: pos.x, y: pos.y - 8 }, slot, tier: 'room', radius: 150 });
+      spots.push({ kind: 'candelabra', pos: { x: pos.x, y: pos.y - 8 }, slot, tier: 'room', radius: 150, colour: null, intensity: 0.95, flicker: 0.12, bloom: 0.55 });
     }
     for (const pos of layout.sconces) {
-      spots.push({ kind: 'sconce', pos, slot, tier: 'room', radius: 100 });
+      spots.push({ kind: 'sconce', pos, slot, tier: 'room', radius: 100, colour: null, intensity: 0.8, flicker: 0.12, bloom: 0.45 });
     }
+    // The lantern by the door, in the atrium. Its glass is drawn by dynamic.ts.
+    const lantern = doorLantern(slot);
+    spots.push({ kind: 'door-lantern', pos: { x: lantern.x, y: lantern.y + 2 }, slot, tier: 'room', radius: 95, colour: null, intensity: 1, flicker: 0, bloom: 0.8 });
     spots.push({
       kind: 'side-candle',
       pos: { x: layout.sideCandle.x, y: layout.sideCandle.y - 12 },
       slot,
       tier: 'always',
       radius: 80,
+      colour: CANDLE,
+      intensity: 0.85,
+      flicker: 0.14,
+      bloom: 0.45,
     });
   }
-  spots.push({ kind: 'hearth', pos: { x: 700, y: 192 }, tier: 'always', radius: 260 });
+  spots.push({ kind: 'hearth', pos: { x: 700, y: 192 }, tier: 'always', radius: 260, colour: HEARTH_FIRE, intensity: 1, flicker: 0.2, bloom: 0.7 });
   for (const pos of ATRIUM_SCONCES) {
-    spots.push({ kind: 'sconce', pos, tier: 'always', radius: 110 });
+    spots.push({ kind: 'sconce', pos, tier: 'always', radius: 110, colour: CANDLE, intensity: 0.8, flicker: 0.12, bloom: 0.45 });
   }
   for (const station of STATIONS) {
     const slot = STATION_SLOTS[station.slot];
@@ -78,15 +125,20 @@ export function lightSpots(open: readonly boolean[]): LightSpot[] {
       pos: { x: slot.pos.x, y: slot.pos.y - 18 },
       tier: 'always',
       radius: 70,
+      colour: CANDLE,
+      intensity: 0.8,
+      flicker: 0.14,
+      bloom: 0.4,
     });
   }
-  spots.push({ kind: 'lectern-candle', pos: { x: LECTERN.x - 22, y: LECTERN.y - 14 }, tier: 'always', radius: 70 });
-  spots.push({ kind: 'lectern-candle', pos: { x: LECTERN.x + 22, y: LECTERN.y - 14 }, tier: 'always', radius: 70 });
+  for (const dx of [-22, 22]) {
+    spots.push({ kind: 'lectern-candle', pos: { x: LECTERN.x + dx, y: LECTERN.y - 14 }, tier: 'always', radius: 70, colour: CANDLE, intensity: 0.8, flicker: 0.14, bloom: 0.4 });
+  }
   for (const pos of lampPostPositions()) {
-    spots.push({ kind: 'lamp-post', pos: { x: pos.x, y: pos.y - 39 }, tier: 'always', radius: 130 });
+    spots.push({ kind: 'lamp-post', pos: { x: pos.x, y: pos.y - 39 }, tier: 'always', radius: 130, colour: LAMP, intensity: 0.9, flicker: 0.05, bloom: 0.7 });
   }
   for (const pos of pumpkinPositions()) {
-    spots.push({ kind: 'pumpkin', pos: { x: pos.x, y: pos.y - 4 }, tier: 'always', radius: 50 });
+    spots.push({ kind: 'pumpkin', pos: { x: pos.x, y: pos.y - 4 }, tier: 'always', radius: 50, colour: PUMPKIN_GLOW, intensity: 0.85, flicker: 0.22, bloom: 0.45 });
   }
   return spots;
 }

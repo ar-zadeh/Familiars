@@ -20,6 +20,7 @@ import {
 import { BRASS_DARK, STONE_CAP, THEME_STYLES, WALL_SIDE, type FloorKind, type ThemeStyle } from './palette';
 import { BRASS, INK, ellipseInk, fillInk, line, polyInk, rectInk, rrPath, type Ctx } from './primitives';
 import type { RoomSpec } from './layers';
+import { bevel, crack, speckle, toneWash, weave, woodGrain } from './materials';
 
 export function drawShell(ctx: Ctx, rooms: ReadonlyArray<RoomSpec | null>): void {
   for (const slot of SLOTS) {
@@ -75,8 +76,21 @@ function paintFloor(ctx: Ctx, kind: FloorKind, r: Rect, a: string, b: string, rn
     const s = 20;
     for (let y = 0; y * s < r.h; y += 1) {
       for (let x = 0; x * s < r.w; x += 1) {
-        ctx.fillStyle = (x + y) % 2 === 0 ? a : b;
-        ctx.fillRect(r.x + x * s, r.y + y * s, s, s);
+        const light = (x + y) % 2 === 0;
+        const tile = { x: r.x + x * s, y: r.y + y * s, w: s, h: s };
+        ctx.fillStyle = light ? a : b;
+        ctx.fillRect(tile.x, tile.y, s, s);
+        toneWash(ctx, tile, rng, 0.05);
+        bevel(ctx, tile, light ? 0.14 : 0.07, light ? 0.16 : 0.26);
+        if (rng() < 0.22) {
+          // A vein in the marble.
+          ctx.strokeStyle = light ? 'rgba(21,15,19,0.1)' : 'rgba(255,236,200,0.07)';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(tile.x + rng() * s, tile.y);
+          ctx.quadraticCurveTo(tile.x + rng() * s, tile.y + s / 2, tile.x + rng() * s, tile.y + s);
+          ctx.stroke();
+        }
       }
     }
     return;
@@ -95,7 +109,13 @@ function paintFloor(ctx: Ctx, kind: FloorKind, r: Rect, a: string, b: string, rn
             ctx.fillRect(r.x + gx * s + k * 6, r.y + gy * s, 6, s);
           }
         }
-        ctx.strokeRect(r.x + gx * s, r.y + gy * s, s, s);
+        const cell = { x: r.x + gx * s, y: r.y + gy * s, w: s, h: s };
+        for (let k = 0; k < 4; k += 1) {
+          const strip = horizontal ? { x: cell.x, y: cell.y + k * 6, w: s, h: 6 } : { x: cell.x + k * 6, y: cell.y, w: 6, h: s };
+          toneWash(ctx, strip, rng, 0.06);
+          woodGrain(ctx, strip, rng, horizontal ? 'x' : 'y', 2, 0.8);
+        }
+        ctx.strokeRect(cell.x, cell.y, s, s);
       }
     }
     return;
@@ -108,8 +128,22 @@ function paintFloor(ctx: Ctx, kind: FloorKind, r: Rect, a: string, b: string, rn
       ctx.fillRect(r.x, r.y + row * h, r.w, h);
       line(ctx, r.x, r.y + row * h, r.x + r.w, r.y + row * h, 'rgba(21,15,19,0.5)', 1);
       let x = r.x + rng() * 80;
-      while (x < r.x + r.w) {
-        line(ctx, x, r.y + row * h, x, r.y + (row + 1) * h, 'rgba(21,15,19,0.4)', 1);
+      let from = r.x;
+      while (from < r.x + r.w) {
+        const to = Math.min(r.x + r.w, x);
+        const board = { x: from, y: r.y + row * h + 1, w: to - from, h: h - 1 };
+        if (board.w > 0) {
+          toneWash(ctx, board, rng, 0.07);
+          woodGrain(ctx, board, rng, 'x', 4, 1);
+        }
+        if (to < r.x + r.w) {
+          line(ctx, to, r.y + row * h, to, r.y + (row + 1) * h, 'rgba(21,15,19,0.4)', 1);
+          // Nail heads at the board's end.
+          ctx.fillStyle = 'rgba(21,15,19,0.45)';
+          ctx.fillRect(to - 3, r.y + row * h + 3, 1.3, 1.3);
+          ctx.fillRect(to - 3, r.y + row * h + h - 4, 1.3, 1.3);
+        }
+        from = to;
         x += 70 + rng() * 60;
       }
     }
@@ -123,8 +157,18 @@ function paintFloor(ctx: Ctx, kind: FloorKind, r: Rect, a: string, b: string, rn
       ctx.fillRect(r.x + col * w, r.y, w, r.h);
       line(ctx, r.x + col * w, r.y, r.x + col * w, r.y + r.h, 'rgba(21,15,19,0.5)', 1);
       let y = r.y + rng() * 60;
-      while (y < r.y + r.h) {
-        line(ctx, r.x + col * w, y, r.x + (col + 1) * w, y, 'rgba(21,15,19,0.35)', 1);
+      let from = r.y;
+      while (from < r.y + r.h) {
+        const to = Math.min(r.y + r.h, y);
+        const board = { x: r.x + col * w + 1, y: from, w: w - 1, h: to - from };
+        if (board.h > 0) {
+          toneWash(ctx, board, rng, 0.07);
+          woodGrain(ctx, board, rng, 'y', 3, 1);
+        }
+        if (to < r.y + r.h) {
+          line(ctx, r.x + col * w, to, r.x + (col + 1) * w, to, 'rgba(21,15,19,0.35)', 1);
+        }
+        from = to;
         y += 60 + rng() * 50;
       }
     }
@@ -140,6 +184,13 @@ function paintFloor(ctx: Ctx, kind: FloorKind, r: Rect, a: string, b: string, rn
       const w = 40 + rng() * 30;
       ctx.fillStyle = rng() < 0.5 ? a : b;
       ctx.fillRect(x, y, w, h);
+      const stone = { x, y, w, h };
+      toneWash(ctx, stone, rng, 0.08);
+      speckle(ctx, stone, rng, 6);
+      bevel(ctx, stone, 0.1, 0.2);
+      if (rng() < 0.12) {
+        crack(ctx, x + rng() * w, y + rng() * h * 0.5, rng);
+      }
       ctx.strokeRect(x, y, w, h);
       x += w;
     }
@@ -153,6 +204,8 @@ function drawRug(ctx: Ctx, layout: RoomLayout, style: ThemeStyle): void {
   fillInk(ctx, style.rugTrim, 2);
   rrPath(ctx, g.x + 5, g.y + 5, g.w - 10, g.h - 10, 5);
   fillInk(ctx, style.rug, 1.5);
+  weave(ctx, { x: g.x + 6, y: g.y + 6, w: g.w - 12, h: g.h - 12 }, 3, 0.08);
+  weave(ctx, { x: g.x + 1, y: g.y + 1, w: g.w - 2, h: 3 }, 2, 0.1);
   // Inner border lines.
   ctx.strokeStyle = style.rugTrim;
   ctx.globalAlpha = 0.7;
@@ -175,6 +228,11 @@ function drawRug(ctx: Ctx, layout: RoomLayout, style: ThemeStyle): void {
     }
   }
   ctx.globalAlpha = 1;
+  // Fringe on the short ends.
+  for (let y = g.y + 6; y < g.y + g.h - 4; y += 5) {
+    line(ctx, g.x - 1, y, g.x - 5, y, style.rugTrim, 1);
+    line(ctx, g.x + g.w + 1, y, g.x + g.w + 5, y, style.rugTrim, 1);
+  }
 }
 
 /** Flat slabs of moonlight on the floor, falling south-east from the north windows in every room. */

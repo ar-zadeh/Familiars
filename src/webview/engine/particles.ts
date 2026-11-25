@@ -85,6 +85,12 @@ export class Particles {
     this.spawn('ember', x + (Math.random() - 0.5) * 8, y, (Math.random() - 0.5) * 5, -9 - Math.random() * 6, 1.3, 1.6, '#ff9a4a');
   }
 
+  /** A slow ember that drifts up from the hearth fire. */
+  hearthEmber(x: number, y: number): void {
+    const hot = Math.random() < 0.5;
+    this.spawn('ember', x + (Math.random() - 0.5) * 40, y, (Math.random() - 0.5) * 8, -14 - Math.random() * 14, 1.7 + Math.random() * 0.9, 1.1 + Math.random() * 1.2, hot ? '#ff9a4a' : '#ffd27a');
+  }
+
   /** A ring that grows where the player clicked. */
   ring(x: number, y: number): void {
     this.spawn('ring', x, y, 0, 0, 0.5, 4, '#f2b45a');
@@ -102,6 +108,8 @@ export class Particles {
       p.y += p.vy * dt;
       if (p.kind === 'spark') {
         p.vy += 40 * dt;
+      } else if (p.kind === 'ember') {
+        p.x += Math.sin(p.age * 5 + p.y * 0.1) * 6 * dt;
       }
     }
   }

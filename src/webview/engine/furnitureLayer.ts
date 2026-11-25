@@ -16,6 +16,7 @@ import {
 } from './geometry';
 import { ATRIUM_SCONCES } from './lightSpots';
 import type { RoomSpec } from './layers';
+import { bevel, toneWash, woodGrain } from './materials';
 import { BRASS_DARK, TABLE_WOOD, TABLE_WOOD_LIGHT } from './palette';
 import {
   BRASS,
@@ -108,15 +109,32 @@ function drawTable(ctx: Ctx, t: Rect): void {
   // Front apron, then the top.
   rectInk(ctx, t.x, t.y + t.h - 10, t.w, 10, '#3b1f17', 2, 2);
   rectInk(ctx, t.x, t.y, t.w, t.h - 8, TABLE_WOOD, 3, 2.2);
-  // Grain and a brass inlay.
-  ctx.strokeStyle = 'rgba(21,15,19,0.28)';
-  ctx.lineWidth = 1;
-  for (let y = t.y + 8; y < t.y + t.h - 10; y += 7) {
+  // Boards with grain, seams and a lit front edge, then a brass inlay.
+  const rng = mulberry32(Math.round(t.x * 7 + t.y));
+  const top = { x: t.x + 1, y: t.y + 1, w: t.w - 2, h: t.h - 10 };
+  const boards = 4;
+  for (let i = 0; i < boards; i += 1) {
+    const board = { x: top.x, y: top.y + (top.h * i) / boards, w: top.w, h: top.h / boards };
+    toneWash(ctx, board, rng, 0.09);
+    woodGrain(ctx, board, rng, 'x', 3, 1.1);
+    if (i > 0) {
+      line(ctx, board.x, board.y, board.x + board.w, board.y, 'rgba(21,15,19,0.4)', 1);
+    }
+  }
+  // A knot or two.
+  for (let i = 0; i < 2; i += 1) {
+    const kx = t.x + 20 + rng() * (t.w - 40);
+    const ky = t.y + 8 + rng() * (t.h - 26);
+    ctx.strokeStyle = 'rgba(21,15,19,0.3)';
+    ctx.lineWidth = 0.8;
     ctx.beginPath();
-    ctx.moveTo(t.x + 6, y);
-    ctx.lineTo(t.x + t.w - 6, y + 1.5);
+    ctx.ellipse(kx, ky, 3.4, 1.8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(kx, ky, 1.4, 0.8, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
+  bevel(ctx, { x: t.x, y: t.y, w: t.w, h: t.h - 8 }, 0.16, 0.2);
   rrPath(ctx, t.x + 4, t.y + 4, t.w - 8, t.h - 16, 2);
   ctx.strokeStyle = BRASS_DARK;
   ctx.lineWidth = 1;
@@ -405,8 +423,10 @@ function drawClosedWing(ctx: Ctx, layout: RoomLayout): void {
   drawSheet(ctx, layout.board, rng);
   drawSheet(ctx, layout.apparatus, rng);
   drawSheet(ctx, layout.armchair, rng);
+}
 
-  // The notice, on a small plaque in the middle of the floor.
+/** The notice on a closed wing, on a small plaque in the middle of the floor. The frame loop draws it unlit. */
+export function drawClosedNotice(ctx: Ctx, layout: RoomLayout): void {
   ctx.font = 'italic 600 14px "Cormorant Garamond", serif';
   const width = Math.ceil(ctx.measureText(CLOSED_WING_TEXT).width) + 24;
   const cx = layout.floor.x + layout.floor.w / 2;
