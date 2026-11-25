@@ -115,11 +115,11 @@ const oflCopies = [
   },
 ];
 
-// Copies the OFL licence of each font package into dist/webview/assets/. Build mode
-// calls this after the webview and HTML builds. mkdirSync creates the assets folder
-// when esbuild wrote no asset. A missing LICENSE file throws, so the build exits 1.
-function copyOflLicences() {
-  const assetsDir = path.join(root, 'dist', 'webview', 'assets');
+// Copies the OFL licence of each font package into an assets folder: dist/webview/assets/ for
+// build mode (called after the webview and HTML builds), dist/pages/assets/ for pages mode.
+// mkdirSync creates the folder when esbuild wrote no asset. A missing LICENSE file throws,
+// so the build exits 1.
+function copyOflLicences(assetsDir = path.join(root, 'dist', 'webview', 'assets')) {
   mkdirSync(assetsDir, { recursive: true });
   for (const entry of oflCopies) {
     const sourcePath = path.join(root, entry.source);
@@ -288,7 +288,9 @@ async function buildPreviewBundle(outDir, pagesDemo) {
 // Pages mode: the browser demo as a static site in dist/pages/, for GitHub Pages. The page
 // is src/preview/pages.html, which has a banner and a static CSP and no nonce. Its asset paths
 // are relative, so the site works under a sub-path such as /Familiars/. It clears only
-// dist/pages/.
+// dist/pages/. The site also ships THIRD_PARTY_NOTICES.txt (a copy of THIRD_PARTY_NOTICES.md,
+// as .txt so the browser shows it instead of downloading it) and the font OFL files in
+// assets/. The banner links to the notices.
 async function runPages() {
   const pagesDir = path.join(root, 'dist', 'pages');
   rmSync(pagesDir, { recursive: true, force: true });
@@ -297,6 +299,8 @@ async function runPages() {
 
   mkdirSync(pagesDir, { recursive: true });
   copyFileSync(path.join(root, 'src', 'preview', 'pages.html'), path.join(pagesDir, 'index.html'));
+  copyFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), path.join(pagesDir, 'THIRD_PARTY_NOTICES.txt'));
+  copyOflLicences(path.join(pagesDir, 'assets'));
 }
 
 // Tests mode: bundles tests/*.test.ts into dist-tests/ and the hook bridge into dist/hook-bridge.cjs,

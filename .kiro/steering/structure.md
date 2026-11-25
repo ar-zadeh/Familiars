@@ -7,21 +7,31 @@ inclusion: always
 ```text
 src/
   shared/      types.ts, protocol.ts, studioCore.ts (all state logic, over an adapter), status.ts,
-               characterGen.ts, specModel.ts, runtimeKey.ts, games/
-  extension/   extension.ts, hostAdapter.ts, kiroCliRunner.ts, hooks/ (installer, watcher, heartbeat),
-               approvalGate.ts, specSync.ts, checkpoint.ts, demoSimulator.ts
-  webview/     main.tsx, bridge.ts, engine/ (world, camera, lighting, layers, characters, particles),
-               ui/ (one component per panel), games/ (one component per game + a registry), audio/,
-               styles/ (tokens.css first)
-  preview/     browserHost.ts (the core with an in-memory adapter and the demo runner)
+               rooms.ts, roomText.ts (rooms are folders the user assigns), runtimeKey.ts, runtimeLookup.ts,
+               hookEvents.ts, specModel.ts, review.ts, characterGen.ts, costumes.ts, demoRunner.ts,
+               abyssal.ts (saved state of the Abyssal Garden dive),
+               games/ (rules and puzzle data: nonogram, circuit, match, sweeper, lcg)
+  extension/   extension.ts, hostAdapter.ts, panel.ts, panelHtml.ts, familiarsView.ts,
+               kiroCliRunner.ts, streamParser.ts, approvalGate.ts,
+               baseline.ts, rollback.ts, reviewHost.ts, reviewStore.ts (checkpoints, diffs, Undo),
+               hooks/ (installer, runtime, watcher, heartbeat), agents/semantic_reviewer.json
+  webview/     main.tsx, bridge.ts, interactions.ts, index.html,
+               engine/ (world, camera, lighting, layers, characters, actors, crowd, particles, nav, ...),
+               ui/ (one component per panel: App, TopBar, RoomSlot, TaskBoard, Dossier, Book, Ledger, ...),
+               games/ (one component per game + registry.ts; abyssal/ holds the WebGL2 port),
+               components/ (AbyssalGardenGame.tsx, the imported dive's component),
+               audio/, styles/ (tokens.css first)
+  preview/     browserHost.ts (the core with an in-memory adapter and the demo runner),
+               pages.html (the GitHub Pages page with the demo banner)
   bridge/      hookBridge.ts → dist/hook-bridge.cjs
 scripts/       quiet-check.mjs, package-vsix.mjs, preview-server.mjs
 tests/         *.test.ts, *.pbt.test.ts, fixtures/
-media/         the extension icon and the Activity Bar icon
+media/         activity.svg (the Activity Bar icon) and README.md; the extension icon is not added yet
+.github/       workflows/pages.yml (builds and deploys the browser demo)
 .kiro/         steering, specs, hooks, agents, skills, settings (all committed)
 ```
 
+- The Abyssal Garden dive (`src/webview/games/abyssal/`, `components/AbyssalGardenGame.tsx`, `shared/abyssal.ts`, `styles/abyssal.css`, `tests/abyssal-port.test.ts`) was imported from the author's earlier project, Kiro Manor. Don't refactor it. Credits are in THIRD_PARTY_NOTICES.md.
 - A new game is one entry in the game registry, which supplies its tab, shelf icon, atrium station and defaults.
 - A new message is added to protocol.ts and handled in studioCore.ts, so both hosts get it.
 - A new agent state needs a review of status.ts, a place in the state → position mapping, and drawing in the character renderer.
-

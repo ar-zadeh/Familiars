@@ -223,10 +223,10 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
     - Report the .vsix file name and size in bytes. The file is named `kiro-familiars-0.1.0.vsix`.
     - If the check names a file, stop and report it. Do not edit `.vscodeignore` or the Ship_List to make it pass.
     - _Requirements: 11.1, 11.3, 11.4, 11.5_
-- [ ] 10. Final checkpoint - Ensure all tests pass, ask the user if questions arise.
+- [x] 10. Final checkpoint - Ensure all tests pass, ask the user if questions arise.
   - _Requirements: 1.1–12.2_
   - This spec adds no test files. `npm test` passes when it exits 0 with no files in `tests/` (Requirement 10.4).
-  - [~] 10.1 Hand checks with the packaged extension
+  - [x] 10.1 Hand checks with the packaged extension
     - _Requirements: 1.1–12.2_
     - The user performs these checks with the packaged extension. Install the .vsix from task 9.1 with Install from VSIX, then run Developer: Reload Window. Checks on files or builds use the repository or the `dist/` output.
     - Requirement 1.1: open a folder in VS Code with the extension installed. The extension activates without running any command.

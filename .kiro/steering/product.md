@@ -10,7 +10,7 @@ Kiro Familiars is a Kiro IDE extension that shows your coding agents as spirits 
 Coding agents run tasks that take minutes. Waiting sends people to their phones. More than three or four agents at once overloads working memory. Identical chat tabs destroy any sense of which session owns what.
 
 ## Key features
-1. **Spatial orchestration.** Each top-level folder of the workspace is a room. Up to four are shown around a central atrium. Each agent session is a character seated at its room's long table. Where an agent is shows what it's doing: thinking at its seat, reading at the bookshelf, editing at its laptop, running commands at the room's apparatus.
+1. **Spatial orchestration.** Rooms are folders the user assigns. The house has four wings around a central atrium, and each starts as a closed wing. The user assigns any folder (inside the workspace or not) to a wing, which opens it as a room. Each agent session is a character seated at its room's long table. Where an agent is shows what it's doing: thinking at its seat, reading at the bookshelf, editing at its laptop, running commands at the room's apparatus.
 2. **Real Kiro integration.**
    - Launch `kiro-cli` sessions from a room's task board, and observe Kiro IDE and CLI sessions through Kiro hooks.
    - Review each agent's work: per-file +/− counts, a diff, one-click Undo, follow-up prompts, sign-off.
@@ -23,7 +23,7 @@ Coding agents run tasks that take minutes. Waiting sends people to their phones.
    - A Focus Ledger counts protected wait time and how fast you get back to code.
 
 ## Core loop
-1. Walk to a room and pin a note on its task board: a prompt, or an unchecked task from a spec.
+1. Assign a folder to a room, walk to it and pin a note on its task board: a prompt, or an unchecked task from a spec.
 2. A ghost arrives at the door. Its hood lifts to reveal a character, who takes the note and sits down.
 3. The agent works while you wait in the atrium.
 4. A bell rings, the game freezes, and a parchment calling card says the agent is done.

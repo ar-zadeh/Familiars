@@ -19,6 +19,9 @@ This costs about two credits, for two short kiro-cli runs. Work in a throwaway f
 
    Save its stdout as `tests/fixtures/kiro-cli/stream.jsonl` in this repo.
 3. Run the same command again without `--trust-all-tools`, so that Kiro asks for permission and the PermissionRequest hook fires. Save that stdout as `tests/fixtures/kiro-cli/stream-denied.jsonl`.
-4. Copy the files from `payloads/` into `tests/fixtures/kiro-hooks/` in this repo. In every copied file, replace the throwaway folder's path with `<workspace>` and the user's home folder with `<home>`, so that no local path or user name gets committed.
+4. Copy the files from `payloads/` into `tests/fixtures/kiro-hooks/` in this repo. Then scrub every file you are about to commit, the two stream files in `tests/fixtures/kiro-cli/` as well as the payloads:
+   - replace the throwaway folder's path with `<workspace>` and the user's home folder with `<home>`;
+   - replace the repository owner and name that Kiro adds to tool events (`_meta.kiro.resources[]`, with `"owner"` and `"name"`) with `<owner>` and `<repo>`, and any other repository name, user name or email address you find;
+   - search for what is left (the user name, the machine name, `github`, `@`, drive letters) before you commit. Each stream line must still parse as JSON.
 5. Write `tests/fixtures/README.md`: the kiro-cli version, the date, and for each trigger, which fields hold the session id, the tool name, the file paths and the command.
 6. Delete the throwaway folder and report what you found, especially anything that differs from kiro-platform.md.

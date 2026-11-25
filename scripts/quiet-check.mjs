@@ -11,7 +11,7 @@
 //                                        stays silent until a check passes.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -21,6 +21,8 @@ const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'dist-tests', '.git']);
 const KIRO_PROBES = [
   '.kiro/steering/x.md', '.kiro/specs/x/tasks.md', '.kiro/hooks/x.json',
   '.kiro/agents/x.json', '.kiro/skills/x/SKILL.md', '.kiro/settings/mcp.json',
+  '.kiro/hooks/kiro-familiars-bridge.json', '.kiro/hooks/kiro-familiars-approval.json',
+  '.kiro/kiro-familiars/hook-bridge.cjs', '.kiro/kiro-familiars/x',
 ];
 const hook = process.argv.includes('--hook');
 const root = resolve(process.cwd());
@@ -71,6 +73,7 @@ const usefulLines = (text) => {
     .slice(0, MAX_LINES);
 };
 
+const hasModules = existsSync(join(root, 'node_modules'));
 const checks = [
   {
     name: 'the .kiro check',
@@ -82,7 +85,9 @@ const checks = [
       return [`.gitignore hides ${ignored.join(', ')}. The Kiroween rules require .kiro/ and everything under it to be committed: remove the rule that matches.`];
     },
   },
-  ...['typecheck', 'test'].filter((name) => scripts[name]).map((name) => ({
+  // A fresh clone has no node_modules, so typecheck and test can't run yet. They are skipped
+  // (see below) instead of failing.
+  ...['typecheck', 'test'].filter((name) => scripts[name] && hasModules).map((name) => ({
     name: `npm run ${name}`,
     run: () => {
       const run = spawnSync(`npm run -s ${name}`, { cwd: root, shell: true, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
@@ -109,6 +114,13 @@ for (const check of checks) {
     console.log('quiet-check: still failing after one fix attempt. Stop and tell the user; they can run "npm run check" to see the failure.');
   }
   process.exit(0);
+}
+if (!hasModules && Object.keys(scripts).some((name) => name === 'typecheck' || name === 'test')) {
+  // Nothing was type-checked or tested, so this is not a pass: don't record one.
+  console.log(hook
+    ? 'quiet-check: node_modules is missing, so typecheck and test were skipped.'
+    : 'quiet-check: node_modules is missing, so typecheck and test did not run. Run npm install first.');
+  process.exit(hook ? 0 : 1);
 }
 writeState({ passedAt: startedAt, streak: 0 });
 if (!hook) console.log(`quiet-check: ${checks.map((check) => check.name).join(', ')}: passed`);

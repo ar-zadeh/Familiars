@@ -1,5 +1,7 @@
 # Requirements Document
 
+> **Later change: room assignment.** This spec describes the first, automatic room model (Requirement 5 and the Room, Slot and Theme glossary entries). Rooms were changed afterwards: they start as closed wings, and the user assigns any folder, inside or outside the workspace, to a slot. See the commits `a8d9fce` (rooms: assign any folder to a room) and `7dca8c0` (rooms: start empty, closed wing look), and `src/shared/rooms.ts`. The text below is kept as written.
+
 ## Introduction
 
 Kiro Familiars keeps all of its state in one core, `src/shared/studioCore.ts`. The same core runs unchanged in the extension host and in a browser preview, through small adapters. The webview renders full snapshots and sends typed messages; it never changes state itself. This spec covers the core, the message protocol, the status rules, rooms, notes, the Rule of 4, the demo runner, persistence, the browser preview, and a simple debug view with a status bar item. The real canvas world is a later spec.

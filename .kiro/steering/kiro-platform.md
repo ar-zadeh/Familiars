@@ -34,7 +34,7 @@ Real payloads and streams are in `tests/fixtures/` (see its README). They overri
 
 ## kiro-cli
 - Status: `kiro-cli --version` shows it's installed. `kiro-cli whoami` shows it's logged in, unless the output says "not logged in".
-- Launch with the workspace root as cwd, and name the room in the prompt. kiro-cli treats its cwd as the workspace: that's where it finds agents, steering and hooks.
+- Launch with the workspace root as cwd for a room inside the workspace, and name the room in the prompt. For a room outside the workspace, the cwd is the room folder itself. kiro-cli treats its cwd as the workspace: that's where it finds agents, steering and hooks.
 
   `kiro-cli chat --v3 --output-format stream-json --trust-workspace [--trust-all-tools] [--mode spec] [--agent <name>] [--resume-id <id>] "<prompt>"`
 - Always pass `--v3`. Without it, stream-json falls back to engine v2, which has no spec mode, no `--trust-workspace` and no PermissionRequest. Exit code 4 means the agent doesn't offer the requested mode.

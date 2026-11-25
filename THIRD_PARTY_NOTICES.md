@@ -9,7 +9,7 @@ Kiro Familiars includes software derived from the projects listed below. Their l
 - Licence: MIT (full text below)
 - Used in: the Abyssal Garden wait-time game, `src/webview/games/abyssal/`.
 
-Kiro Manor's dive is a port of Abyssal Garden from WebGPU to WebGL2: the world layout, the procedural generators and meshes (seabed, kelp, rocks, sponges, coral, ship, whale tail, mantas, fish), the shaders (WGSL translated to GLSL ES 3.00), the camera, the collision and the soundscape are derived from its source. The port changes the rendering backend, runs inside a VS Code webview (cooperative world building, a 30 fps / 1080p budget, drag-to-look), and adds a daily treasure hunt. Every ported file carries a header naming the original.
+Kiro Manor is the maintainer's earlier project, in which the port was made, and this repository imported the dive from it unchanged (commit 480355f). Kiro Manor's dive is a port of Abyssal Garden from WebGPU to WebGL2: the world layout, the procedural generators and meshes (seabed, kelp, rocks, sponges, coral, ship, whale tail, mantas, fish), the shaders (WGSL translated to GLSL ES 3.00), the camera, the collision and the soundscape are derived from its source. The port changes the rendering backend, runs inside a VS Code webview (cooperative world building, a 30 fps / 1080p budget, drag-to-look), and adds a daily treasure hunt. Every ported file carries a header naming the original.
 
 ```
 MIT License

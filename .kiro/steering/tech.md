@@ -16,7 +16,8 @@ inclusion: always
   - `test`: `node esbuild.config.mjs --tests && node --test --test-reporter=dot dist-tests/*.test.cjs`;
   - `check`: `node scripts/quiet-check.mjs`;
   - `package`;
-  - `preview`.
+  - `preview`;
+  - `pages`: `node esbuild.config.mjs --pages`.
 
 ## Architecture rules
 - **The host owns the state.** One core, `src/shared/studioCore.ts`, owns all state. It runs unchanged in the extension host and in the browser preview, through adapters.
@@ -26,6 +27,7 @@ inclusion: always
 - Games are controlled components. Each sends only its own slice of state (`minigame:patch`), so a late save can't overwrite another field.
 - Persist only game state, stats and preferences (`workspaceState`, versioned keys). Merge saved data over the defaults field by field.
 - The browser preview (`npm run preview`, http://127.0.0.1:4173) runs the same core with a demo runner. It's for screenshots and a try-it link.
+- The pages build (`npm run pages`, `--pages` mode of esbuild.config.mjs) writes the browser demo as a static site to `dist/pages/`: `bundle.js`, `bundle.css`, the fonts, `index.html` (from `src/preview/pages.html`, with a demo banner and a static CSP, no nonce) and, for licences, `THIRD_PARTY_NOTICES.txt` and the font OFL files in `assets/`. Asset paths are relative so it works under a sub-path. `.github/workflows/pages.yml` runs it and deploys to GitHub Pages. The `__PAGES_DEMO__` define is true only in this build, and the debug view (`__DEBUG_VIEW__`) is off in it.
 
 ## Webview security
 - CSP: `default-src 'none'; img-src ${cspSource} data:; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-…'; font-src ${cspSource};`.
@@ -42,9 +44,12 @@ Kiro Familiars runs next to the user's agents, so keep it light:
 
 ## Workspace rules
 - Never write run-time files under `.kiro/`, and never git-ignore `.kiro/` or anything under it: both are Kiroween rules. Run-time files go in `<os.tmpdir()>/kiro-familiars/<key>`. The key is the first 16 hex digits of SHA-256 of the workspace root (resolved, no trailing separator, lower-cased on Windows).
-- The extension writes only three things to the workspace:
-  - its hook files and bridge script, when the user installs the hooks;
+- The extension writes to the workspace only in these cases, each one started by a user action:
+  - its hook files and bridge script (`.kiro/hooks/kiro-familiars-*.json`, `.kiro/kiro-familiars/hook-bridge.cjs`), when the user connects the hooks, and their removal when the user removes them;
   - `.kiro/agents/semantic_reviewer.json`, when it's missing;
-  - tasks.md check-offs.
+  - tasks.md check-offs, on sign-off;
+  - a new room folder, when the user creates one from the room menu;
+  - Undo, which restores or removes the files an agent changed.
+  Everything else it needs goes in the run-time folder. The agents it launches write what they write; that is Kiro's doing, not the extension's.
 - Package with an allowlist: `.vscodeignore` starts with `**` and re-includes only the files that ship.
 
