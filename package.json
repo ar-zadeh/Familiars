@@ -85,7 +85,7 @@
           "type": "string",
           "default": "kiro-cli",
           "scope": "machine",
-          "description": "Path to the kiro-cli executable. A later feature reads this setting."
+          "description": "Path to the kiro-cli executable."
         },
         "kiroFamiliars.defaultMode": {
           "type": "string",
@@ -100,7 +100,7 @@
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "description": "Whether kiro-cli trusts all tools. A later feature reads this setting."
+          "description": "Whether kiro-cli runs every tool without asking. When off, tools that need permission are denied until the approval gate is installed."
         },
         "kiroFamiliars.maxFocusSlots": {
           "type": "integer",

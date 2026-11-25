@@ -1,0 +1,277 @@
+// Turns the lines of `kiro-cli chat --output-format stream-json` into events. Pure: no vscode,
+// no node: imports, no I/O. The line shapes come from the recordings in tests/fixtures/kiro-cli/,
+// where every line is { "type": ..., "data": ... }.
+
+import { classifyTool } from '../shared/status';
+import type { ToolKind } from '../shared/status';
+
+export type ToolStatus = 'pending' | 'in_progress' | 'completed' | 'failed';
+
+export type StreamEvent =
+  /** The run began. */
+  | { type: 'run-started' }
+  /** The kiro session id, reported once, the first time a line carries it. */
+  | { type: 'session'; sessionId: string }
+  /** A tool call or an update of one. `kind` comes from the ACP kind, never from the title. */
+  | {
+      type: 'tool';
+      id: string;
+      acpKind: string;
+      kind: ToolKind;
+      status: ToolStatus;
+      title: string;
+      /** Paths from the tool's locations. Absolute, as kiro-cli sends them. */
+      files: string[];
+      command?: string;
+    }
+  /** A piece of the agent's answer. */
+  | { type: 'text'; text: string }
+  /** The agent is reasoning. The text is not kept. */
+  | { type: 'thought' }
+  /** Context window use, 0 to 100. */
+  | { type: 'context'; percent: number }
+  | { type: 'error'; message: string }
+  | { type: 'finished'; sessionId?: string; success: boolean; status: string; finalText: string; error?: string };
+
+export interface StreamParser {
+  /** Parses one line of stdout. A line that is not a JSON object, or is not understood, gives []. */
+  parse(line: string): StreamEvent[];
+}
+
+type Json = Record<string, unknown>;
+
+function isObject(value: unknown): value is Json {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function str(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** File paths from a tool's rawInput. The field name varies by tool. */
+function pathsFromInput(raw: unknown): string[] {
+  if (!isObject(raw)) {
+    return [];
+  }
+  const found: string[] = [];
+  for (const key of ['path', 'file_path', 'filePath', 'target_path']) {
+    const value = str(raw[key]);
+    if (value) {
+      found.push(value);
+    }
+  }
+  if (Array.isArray(raw.paths)) {
+    for (const value of raw.paths) {
+      if (typeof value === 'string' && value) {
+        found.push(value);
+      }
+    }
+  }
+  return found;
+}
+
+function pathsFromLocations(locations: unknown): string[] {
+  if (!Array.isArray(locations)) {
+    return [];
+  }
+  const found: string[] = [];
+  for (const location of locations) {
+    const value = isObject(location) ? str(location.path) : undefined;
+    if (value) {
+      found.push(value);
+    }
+  }
+  return found;
+}
+
+function unique(list: string[]): string[] {
+  return [...new Set(list)];
+}
+
+function errorText(value: unknown): string | undefined {
+  if (typeof value === 'string' && value !== '') {
+    return value;
+  }
+  if (isObject(value)) {
+    return str(value.message) || undefined;
+  }
+  return undefined;
+}
+
+interface KnownTool {
+  acpKind: string;
+  files: string[];
+  command?: string;
+}
+
+/**
+ * Creates a parser for one kiro-cli process. It keeps the kind, files and command of each tool
+ * call by id, because a tool_call_update does not repeat them.
+ */
+export function createStreamParser(): StreamParser {
+  const tools = new Map<string, KnownTool>();
+  let sessionSeen = false;
+
+  const sessionEvent = (id: unknown): StreamEvent[] => {
+    const sessionId = str(id);
+    if (sessionSeen || !sessionId) {
+      return [];
+    }
+    sessionSeen = true;
+    return [{ type: 'session', sessionId }];
+  };
+
+  const toolEvent = (update: Json, isCall: boolean): StreamEvent[] => {
+    const id = str(update.toolCallId);
+    if (!id) {
+      return [];
+    }
+    const known = tools.get(id);
+    const acpKind = str(update.kind) ?? known?.acpKind ?? 'other';
+    const files = unique([
+      ...pathsFromLocations(update.locations),
+      ...(isObject(update.rawInput) && !Array.isArray(update.locations) ? pathsFromInput(update.rawInput) : []),
+    ]);
+    const rawInput = isObject(update.rawInput) ? update.rawInput : undefined;
+    const command = str(rawInput?.command) ?? known?.command;
+    const remembered: KnownTool = { acpKind, files: files.length > 0 ? files : (known?.files ?? []), command };
+    tools.set(id, remembered);
+    const given = str(update.status);
+    const status: ToolStatus =
+      given === 'pending' || given === 'in_progress' || given === 'completed' || given === 'failed'
+        ? given
+        : isCall
+          ? 'pending'
+          : 'in_progress';
+    const event: StreamEvent = {
+      type: 'tool',
+      id,
+      acpKind,
+      kind: classifyTool(acpKind),
+      status,
+      title: str(update.title) ?? '',
+      files: remembered.files,
+    };
+    if (command !== undefined) {
+      event.command = command;
+    }
+    return [event];
+  };
+
+  const sessionUpdate = (data: Json): StreamEvent[] => {
+    const events = sessionEvent(data.sessionId);
+    const update = data.update;
+    if (!isObject(update)) {
+      return events;
+    }
+    switch (update.sessionUpdate) {
+      case 'tool_call':
+        return [...events, ...toolEvent(update, true)];
+      case 'tool_call_update':
+        return [...events, ...toolEvent(update, false)];
+      case 'agent_message_chunk': {
+        const content = update.content;
+        const text = isObject(content) ? str(content.text) : undefined;
+        return text ? [...events, { type: 'text', text }] : events;
+      }
+      case 'agent_thought_chunk':
+        return [...events, { type: 'thought' }];
+      case 'session_info_update': {
+        const meta = isObject(update._meta) ? update._meta : undefined;
+        const kiro = meta && isObject(meta.kiro) ? meta.kiro : undefined;
+        if (kiro?.kind === 'context_usage' && typeof kiro.usagePercentage === 'number' && Number.isFinite(kiro.usagePercentage)) {
+          return [...events, { type: 'context', percent: Math.min(100, Math.max(0, kiro.usagePercentage)) }];
+        }
+        return events;
+      }
+      default:
+        return events;
+    }
+  };
+
+  return {
+    parse(line: string): StreamEvent[] {
+      const text = line.trim();
+      if (!text.startsWith('{')) {
+        return [];
+      }
+      let message: unknown;
+      try {
+        message = JSON.parse(text);
+      } catch {
+        return [];
+      }
+      if (!isObject(message) || !isObject(message.data)) {
+        return [];
+      }
+      const data = message.data;
+      switch (message.type) {
+        case 'runStarted':
+          return [{ type: 'run-started' }];
+        case 'sessionUpdate':
+          return sessionUpdate(data);
+        case 'error': {
+          const reason = str(data.message);
+          return reason ? [{ type: 'error', message: reason }] : [];
+        }
+        case 'runFinished': {
+          const status = str(data.status) ?? '';
+          const event: StreamEvent = {
+            type: 'finished',
+            success: status === 'success',
+            status,
+            finalText: str(data.finalText) ?? '',
+          };
+          const sessionId = str(data.sessionId);
+          if (sessionId) {
+            event.sessionId = sessionId;
+          }
+          const error = errorText(data.error);
+          if (error !== undefined) {
+            event.error = error;
+          }
+          return [...sessionEvent(data.sessionId), event];
+        }
+        default:
+          return [];
+      }
+    },
+  };
+}
+
+/** Parses a single line with a fresh parser. Use createStreamParser for a whole run. */
+export function parseStreamLine(line: string): StreamEvent[] {
+  return createStreamParser().parse(line);
+}
+
+const SUMMARY_MAX = 180;
+
+/** The first non-empty line of the final text, cut to 180 characters. Empty when there is none. */
+export function summaryOf(finalText: string): string {
+  const first = finalText.split(/\r?\n/).map((line) => line.trim()).find((line) => line !== '') ?? '';
+  return first.length > SUMMARY_MAX ? `${first.slice(0, SUMMARY_MAX - 1)}\u2026` : first;
+}
+
+const COMMAND_MAX = 60;
+
+function shortCommand(command: string): string {
+  const first = command.split(/\r?\n/)[0].replace(/\s+/g, ' ').trim();
+  return first.length > COMMAND_MAX ? `${first.slice(0, COMMAND_MAX - 1)}\u2026` : first;
+}
+
+/**
+ * The status line for a tool activity. `file` is the path to show, `command` the command to show.
+ * Thinking has no target.
+ */
+export function toolStatusLine(kind: ToolKind, target: { file?: string; command?: string } = {}): string {
+  switch (kind) {
+    case 'reading':
+      return target.file ? `Reading ${target.file}` : 'Reading the code';
+    case 'editing':
+      return target.file ? `Editing ${target.file}` : 'Editing files';
+    case 'running-command':
+      return target.command ? `Running \`${shortCommand(target.command)}\`` : 'Running a command';
+    case 'thinking':
+      return 'Thinking it through';
+  }
+}

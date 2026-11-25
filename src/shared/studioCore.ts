@@ -33,13 +33,20 @@ export interface RunnerHooks {
   touch(file: string): void;
   diff(file: string, added: number, removed: number): void;
   askApproval(command: string): void;
-  finish(): void;
+  /** Reports context window use, 0 to 100. */
+  context(percent: number): void;
+  /** The run ended well. The summary, when given, becomes the status line and the last log entry. */
+  finish(summary?: string): void;
+  /** The run failed. The message becomes the status line and the last log entry. */
+  fail(message: string): void;
 }
 
 /** Returned by a runner so the core can answer an approval or stop the runner. */
 export interface RunnerHandle {
   answer(allow: boolean): void;
   cancel(): void;
+  /** Sends more text to the same agent. Throws a UserError when the agent cannot take it now. Demo runs have none. */
+  followUp?(text: string): void;
 }
 
 /** Everything the core needs from its host. */
@@ -56,8 +63,12 @@ export interface Adapter {
   createFolder(name: string): Promise<void>;
   /** Opens a file of the workspace, given its path relative to the workspace root. Rejects when it cannot be opened. */
   openFile(path: string): Promise<void>;
-  /** Starts a runner for a session. The core applies the hooks' calls to state. */
-  startRunner(session: Session, note: Note, hooks: RunnerHooks): RunnerHandle;
+  /** Starts a runner for a session in a room. The core applies the hooks' calls to state. */
+  startRunner(session: Session, note: Note, hooks: RunnerHooks, room: Room): RunnerHandle;
+  /** Checks whether Kiro CLI is installed and logged in. Hosts without kiro-cli leave it out. */
+  probeKiroCli?(): Promise<EngineInfo>;
+  /** Names of the agent personas in .kiro/agents. Hosts without a workspace leave it out. */
+  listPersonas?(): Promise<string[]>;
   /** Current kiroFamiliars settings. Missing values fall back to the defaults. */
   config(): Partial<Config>;
   /** Current time in milliseconds. */
@@ -103,11 +114,7 @@ const MAX_NOTIFICATIONS = 8;
 
 const DEFAULT_REVIEWER = 'semantic_reviewer';
 
-/** The kiro-cli runner is not connected yet, so only the demo engine can start runs. */
-const ENGINES: readonly EngineInfo[] = [
-  { engine: 'kiro-cli', available: false, note: 'not found' },
-  { engine: 'demo', available: true, note: '' },
-];
+const DEMO_ENGINE: EngineInfo = { engine: 'demo', available: true, note: '' };
 
 /** Local day as YYYY-MM-DD. */
 function localDayKey(ms: number): string {
@@ -247,8 +254,17 @@ export class StudioCore {
   private demoCount = 0;
   /** Runner handles by session id, so answers and cancels reach the right runner. */
   private readonly handles = new Map<string, RunnerHandle>();
+  /** What the last Kiro CLI check found. A host with no check stays unavailable. */
+  private kiroCli: EngineInfo;
+  private personas: string[] = [];
+  private checking: Promise<void> | undefined;
 
   constructor(private readonly adapter: Adapter) {
+    this.kiroCli = {
+      engine: 'kiro-cli',
+      available: false,
+      note: adapter.probeKiroCli ? 'checking' : 'not found',
+    };
     this.stats = emptyStats(adapter.now());
     this.loadSaved();
   }
@@ -265,8 +281,8 @@ export class StudioCore {
       stats: this.stats,
       prefs: this.prefs,
       config: this.config(),
-      engines: [...ENGINES],
-      personas: [],
+      engines: [this.kiroCli, DEMO_ENGINE],
+      personas: this.personas,
       otherFolders: this.folders.filter(
         (folder) => !this.rooms.some((room) => !room.isRoot && room.folder === folder),
       ),
@@ -321,6 +337,10 @@ export class StudioCore {
         // The first ready builds the Rooms. handle() posts the snapshot straight away, and the
         // snapshot is posted again when the folders have been read.
         this.runAsync(() => this.init());
+        this.runAsync(() => this.refreshEngines());
+        return;
+      case 'engines:refresh':
+        this.runAsync(() => this.refreshEngines());
         return;
       case 'room:pin':
         this.pinRoomTo(message.roomId, message.slot);
@@ -425,6 +445,30 @@ export class StudioCore {
     );
     this.rooms = buildRooms(rootName, folders);
     this.roomsBuilt = true;
+  }
+
+  /** Checks Kiro CLI and lists the personas. A check already running is reused. */
+  private refreshEngines(): Promise<void> {
+    this.checking ??= (async () => {
+      const { probeKiroCli, listPersonas } = this.adapter;
+      if (probeKiroCli) {
+        try {
+          this.kiroCli = await probeKiroCli.call(this.adapter);
+        } catch {
+          this.kiroCli = { engine: 'kiro-cli', available: false, note: 'not found' };
+        }
+      }
+      if (listPersonas) {
+        try {
+          this.personas = await listPersonas.call(this.adapter);
+        } catch {
+          this.personas = [];
+        }
+      }
+    })().finally(() => {
+      this.checking = undefined;
+    });
+    return this.checking;
   }
 
   /** Moves a Room to a Slot. Each Room keeps exactly one Slot. */
@@ -618,13 +662,22 @@ export class StudioCore {
       }
     }
 
+    const room = this.rooms.find((candidate) => candidate.id === note.roomId);
+    if (room === undefined) {
+      throw new UserError('That room is not on the map.');
+    }
+    if (note.engine === 'kiro-cli' && !this.kiroCli.available) {
+      // Kiro CLI cannot run this note, so it runs as a demo.
+      note.engine = 'demo';
+      this.toast(`Kiro CLI is not ready (${this.kiroCli.note}), so '${note.title}' runs as a demo.`);
+    }
     const demo = note.engine === 'demo';
     const session = this.createSession(note.roomId, note.prompt, demo ? 'demo' : 'kiro-cli');
     let handle: RunnerHandle;
     try {
       handle = demo
         ? this.launchDemo(session)
-        : this.adapter.startRunner(session, note, this.hooksFor(session.id));
+        : this.adapter.startRunner(session, note, this.hooksFor(session.id), room);
     } catch (error) {
       this.removeSession(session.id);
       throw error;
@@ -913,15 +966,22 @@ export class StudioCore {
     this.removeSession(session.id);
   }
 
-  /** Logs a follow-up prompt. The runner cannot take it yet. */
+  /** Sends a follow-up to the agent's runner, which resumes its session. A demo agent only logs it. */
   private followUp(sessionId: unknown, text: unknown): void {
     const session = this.requireSession(sessionId);
     const line = typeof text === 'string' ? text.trim() : '';
     if (line === '') {
       throw new UserError('Write a follow-up first.');
     }
+    const handle = this.handles.get(session.id);
+    if (handle?.followUp === undefined) {
+      this.pushLog(session, `You: ${line}`);
+      this.toast('Noted. This agent cannot take follow-ups.');
+      return;
+    }
+    handle.followUp(line);
+    this.dropNotifications(session.id, ['done', 'error']);
     this.pushLog(session, `You: ${line}`);
-    this.toast('Noted. Follow-ups reach the agent once the runner is connected.');
   }
 
   // ---- 3.2 Sessions. The protocol has no session message, so this code is not reached from
@@ -971,7 +1031,19 @@ export class StudioCore {
         session.pendingApproval = { command };
         session.state = 'waiting-approval';
       }),
-      finish: () => change((session) => this.setState(session, 'done')),
+      context: (percent) => change((session) => {
+        session.contextPercent = Math.min(100, Math.max(0, percent));
+      }),
+      finish: (summary) => change((session) => {
+        if (summary !== undefined && summary !== '') {
+          this.pushLog(session, summary);
+        }
+        this.setState(session, 'done', summary);
+      }),
+      fail: (message) => change((session) => {
+        this.pushLog(session, message);
+        this.setState(session, 'error-recovery', message);
+      }),
     };
   }
 

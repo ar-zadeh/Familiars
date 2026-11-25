@@ -6,7 +6,8 @@ import * as path from 'node:path';
 import { UserError } from '../shared/studioCore';
 import type { Adapter, RunnerHandle } from '../shared/studioCore';
 import type { HostToWebview } from '../shared/protocol';
-import type { Config } from '../shared/types';
+import type { Config, EngineInfo } from '../shared/types';
+import { listPersonas, probeKiroCli, startKiroCliRunner } from './kiroCliRunner';
 
 /** The Adapter the extension host gives the core, plus a way to connect the open panel. */
 export interface HostAdapter extends Adapter {
@@ -111,9 +112,24 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
       }
     },
 
-    startRunner(): RunnerHandle {
-      // The kiro-cli runner is not written yet. The refused note stays queued.
-      throw new UserError('Real agent runs are not connected yet. Start a demo agent instead.');
+    startRunner(session, note, hooks, room): RunnerHandle {
+      const config = readConfig();
+      return startKiroCliRunner(session, note, hooks, {
+        cliPath: config.kiroCliPath?.trim() || 'kiro-cli',
+        // kiro-cli runs in the workspace root, where it finds agents, steering and hooks.
+        root: firstWorkspaceFolder().uri.fsPath,
+        room,
+        trustAllTools: config.trustAllTools ?? true,
+        notify: (text) => panelPost?.({ type: 'effect:toast', text }),
+      });
+    },
+
+    probeKiroCli(): Promise<EngineInfo> {
+      return probeKiroCli(readConfig().kiroCliPath?.trim() || 'kiro-cli');
+    },
+
+    async listPersonas(): Promise<string[]> {
+      return listPersonas(firstWorkspaceFolder().uri.fsPath);
     },
 
     config(): Partial<Config> {

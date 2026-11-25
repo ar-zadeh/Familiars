@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { openPanel, closePanel, focusRoom, isPanelActive } from './panel';
 import { FamiliarsView } from './familiarsView';
 import { createHostAdapter } from './hostAdapter';
+import { stopAllKiroRunners } from './kiroCliRunner';
 import { StudioCore } from '../shared/studioCore';
 import { isStillWorking, roomStatus } from '../shared/status';
 import type { Snapshot } from '../shared/types';
@@ -103,6 +104,7 @@ export function activate(context: vscode.ExtensionContext): void {
     viewRegistration,
     view,
     panelDisposable,
+    new vscode.Disposable(stopAllKiroRunners),
     new vscode.Disposable(unsubscribe),
   );
 }

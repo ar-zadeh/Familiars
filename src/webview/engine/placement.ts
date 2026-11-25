@@ -121,7 +121,10 @@ export function startsAtDoor(state: SessionState): boolean {
   );
 }
 
-/** A guess at how full the agent's context is, from its log and touched files. A later feature can supply the real number. */
+/** How full the agent's context is: the real usage of a kiro-cli run, or a guess from the log and touched files. */
 export function contextFill(session: Session): number {
+  if (session.contextPercent !== undefined) {
+    return Math.min(1, Math.max(0, session.contextPercent / 100));
+  }
   return Math.min(1, (session.log.length + session.touched.length * 4) / 60);
 }

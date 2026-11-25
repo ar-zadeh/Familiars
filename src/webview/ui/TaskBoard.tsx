@@ -2,7 +2,7 @@
 // or are done. The form on the right pins a new note, with an engine, a mode, a persona and an
 // optional reviewer.
 
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { send } from '../bridge';
 import { isStillWorking } from '../../shared/status';
 import type { Engine, Note, NoteMode, Room, Session, Snapshot } from '../../shared/types';
@@ -39,6 +39,10 @@ export function TaskBoard({ snapshot, roomId, onClose, onOpenDossier }: TaskBoar
   const room = snapshot.rooms.find((candidate) => candidate.id === roomId);
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box);
+  // Opening the board checks Kiro CLI and the personas again.
+  useEffect(() => {
+    send({ type: 'engines:refresh' });
+  }, []);
   if (!room) return null;
 
   const notes = snapshot.notes.filter((note) => note.roomId === roomId);
@@ -175,7 +179,10 @@ function NoteForm({ snapshot, room, onClose }: { snapshot: Snapshot; room: Room;
   const firstEngine: Engine = snapshot.engines.find((info) => info.available)?.engine ?? 'demo';
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
-  const [engine, setEngine] = useState<Engine>(firstEngine);
+  // The engine the user picked. Until they pick one, the first engine that is ready is used, so a
+  // Kiro CLI check that ends after the board opens still takes effect.
+  const [picked, setPicked] = useState<Engine | null>(null);
+  const engine: Engine = snapshot.engines.some((info) => info.engine === picked && info.available) ? (picked as Engine) : firstEngine;
   const [mode, setMode] = useState<NoteMode>(snapshot.config.defaultMode);
   const [persona, setPersona] = useState('');
   const [review, setReview] = useState(false);
@@ -258,10 +265,10 @@ function NoteForm({ snapshot, room, onClose }: { snapshot: Snapshot; room: Room;
                 className={`segment${engine === info.engine ? ' segment-on' : ''}`}
                 aria-pressed={engine === info.engine}
                 disabled={!info.available}
-                onClick={() => setEngine(info.engine)}
+                onClick={() => setPicked(info.engine)}
               >
                 {info.engine === 'demo' ? 'Demo' : 'Kiro CLI'}
-                {!info.available ? <small> {info.note}</small> : null}
+                {info.note !== '' ? <small> {info.note}</small> : null}
               </button>
             ))}
           </div>

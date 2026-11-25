@@ -1,0 +1,10 @@
+{
+  "trigger": "Stop",
+  "category": "-",
+  "userPromptEnv": null,
+  "payload": {
+    "session_id": "sess_04b114af-3dc8-493b-9ffb-b14c5fd15a6f",
+    "hook_event_name": "Stop",
+    "cwd": "<workspace>"
+  }
+}

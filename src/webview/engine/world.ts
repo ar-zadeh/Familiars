@@ -1035,16 +1035,26 @@ export class World {
     const zoom = this.camera.zoom;
     // Small world-space tags grow when the camera is far away, so they stay readable.
     const scale = Math.min(2.2, Math.max(1, 0.95 / zoom));
+    // The use prompt goes over the nearest thing in range. It is found first, so the tags of the
+    // familiar it points at can stack above it.
+    const near = nearestInRange(this.allInteractables(), this.player.pos);
+    this.lastKeyHint = near;
     for (const actor of this.actors.values()) {
       if (actor.phase === 'ghost' || actor.fade < 0.5) continue;
       const x = actor.pos.x;
       let y = actor.pos.y - 40 + this.seatDrop(actor);
       const gap = 18 * scale;
+      // The prompt for this familiar already says its name, so the name tag hides and the
+      // other tags stack above the prompt.
+      const prompted = near !== null && near.target.kind === 'agent' && near.target.sessionId === actor.id;
+      if (prompted && near !== null) {
+        y = Math.min(y, near.anchor.y - 22 * scale);
+      }
       if (actor.state === 'done' && actor.arrived && !actor.leaving) {
         drawReadyTag(ctx, x, y, scale);
         y -= gap;
       }
-      if (nameTagVisible(actor) || (this.nearAgent === actor.id)) {
+      if (!prompted && nameTagVisible(actor)) {
         drawNameTag(ctx, fullName(actor.look), x, y, scale);
         y -= gap;
       }
@@ -1055,19 +1065,11 @@ export class World {
       }
     }
 
-    // The use prompt over the nearest thing in range.
-    const near = nearestInRange(this.allInteractables(), this.player.pos);
-    this.lastKeyHint = near;
     if (near) {
       drawPrompt(ctx, near.label, near.anchor.x, near.anchor.y, scale);
     }
   }
 
-  /** The id of the familiar the player stands beside, so its name shows. */
-  private get nearAgent(): string | null {
-    const near = this.lastKeyHint;
-    return near && near.target.kind === 'agent' ? near.target.sessionId : null;
-  }
 }
 
 function setFacing(p: Player, dx: number, dy: number): void {

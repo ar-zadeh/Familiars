@@ -28,7 +28,7 @@ export type Slot = 0 | 1 | 2 | 3;
 
 export type NoteState = 'queued' | 'started' | 'signed-off';
 
-/** Which engine runs a note. Kiro CLI needs the runner, which is not connected yet. */
+/** Which engine runs a note. A kiro-cli note runs as a demo when Kiro CLI is not ready. */
 export type Engine = 'kiro-cli' | 'demo';
 
 export type NoteMode = 'default' | 'spec';
@@ -88,6 +88,8 @@ export interface Session {
   touched: string[];
   /** Keyed by file path. */
   diff: Record<string, DiffStat>;
+  /** Context window used, 0 to 100. Set only by a real kiro-cli run. */
+  contextPercent?: number;
   pendingApproval?: PendingApproval;
 }
 
@@ -146,7 +148,7 @@ export interface Notification {
 export interface EngineInfo {
   engine: Engine;
   available: boolean;
-  /** Short reason shown when the engine is not available. */
+  /** Short text shown beside the engine: eady, or why it is not available. */
   note: string;
 }
 
@@ -161,7 +163,7 @@ export interface Snapshot {
   prefs: Preferences;
   config: Config;
   engines: EngineInfo[];
-  /** Persona names found in .kiro/agents. Empty until that feature is built. */
+  /** Persona names found in .kiro/agents. */
   personas: string[];
   /** Workspace folders that are not rooms, so they can be pinned into a slot. */
   otherFolders: string[];

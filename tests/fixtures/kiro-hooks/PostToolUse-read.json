@@ -1,0 +1,17 @@
+{
+  "trigger": "PostToolUse",
+  "category": "-",
+  "userPromptEnv": null,
+  "payload": {
+    "session_id": "sess_f24c15c8-02b3-4e51-9cdc-d2174ca23141",
+    "hook_event_name": "PostToolUse",
+    "cwd": "<workspace>",
+    "tool_name": "read_file",
+    "tool_input": {
+      "path": "hello.txt",
+      "offset": null,
+      "limit": null
+    },
+    "tool_response": "<file name=\"hello.txt\" language=\"plaintext\" >\n<content>\nhello\n</content>\n</file>"
+  }
+}

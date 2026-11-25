@@ -1,0 +1,17 @@
+{
+  "trigger": "PreToolUse",
+  "category": "write",
+  "userPromptEnv": null,
+  "payload": {
+    "session_id": "sess_04b114af-3dc8-493b-9ffb-b14c5fd15a6f",
+    "hook_event_name": "PreToolUse",
+    "cwd": "<workspace>",
+    "tool_name": "str_replace",
+    "tool_input": {
+      "path": "hello.txt",
+      "oldStr": "hello",
+      "newStr": "hello\nfixture",
+      "replace_all": false
+    }
+  }
+}

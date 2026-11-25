@@ -7,6 +7,8 @@ import type { Ambience, Engine, NoteMode, Slot, Snapshot } from './types';
 export type WebviewToHost =
   | { type: 'ready' }
   | { type: 'panel:open' }
+  /** Asks the host to check Kiro CLI and the personas again. Sent when the task board opens. */
+  | { type: 'engines:refresh' }
   | { type: 'room:pin'; roomId: string; slot: Slot }
   | { type: 'room:pin-folder'; folder: string; slot: Slot }
   | { type: 'room:create'; name: string }
@@ -52,6 +54,7 @@ export type HostToWebview =
 const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   ready: true,
   'panel:open': true,
+  'engines:refresh': true,
   'room:pin': true,
   'room:pin-folder': true,
   'room:create': true,

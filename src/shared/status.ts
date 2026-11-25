@@ -84,7 +84,7 @@ export function plaqueText(status: RoomStatus, workingCount: number): string {
 
 const TOOL_STEMS: ReadonlyArray<readonly [ToolKind, readonly string[]]> = [
   ['reading', ['read', 'grep', 'glob', 'search', 'list', 'fetch']],
-  ['editing', ['write', 'edit', 'create', 'replace', 'patch', 'delete']],
+  ['editing', ['write', 'edit', 'create', 'replace', 'patch', 'delete', 'move']],
   ['running-command', ['bash', 'shell', 'execute', 'command', 'run']],
 ];
 
