@@ -526,7 +526,9 @@ export class StudioCore {
       specs: this.currentSpecs(),
       specsQuill: this.specsQuill,
     };
-    return structuredClone(state);
+    const copy = structuredClone(state);
+    markOtherChanged(copy.sessions);
+    return copy;
   }
 
   /** Runs `listener` after each snapshot is posted. Returns a function that removes it. */
@@ -2543,6 +2545,44 @@ export class StudioCore {
   private touchFile(session: Session, file: string): void {
     if (!session.touched.includes(file)) {
       session.touched.push(file);
+    }
+  }
+}
+
+/**
+ * Undo is room-wide. For each session with a review, lists its files that another session of the
+ * same room also changed (or is touching), so the Undo confirm can warn. Display only, so paths
+ * are compared lower-cased on every platform. Changes the given copy, never live state.
+ */
+function markOtherChanged(sessions: Session[]): void {
+  const key = (value: string): string => value.replace(/\\/g, '/').toLowerCase();
+  for (const session of sessions) {
+    const review = session.review;
+    if (review === undefined || session.roomId === null || session.runner === 'demo' || review.files.length === 0) {
+      continue;
+    }
+    const others: string[] = [];
+    for (const other of sessions) {
+      if (other === session || other.roomId !== session.roomId || other.runner === 'demo' || other.review?.undone === true) {
+        continue;
+      }
+      others.push(...(other.review !== undefined && other.review.files.length > 0 ? other.review.files.map((f) => f.path) : other.touched));
+    }
+    if (others.length === 0) {
+      continue;
+    }
+    const hits = review.files
+      .map((file) => file.path)
+      .filter((rel) => {
+        const mine = key(rel);
+        return others.some((other) => {
+          const theirs = key(other);
+          return theirs === mine || theirs.endsWith(`/${mine}`);
+        });
+      })
+      .sort();
+    if (hits.length > 0) {
+      review.otherChanged = hits;
     }
   }
 }

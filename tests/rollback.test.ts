@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -108,3 +108,30 @@ test('a Latin-1 file comes back byte for byte', async () => {
     assert.ok(read(root, 'menu.txt').equals(latin1));
   });
 });
+
+// On Linux readme.md and README.md are two files, so this only runs where the disk ignores case.
+test(
+  'a case-only rename is restored under its original name and is never deleted',
+  { skip: process.platform !== 'win32' && process.platform !== 'darwin' },
+  async () => {
+    await inWorkspace(async (root) => {
+      const original = Buffer.from('# room\r\nbytes\n');
+      put(root, 'room/readme.md', original);
+
+      const baseline = await captureBaseline({ root, scope: SCOPE, source: 'memory' });
+      renameSync(path.join(root, 'room', 'readme.md'), path.join(root, 'room', 'README.md'));
+
+      const collected = await collectChanges(baseline, ['room/README.md']);
+      assert.deepEqual(
+        collected.files.map((file) => [file.path, file.kind, file.renamedFrom]),
+        [['room/README.md', 'modified', 'room/readme.md']],
+      );
+
+      const report = await undoChanges(baseline, collected.files);
+      assert.deepEqual(report.failed, []);
+      assert.deepEqual(report.removed, []);
+      assert.deepEqual(readdirSync(path.join(root, 'room')), ['readme.md']);
+      assert.ok(read(root, 'room/readme.md').equals(original));
+    });
+  },
+);

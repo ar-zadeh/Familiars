@@ -106,6 +106,7 @@ function failedBaseline(root: string, request: ReviewBegin, reason: string): Bas
     unreadable: [],
     bytes: new Map(),
     notStored: new Set(),
+    unknownPaths: new Set(),
     failed: reason,
     version: 0,
   };

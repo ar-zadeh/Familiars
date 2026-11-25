@@ -62,6 +62,8 @@ export interface Baseline {
   bytes: Map<string, Buffer>;
   /** Room files that existed but whose bytes were not stored. */
   notStored: Set<string>;
+  /** Files whose lstat failed during the walk. They existed, so they are never "created". */
+  unknownPaths: Set<string>;
   /** Set for hook sessions: the bridge's folder for this turn, and its index once read. */
   hook?: { turnDir: string; index: Map<string, HookIndexEntry> };
   /** Why the baseline could not be taken, when it could not. */
@@ -167,12 +169,14 @@ export interface Walk {
   files: Map<string, PathEntry>;
   tooMany: boolean;
   unreadable: string[];
+  unknownPaths: Set<string>;
 }
 
 /** Stats every file of the workspace outside the skipped folders. Stat only: no file is read. */
 export async function walkWorkspace(root: string, limit: number = MAX_PATH_FILES): Promise<Walk> {
   const files = new Map<string, PathEntry>();
   const unreadable: string[] = [];
+  const unknownPaths = new Set<string>();
   const pending: string[] = [''];
   while (pending.length > 0) {
     const relDir = pending.pop() as string;
@@ -206,16 +210,18 @@ export async function walkWorkspace(root: string, limit: number = MAX_PATH_FILES
       );
       batch.forEach((rel, index) => {
         const stat = stats[index];
-        if (stat !== undefined && stat.isFile()) {
+        if (stat === undefined) {
+          unknownPaths.add(rel);
+        } else if (stat.isFile()) {
           files.set(rel, { size: stat.size, mtimeMs: stat.mtimeMs });
         }
       });
       if (files.size > limit) {
-        return { files: new Map(), tooMany: true, unreadable };
+        return { files: new Map(), tooMany: true, unreadable, unknownPaths };
       }
     }
   }
-  return { files, tooMany: false, unreadable };
+  return { files, tooMany: false, unreadable, unknownPaths };
 }
 
 // ---- Taking a baseline -----------------------------------------------------------------------
@@ -240,6 +246,7 @@ export async function captureBaseline(options: CaptureOptions): Promise<Baseline
     unreadable: [],
     bytes: new Map(),
     notStored: new Set(),
+    unknownPaths: new Set(),
     version: versionCounter,
   };
   if (options.source === 'hook' && options.hookTurnDir !== undefined) {
@@ -250,6 +257,7 @@ export async function captureBaseline(options: CaptureOptions): Promise<Baseline
     baseline.paths = walk.files;
     baseline.tooMany = walk.tooMany;
     baseline.unreadable = walk.unreadable;
+    baseline.unknownPaths = walk.unknownPaths;
     if (options.source === 'memory' && !walk.tooMany) {
       await readRoomBytes(baseline);
     }
@@ -348,20 +356,93 @@ function underUnreadable(baseline: Baseline, rel: string): boolean {
   return baseline.unreadable.some((dir) => rel === dir || rel.startsWith(`${dir}/`));
 }
 
+interface LowerNames {
+  fixed: Map<string, string>;
+  hookIndex: Map<string, HookIndexEntry> | undefined;
+  hook: Map<string, string>;
+}
+const lowerNames = new WeakMap<Baseline, LowerNames>();
+
+function lowerFor(baseline: Baseline): LowerNames {
+  let names = lowerNames.get(baseline);
+  if (names === undefined) {
+    const fixed = new Map<string, string>();
+    for (const set of [baseline.paths.keys(), baseline.bytes.keys(), baseline.notStored, baseline.unknownPaths]) {
+      for (const name of set) {
+        if (!fixed.has(name.toLowerCase())) fixed.set(name.toLowerCase(), name);
+      }
+    }
+    names = { fixed, hookIndex: undefined, hook: new Map() };
+    lowerNames.set(baseline, names);
+  }
+  const index = baseline.hook?.index;
+  if (names.hookIndex !== index) {
+    names.hookIndex = index;
+    names.hook = new Map();
+    for (const name of index?.keys() ?? []) {
+      if (!names.hook.has(name.toLowerCase())) names.hook.set(name.toLowerCase(), name);
+    }
+  }
+  return names;
+}
+
+function knownExactly(baseline: Baseline, rel: string): boolean {
+  return (
+    baseline.paths.has(rel) ||
+    baseline.bytes.has(rel) ||
+    baseline.notStored.has(rel) ||
+    baseline.unknownPaths.has(rel) ||
+    baseline.hook?.index.has(rel) === true
+  );
+}
+
+/**
+ * The spelling the baseline has for a path: the path itself when it knows it, else, on Windows
+ * and macOS, the same name with other capitals. Undefined when the baseline never saw it.
+ */
+export function baselineName(baseline: Baseline, rel: string): string | undefined {
+  if (knownExactly(baseline, rel)) {
+    return rel;
+  }
+  if (!CASE_INSENSITIVE) {
+    return undefined;
+  }
+  const names = lowerFor(baseline);
+  const lower = rel.toLowerCase();
+  return names.fixed.get(lower) ?? names.hook.get(lower);
+}
+
+/** The hook index key for a path, matching capitals on Windows and macOS. */
+function hookKey(baseline: Baseline, rel: string): string | undefined {
+  const index = baseline.hook?.index;
+  if (index === undefined) {
+    return undefined;
+  }
+  if (index.has(rel)) {
+    return rel;
+  }
+  return CASE_INSENSITIVE ? lowerFor(baseline).hook.get(rel.toLowerCase()) : undefined;
+}
+
 /**
  * Whether a path existed at the baseline: true or false, or undefined when the baseline cannot
  * tell. Undo deletes a file only when this is false.
  */
 export function existedAt(baseline: Baseline, rel: string): boolean | undefined {
-  const indexed = baseline.hook?.index.get(rel);
+  const key = hookKey(baseline, rel);
+  const indexed = key === undefined ? undefined : baseline.hook?.index.get(key);
   if (indexed !== undefined) {
     return indexed.existed;
   }
-  if (baseline.paths.has(rel)) {
+  const name = baselineName(baseline, rel);
+  if (name !== undefined && baseline.unknownPaths.has(name)) {
+    return undefined;
+  }
+  if (name !== undefined && baseline.paths.has(name)) {
     return true;
   }
   if (baseline.tooMany || baseline.failed !== undefined) {
-    return baseline.bytes.has(rel) || baseline.notStored.has(rel) ? true : undefined;
+    return name !== undefined && (baseline.bytes.has(name) || baseline.notStored.has(name)) ? true : undefined;
   }
   if (isSkippedPath(rel) || underUnreadable(baseline, rel)) {
     return undefined;
@@ -371,23 +452,24 @@ export function existedAt(baseline: Baseline, rel: string): boolean | undefined 
 
 /** The stored bytes of a file as it was at the baseline, or undefined when none were stored. */
 export async function baselineBytes(baseline: Baseline, rel: string): Promise<Buffer | undefined> {
-  const held = baseline.bytes.get(rel);
+  const name = baselineName(baseline, rel) ?? rel;
+  const held = baseline.bytes.get(name);
   if (held !== undefined) {
     return held;
   }
-  const entry = baseline.hook?.index.get(rel);
-  if (baseline.hook === undefined || entry === undefined || !entry.existed) {
+  const key = hookKey(baseline, rel);
+  const entry = key === undefined ? undefined : baseline.hook?.index.get(key);
+  if (baseline.hook === undefined || key === undefined || entry === undefined || !entry.existed) {
     return undefined;
   }
   try {
-    const data = await fs.readFile(path.join(baseline.hook.turnDir, hookCopyName(rel)));
+    const data = await fs.readFile(path.join(baseline.hook.turnDir, hookCopyName(key)));
     // A copy whose size differs from the index is a partial copy, so it is not used.
     return data.length === entry.size ? data : undefined;
   } catch {
     return undefined;
   }
 }
-
 // ---- Counting lines --------------------------------------------------------------------------
 
 /** True when the first 8000 bytes hold a NUL byte. */
@@ -568,7 +650,7 @@ async function collect(baseline: Baseline, touchedRaw: readonly string[]): Promi
       }
     }
     for (const rel of baseline.paths.keys()) {
-      if (inScope(baseline.scope, rel) && !current.has(rel)) {
+      if (inScope(baseline.scope, rel) && !current.has(rel) && canonical(rel) === rel) {
         candidates.add(rel);
       }
     }
@@ -680,6 +762,24 @@ async function describe(
       return { ...made, counted: true, binary: true };
     }
     return { ...made, counted: true, added: countOf(after) };
+  }
+
+  // A case-only rename: the baseline knew this file under other capitals. Equal bytes do not
+  // hide it, because Undo has to give the original name back.
+  const from = linked ? undefined : baselineName(baseline, rel);
+  if (from !== undefined && from !== rel) {
+    const renamed = file({ kind: 'modified', renamedFrom: from, restorable: before !== undefined });
+    if (before === undefined) {
+      renamed.reason = whyNotRestorable(baseline, from);
+      return renamed;
+    }
+    if (after === undefined) {
+      return renamed;
+    }
+    if (isBinary(before) || isBinary(after)) {
+      return { ...renamed, counted: true, binary: true };
+    }
+    return { ...renamed, counted: true, ...countLines(before, after) };
   }
 
   if (before !== undefined) {

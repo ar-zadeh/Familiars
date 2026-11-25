@@ -34,6 +34,7 @@ interface DossierProps {
 
 export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
   const session = snapshot.sessions.find((candidate) => candidate.id === sessionId);
+  const [undoArmed, setUndoArmed] = useState(false);
   // A session that is signed off leaves the snapshot, and its dossier closes.
   useEffect(() => {
     if (!session) onClose();
@@ -126,8 +127,20 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
             <UndoButton
               disabled={working || !review || !review.undoable}
               onConfirm={() => send({ type: 'review:undo', sessionId: session.id })}
+              onArmedChange={setUndoArmed}
             />
           </div>
+          {undoArmed && review?.otherChanged && review.otherChanged.length > 0 ? (
+            <div className="dossier-small dossier-note">
+              <p>Another agent also changed files in this room; Undo will revert those too.</p>
+              <ul className="files">
+                {review.otherChanged.slice(0, 5).map((file) => (
+                  <li key={file}>{plainText(file)}</li>
+                ))}
+                {review.otherChanged.length > 5 ? <li>and {review.otherChanged.length - 5} more</li> : null}
+              </ul>
+            </div>
+          ) : null}
         </section>
 
         {fileCount > 0 && !collecting ? (
@@ -224,8 +237,20 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
 }
 
 /** Undo asks to be pressed twice. The second press sends the message. */
-function UndoButton({ disabled, onConfirm }: { disabled: boolean; onConfirm: () => void }) {
+function UndoButton({
+  disabled,
+  onConfirm,
+  onArmedChange,
+}: {
+  disabled: boolean;
+  onConfirm: () => void;
+  onArmedChange: (armed: boolean) => void;
+}) {
   const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    onArmedChange(armed);
+    return () => onArmedChange(false);
+  }, [armed, onArmedChange]);
   useEffect(() => {
     if (!armed) return undefined;
     const id = window.setTimeout(() => setArmed(false), 4000);

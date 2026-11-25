@@ -21,6 +21,8 @@ export interface ChangedFile {
   undone?: boolean;
   /** Set after Undo for a file that stayed as it was: why. */
   reason?: string;
+  /** For a case-only rename: the name the file had at the baseline. Undo renames it back. */
+  renamedFrom?: string;
 }
 
 /** A session's changes, as collected when it finished. */
@@ -33,6 +35,8 @@ export interface ReviewInfo {
   /** Why Undo is limited or missing. Empty when nothing needs saying. */
   undoNote: string;
   undone: boolean;
+  /** Files of this session that another session of the same room also changed. Set in snapshots. */
+  otherChanged?: string[];
 }
 
 /** What a host reports for one finished session. */

@@ -80,6 +80,10 @@ async function undoOne(
     return fail(file, 'it is not a plain file now');
   }
 
+  if (file.kind === 'modified' && file.renamedFrom !== undefined) {
+    return undoRename(baseline, file, file.renamedFrom, absolute, current !== undefined, report, fail);
+  }
+
   if (file.kind === 'created') {
     // Only a path that certainly did not exist at the baseline may be deleted.
     if (existedAt(baseline, rel) !== false) {
@@ -121,4 +125,55 @@ async function undoOne(
     return fail(file, 'the restored file did not match its copy');
   }
   report.restored.push(rel);
+}
+
+/** Puts a case-only rename back: the original name first, then the original bytes. */
+async function undoRename(
+  baseline: Baseline,
+  file: ChangedFile,
+  original: string,
+  absolute: string,
+  present: boolean,
+  report: UndoReport,
+  fail: (file: ChangedFile, reason: string) => void,
+): Promise<void> {
+  const { root } = baseline;
+  const target = absoluteInside(root, original);
+  if (target === undefined) {
+    return fail(file, 'the original path is outside the workspace');
+  }
+  if (!present) {
+    return fail(file, 'the file is gone now');
+  }
+  if (await goesThroughLink(root, original)) {
+    return fail(file, 'the path goes through a link');
+  }
+  // Nothing is renamed unless the bytes to restore are in hand.
+  const bytes = await baselineBytes(baseline, original);
+  if (bytes === undefined) {
+    return fail(file, 'no copy of the original was stored');
+  }
+  // On a case-insensitive disk the original name is this same file. If it is not, leave both alone.
+  try {
+    const there = await fs.lstat(target, { bigint: true });
+    const here = await fs.lstat(absolute, { bigint: true });
+    if (there.ino === 0n || there.ino !== here.ino || there.dev !== here.dev) {
+      return fail(file, 'a different file with the original name exists');
+    }
+  } catch (error) {
+    if (codeOf(error) !== 'ENOENT') {
+      return fail(file, messageOf(error));
+    }
+  }
+  await fs.rename(absolute, target);
+  const names = await fs.readdir(path.dirname(target));
+  if (!names.includes(path.basename(target))) {
+    return fail(file, 'the original name could not be restored');
+  }
+  await fs.writeFile(target, bytes);
+  const written = await fs.readFile(target);
+  if (!written.equals(bytes)) {
+    return fail(file, 'the restored file did not match its copy');
+  }
+  report.restored.push(file.path);
 }
