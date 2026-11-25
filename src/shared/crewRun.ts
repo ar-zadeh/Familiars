@@ -42,6 +42,8 @@ export interface MemberRunHooks {
   model?(report: { current: string; models: ModelInfo[] }): void;
   /** Demo runs only; real runs use the hook bridge. */
   askApproval(command: string): void;
+  /** The Kiro session id the stream names, so the core can match a hook request to this run. */
+  kiroSession?(kiroSessionId: string): void;
   finished(result: { finalText: string; kiroSessionId?: string }): void;
   failed(message: string): void;
 }
@@ -193,6 +195,9 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
       },
       askApproval(command) {
         if (live()) hooks.askApproval(command);
+      },
+      kiroSession(kiroSessionId) {
+        hooks.kiroSession?.(kiroSessionId);
       },
       finished(result) {
         if (settled || !live()) return;

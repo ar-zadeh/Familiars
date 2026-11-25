@@ -23,7 +23,7 @@ Real payloads and streams are in `tests/fixtures/` (see its README). They overri
 - File triggers also fire on the user's own saves, and may carry no session id. Drop events without a session id.
 
 ## PermissionRequest (the approval gate)
-- It fires when Kiro would show a permission prompt (IDE 1.4.236 or later, CLI 3.4.0 or later), **including under `--trust-all-tools`**: the shell fixture comes from a trust-all run. So the flag doesn't keep a launched run out of the gate. The bridge must skip approval itself for our own runs when trustAllTools is on (the runner passes that in the environment). Give the hook `"timeout": 600`.
+- It fires when Kiro would show a permission prompt (IDE 1.4.236 or later, CLI 3.4.0 or later), **including under `--trust-all-tools`**: the shell fixture comes from a trust-all run. So the flag doesn't keep a launched run out of the gate. The bridge must skip approval itself for our own runs when trustAllTools is on (the runner passes that in the environment). Verified on kiro-cli 3.6.1: the PermissionRequest hook process inherits KIRO_FAMILIARS_SESSION and KIRO_FAMILIARS_TRUST_ALL from the launching process. As a second guard, the core writes an allow decision for any approval request that names a trusted run of ours, by our session id or by the Kiro session id from the stream. Give the hook `"timeout": 600`.
 - Payload: `tool_name`, `tool_input` and `permission`. `permission` is `{capability: "shell", resource: <command>, command: <command>}` or `{capability: "fs_write", resource: <relative path>}`.
 - Answer on stdout and exit 0:
   - allow: `{"hookSpecificOutput":{"decision":{"behavior":"allow"}}}`;

@@ -63,6 +63,7 @@ function readConfig(): Partial<Config> {
     soundEnabled: flag('soundEnabled'),
     reducedMotion: flag('reducedMotion'),
     approvalGate: flag('approvalGate'),
+    demoAsksPermission: flag('demoAsksPermission'),
     defaultModel: text('defaultModel'),
   };
 }

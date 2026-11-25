@@ -112,7 +112,7 @@
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "description": "Whether kiro-cli runs every tool without asking. When off, tools that need permission are denied until the approval gate is installed."
+          "description": "On by default: agents launched from Familiars (task board notes, follow-ups, reviewers and crews) run every tool without asking, and never raise a rose lantern. Turn it off to have them follow your Kiro permission settings through the approval gate. Kiro IDE chats seen through the hooks always follow your own Kiro settings."
         },
         "kiroFamiliars.maxFocusSlots": {
           "type": "integer",
@@ -136,6 +136,11 @@
           "default": true,
           "scope": "machine",
           "description": "Holds agent actions until you approve them."
+        },
+        "kiroFamiliars.demoAsksPermission": {
+          "type": "boolean",
+          "default": false,
+          "description": "Demo agents pause for a pretend approval (run npm test, or a prompt with a risky word like deploy or delete). Off by default, so a demo run never stops to ask. Real agents are not affected."
         },
         "kiroFamiliars.defaultModel": {
           "type": "string",

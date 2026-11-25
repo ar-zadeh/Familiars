@@ -76,6 +76,7 @@ const DEFAULT_CONFIG: Config = {
   soundEnabled: true,
   reducedMotion: false,
   approvalGate: true,
+  demoAsksPermission: false,
   defaultModel: 'auto',
 };
 
@@ -115,6 +116,7 @@ function config(raw: unknown): Config {
     soundEnabled: flag(r.soundEnabled, DEFAULT_CONFIG.soundEnabled),
     reducedMotion: flag(r.reducedMotion, DEFAULT_CONFIG.reducedMotion),
     approvalGate: flag(r.approvalGate, DEFAULT_CONFIG.approvalGate),
+    demoAsksPermission: flag(r.demoAsksPermission, DEFAULT_CONFIG.demoAsksPermission),
     defaultModel: text(r.defaultModel, DEFAULT_CONFIG.defaultModel) || DEFAULT_CONFIG.defaultModel,
   };
 }

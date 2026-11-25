@@ -10,6 +10,8 @@ import type { Role, Session } from './types';
 export interface DemoContext {
   /** Count of demo agents started, counting this one from 1. Even counts ask for approval before the command. */
   demoIndex: number;
+  /** Whether the demo may pause for a fake approval. Off, it never asks. */
+  asksPermission: boolean;
   /** The Adapter's timer. Returns a function that cancels the timer. */
   setTimer: Adapter['setTimer'];
 }
@@ -39,11 +41,11 @@ interface Beat {
 /**
  * Starts a demo run for a session. The session's task is the prompt. The run moves through
  * arrival, reading, thinking, two edits and a command, then reports done. A pause before the
- * command asks for approval when the demo count is even or the prompt has a risky word. The
+ * command asks for approval when ctx.asksPermission is on and the demo count is even or the prompt has a risky word. The
  * returned handle answers the approval and cancels the run.
  */
 export function startDemo(session: Session, hooks: RunnerHooks, ctx: DemoContext): RunnerHandle {
-  const pauseBeforeCommand = ctx.demoIndex % 2 === 0 || RISKY_PROMPT.test(session.task);
+  const pauseBeforeCommand = ctx.asksPermission && (ctx.demoIndex % 2 === 0 || RISKY_PROMPT.test(session.task));
   let cancelled = false;
   let awaitingApproval = false;
   let cancelPending: (() => void) | undefined;
@@ -199,16 +201,16 @@ const MEMBER_TOUCHES: Record<Role, readonly string[]> = {
 
 /**
  * Starts a demo run of one crew member. It takes 7 seconds. The first crow asks for approval
- * before its command when the orders hold a risky word. The returned handle answers that
+ * before its command when ctx.asksPermission is on and the orders hold a risky word. The returned handle answers that
  * approval and cancels the run.
  */
 export function startDemoMember(
   req: MemberRunRequest,
   hooks: MemberRunHooks,
-  ctx: { setTimer: Adapter['setTimer'] },
+  ctx: { setTimer: Adapter['setTimer']; asksPermission: boolean },
 ): MemberRunHandle {
   const { role, name } = req.member;
-  const needsApproval = req.member.index === 0 && RISKY_PROMPT.test(req.orders);
+  const needsApproval = ctx.asksPermission && req.member.index === 0 && RISKY_PROMPT.test(req.orders);
   let cancelled = false;
   let awaitingApproval = false;
   const cancels = new Set<() => void>();

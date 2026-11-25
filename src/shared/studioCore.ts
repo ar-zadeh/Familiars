@@ -103,6 +103,8 @@ export interface RunnerHooks {
   touch(file: string): void;
   diff(file: string, added: number, removed: number): void;
   askApproval(command: string): void;
+  /** Reports the Kiro session id the stream names. Lets the core match a hook request to a run it launched. */
+  kiroSession?(kiroSessionId: string): void;
   /** Reports context window use, 0 to 100. */
   context(percent: number): void;
   /** The stream's session config: the model in use and the models it lists, with rates and effort levels. */
@@ -254,6 +256,7 @@ const DEFAULT_CONFIG: Config = {
   soundEnabled: true,
   reducedMotion: false,
   approvalGate: true,
+  demoAsksPermission: false,
   defaultModel: AUTO_MODEL,
 };
 
@@ -480,6 +483,7 @@ function resolveConfig(raw: Partial<Config>): Config {
     soundEnabled: raw.soundEnabled ?? DEFAULT_CONFIG.soundEnabled,
     reducedMotion: raw.reducedMotion ?? DEFAULT_CONFIG.reducedMotion,
     approvalGate: raw.approvalGate ?? DEFAULT_CONFIG.approvalGate,
+    demoAsksPermission: raw.demoAsksPermission ?? DEFAULT_CONFIG.demoAsksPermission,
     defaultModel: cleanModelId(raw.defaultModel) || DEFAULT_CONFIG.defaultModel,
   };
 }
@@ -552,6 +556,10 @@ export class StudioCore {
   private readonly handles = new Map<string, RunnerHandle>();
   /** Hook session id -> core session id. */
   private readonly hookLinks = new Map<string, string>();
+  /** Core ids of the kiro-cli runs this studio launched with trustAllTools on. They never ask. */
+  private readonly trustedRuns = new Set<string>();
+  /** Kiro session ids (the stream's and the hook payload's) of those runs. */
+  private readonly trustedKiroSessions = new Set<string>();
   /** Core session id -> approval requests waiting for an answer, earliest first. */
   private readonly approvals = new Map<string, PendingRequest[]>();
   /** What the last Kiro CLI check found. A host with no check stays unavailable. */
@@ -692,6 +700,10 @@ export class StudioCore {
       return;
     }
     if (event.ev === 'approval_needed') {
+      if (this.isTrustedRun(event)) {
+        this.allowTrusted(event.rid);
+        return;
+      }
       this.addApproval(event);
       return;
     }
@@ -840,6 +852,40 @@ export class StudioCore {
       if (room !== undefined) {
         session.roomId = room.id;
       }
+    }
+  }
+
+  /**
+   * True when the request comes from a run this studio launched with trustAllTools on: it names
+   * our session in own, or carries the Kiro session id the run's stream reported. A chat seen
+   * only through the hooks (Kiro IDE) is never trusted here and follows the user's own Kiro settings.
+   */
+  private isTrustedRun(event: { sid: string; own: string }): boolean {
+    if (event.own !== '' && this.trustedRuns.has(event.own)) {
+      return true;
+    }
+    if (this.trustedKiroSessions.has(event.sid)) {
+      return true;
+    }
+    const linked = this.hookLinks.get(event.sid);
+    return linked !== undefined && this.trustedRuns.has(linked);
+  }
+
+  /** Answers a trusted run's request with allow at once, so no lantern, card, curtain or notification appears. */
+  private allowTrusted(requestId: string): void {
+    try {
+      this.adapter.writeDecision?.(requestId, true);
+    } catch {
+      // The request stays unshown. The bridge steps aside for our runs, and Kiro decides on its own.
+    }
+  }
+
+  /** Starts or stops treating a run as trusted, from the trustAllTools setting at the moment it launches. */
+  private noteTrust(sessionId: string): void {
+    if (this.config().trustAllTools) {
+      this.trustedRuns.add(sessionId);
+    } else {
+      this.trustedRuns.delete(sessionId);
     }
   }
 
@@ -1923,6 +1969,9 @@ export class StudioCore {
     }
     let handle: RunnerHandle;
     try {
+      if (!demo) {
+        this.noteTrust(session.id);
+      }
       handle = demo
         ? this.launchDemo(session)
         : this.adapter.startRunner(session, note, this.hooksFor(session.id), room, () =>
@@ -2002,6 +2051,7 @@ export class StudioCore {
     this.outcomes.delete(sessionId);
     this.reviewRuns.delete(sessionId);
     this.leaving.delete(sessionId);
+    this.trustedRuns.delete(sessionId);
     this.pendingHandoff.delete(sessionId);
     this.crewScopes.delete(sessionId);
     this.adapter.review?.release(sessionId);
@@ -2472,8 +2522,16 @@ export class StudioCore {
     this.crewScopes.set(session.id, reviewScope);
 
     const launch: MemberLauncher = demo
-      ? (req, hooks) => startDemoMember(req, hooks, { setTimer: (fn, ms) => this.adapter.setTimer(fn, ms) })
-      : (req, hooks) => (this.adapter.startMemberRun as NonNullable<Adapter['startMemberRun']>)(req, hooks);
+      ? (req, hooks) =>
+          startDemoMember(req, hooks, {
+            setTimer: (fn, ms) => this.adapter.setTimer(fn, ms),
+            asksPermission: this.config().demoAsksPermission,
+          })
+      : (req, hooks) => {
+          // Every launch, a follow-up too, reads the setting the way the host does.
+          this.noteTrust(session.id);
+          return (this.adapter.startMemberRun as NonNullable<Adapter['startMemberRun']>)(req, hooks);
+        };
 
     let handle: RunnerHandle;
     try {
@@ -2676,6 +2734,7 @@ export class StudioCore {
     const demoIndex = this.demoCount + 1;
     const handle = startDemo(session, this.hooksFor(session.id), {
       demoIndex,
+      asksPermission: this.config().demoAsksPermission,
       setTimer: (fn, ms) => this.adapter.setTimer(fn, ms),
     });
     this.demoCount = demoIndex;
@@ -3338,7 +3397,15 @@ export class StudioCore {
       diff: (file, added, removed) => change((session) => {
         session.diff[file] = { added, removed };
       }),
+      kiroSession: (kiroSessionId) => {
+        if (this.trustedRuns.has(sessionId) && kiroSessionId !== '') {
+          this.trustedKiroSessions.add(kiroSessionId);
+        }
+      },
       askApproval: (command) => change((session) => {
+        if (this.trustedRuns.has(sessionId)) {
+          return;
+        }
         session.pendingApproval = { command };
         session.state = 'waiting-approval';
       }),

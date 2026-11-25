@@ -66,7 +66,8 @@ The Evening Focus Ledger, on the lectern in the atrium, counts the wait time you
 |---|---|
 | `kiroFamiliars.kiroCliPath` | Path to the `kiro-cli` executable (default `kiro-cli`). |
 | `kiroFamiliars.defaultMode` | Mode a new note starts in: `default`, or `spec` to run `kiro-cli` in spec mode. |
-| `kiroFamiliars.trustAllTools` | Whether `kiro-cli` runs every tool without asking. When off, tools that need permission are denied until the approval gate is installed. |
+| `kiroFamiliars.trustAllTools` | On by default: agents launched from Familiars run every tool without asking and never raise a rose lantern. When off, they follow your Kiro permission settings through the approval gate. Kiro IDE chats seen through the hooks always follow your own Kiro settings. |
+| `kiroFamiliars.demoAsksPermission` | Off by default. When on, demo agents pause for a pretend approval before running `npm test`. |
 | `kiroFamiliars.maxFocusSlots` | Most agents working at once, from 1 to 6 (default 4). Extra notes wait in the queue. |
 | `kiroFamiliars.soundEnabled` | Plays the house's sounds. The sound button in the top bar overrides it for the workspace. |
 | `kiroFamiliars.reducedMotion` | Turns down most animation. The top bar menu overrides it for the workspace. |

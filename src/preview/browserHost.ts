@@ -239,6 +239,7 @@ function createPreviewAdapter(target: Window): Adapter {
       }
       return startDemo(session, hooks, {
         demoIndex: runnerStarts,
+        asksPermission: true,
         setTimer: (fn, ms) => {
           const id = target.setTimeout(fn, ms);
           return () => target.clearTimeout(id);
@@ -250,8 +251,8 @@ function createPreviewAdapter(target: Window): Adapter {
     async listModels() {
       return structuredClone([...DEMO_MODELS]);
     },
-    // An empty object means every kiroFamiliars setting uses its default.
-    config: () => ({}),
+    // Every kiroFamiliars setting uses its default, except that the browser demo shows the approval gate.
+    config: () => ({ demoAsksPermission: true }),
     now: () => Date.now(),
     setTimer: (fn, ms) => {
       const id = target.setTimeout(fn, ms);

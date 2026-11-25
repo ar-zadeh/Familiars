@@ -393,6 +393,7 @@ export function startKiroCliRunner(
       switch (event.type) {
         case 'session':
           kiroSessionId = event.sessionId;
+          hooks.kiroSession?.(event.sessionId);
           return;
         case 'text':
           answer += event.text;
@@ -675,6 +676,7 @@ export function startKiroMemberRun(
     switch (event.type) {
       case 'session':
         kiroSessionId = event.sessionId;
+        hooks.kiroSession?.(event.sessionId);
         return;
       case 'text':
         answer += event.text;

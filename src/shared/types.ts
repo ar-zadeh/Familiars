@@ -230,6 +230,8 @@ export interface Config {
   soundEnabled: boolean;
   reducedMotion: boolean;
   approvalGate: boolean;
+  /** Whether demo agents pause to ask for a fake approval. Off by default, so a recording never stalls. */
+  demoAsksPermission: boolean;
   /** The model a new note asks for. 'auto' lets Kiro choose. */
   defaultModel: string;
 }
