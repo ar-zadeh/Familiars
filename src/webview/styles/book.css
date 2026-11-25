@@ -420,20 +420,20 @@
   color: var(--parchment-kicker);
 }
 
-/* ---- Right page: stepping stones along a winding path ----------------------------------- */
+/* ---- Right page: flat stones along a winding path --------------------------------------- */
 
-/* Each stone takes its place across the page from inline margin-left and width (percent), so the
-   path swings from side to side. A trail of dots runs from each stone to the next. */
+/* Each stone gets its place across the page from an inline margin-left and width in pixels, so the
+   path swings a little from side to side. A trail of dots runs from each stone to the next. */
 .path {
   margin: 0;
-  padding: 4px 0 8px;
+  padding: 4px 0 10px;
   list-style: none;
 }
 
 .step {
   position: relative;
   min-width: 0;
-  margin-bottom: 30px;
+  margin-bottom: 28px;
 }
 
 .step:last-child {
@@ -445,8 +445,6 @@
   position: absolute;
   left: 0;
   top: 100%;
-  width: 100%;
-  height: 30px;
   overflow: visible;
   pointer-events: none;
 }
@@ -454,134 +452,237 @@
 .trail path {
   fill: none;
   stroke: var(--parchment-kicker);
-  stroke-width: 3;
+  stroke-width: 2.5;
   stroke-linecap: round;
-  stroke-dasharray: 0.1 7;
-  vector-effect: non-scaling-stroke;
-  opacity: 0.85;
-}
-
-/* A stone: a flat, uneven flagstone with an ink rim and a contact shadow. The look sets its fill. */
-.stone {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  box-sizing: border-box;
-  color: #24160c;
-  border: 2px solid var(--ink-line);
-  border-radius: 44% 56% 48% 52% / 38% 42% 58% 62%;
-  box-shadow:
-    inset 0 -7px 12px rgba(43, 29, 20, 0.28),
-    inset 0 3px 5px rgba(255, 248, 230, 0.35),
-    0 4px 0 -1px rgba(43, 29, 20, 0.42),
-    0 8px 10px -4px rgba(43, 29, 20, 0.5);
-}
-
-.step-milestone .stone {
-  padding: 14px 30px 12px;
-}
-
-.step-sub .stone {
-  padding: 9px 24px 8px;
-}
-
-.stone-title {
-  margin: 0;
-  font-family: var(--serif);
-  font-weight: 700;
-  line-height: 1.2;
-  color: inherit;
-  overflow-wrap: anywhere;
-}
-
-.step-milestone .stone-title {
-  font-size: 22px;
-}
-
-.step-sub .stone-title {
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.stone-number {
-  margin-right: 8px;
-  opacity: 0.7;
-}
-
-.stone-portraits {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.stone-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-}
-
-/* To do: warm flagstone. */
-.step-to-do .stone {
-  background: linear-gradient(160deg, #cdbb9a 0%, #a8967a 100%);
-}
-
-/* Done: a green lantern glow in a moss stone. */
-.step-done .stone {
-  color: var(--bone);
-  background: var(--seal-done);
-  box-shadow:
-    inset 0 -7px 12px rgba(7, 6, 10, 0.35),
-    0 0 12px rgba(111, 207, 156, 0.4),
-    0 4px 0 -1px rgba(43, 29, 20, 0.42);
-}
-
-/* In progress: candle-lit, an amber stone with a glow. */
-.step-in-progress .stone {
-  background: var(--candle-button);
-  box-shadow:
-    inset 0 -7px 12px rgba(138, 80, 12, 0.35),
-    0 0 16px rgba(242, 180, 90, 0.75),
-    0 4px 0 -1px rgba(43, 29, 20, 0.42);
-}
-
-/* Optional: a hollow ghost stone with a dashed rim. */
-.step-optional .stone {
-  background: rgba(185, 170, 255, 0.28);
-  border: 2px dashed #2a2140;
-  box-shadow: 0 0 10px rgba(185, 170, 255, 0.5);
-}
-
-/* The text label inside each stone. */
-.step-label {
-  font-family: var(--serif);
-  font-style: italic;
-  font-weight: 700;
-  font-size: 15px;
+  stroke-dasharray: 0.1 6;
   opacity: 0.8;
 }
 
-/* Requirement chips: the ref text, such as "1.2". */
+/* A stone: a flat card of pale flagstone with a thin ink-brown rim and a soft contact shadow. The
+   corners differ by a pixel or two, so the stones are not quite machine-made. The look sets the rest. */
+.stone {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px 9px;
+  color: var(--parchment-text);
+  background: linear-gradient(165deg, #fbf4e2 0%, #eadcbb 100%);
+  border: 1px solid rgba(43, 29, 20, 0.5);
+  border-radius: 14px 16px 13px 15px / 15px 13px 16px 14px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 240, 0.8),
+    0 2px 0 rgba(43, 29, 20, 0.2),
+    0 7px 9px -5px rgba(43, 29, 20, 0.45);
+}
+
+.step-sub .stone {
+  padding: 7px 11px 8px;
+  border-radius: 12px 14px 12px 13px / 13px 12px 14px 12px;
+}
+
+.stone-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 16px;
+}
+
+/* The task number, in brass small caps (the kicker brown, which reads on parchment). */
+.stone-number {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+  font-variant-caps: small-caps;
+  font-variant-numeric: lining-nums;
+  letter-spacing: 0.04em;
+  color: var(--parchment-kicker);
+}
+
+/* The status: a small lamp and its word, in small caps. The look below colours both. */
+.stone-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.step-label {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.07em;
+  color: rgba(43, 29, 20, 0.62);
+}
+
+.stone-lamp {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--ink-line);
+  background: #2c2631;
+}
+
+/* The title: the body face, three lines at most. Long code tokens may break anywhere. */
+.stone-title {
+  margin: 0;
+  font-family: var(--sans);
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 1.32;
+  color: var(--parchment-text);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.step-milestone .stone-title {
+  font-weight: 700;
+}
+
+.inline-code {
+  padding: 0 3px;
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 1;
+  color: #3b2616;
+  background: rgba(43, 29, 20, 0.09);
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+
+/* The foot of the stone: the requirement chips on one row. */
+.stone-foot {
+  display: flex;
+  align-items: center;
+  min-height: 15px;
+  margin-top: 1px;
+  min-width: 0;
+}
+
+.stone.has-agent .stone-foot {
+  min-height: 22px;
+  padding-right: 26px;
+}
+
+/* A working agent: a small round badge on the stone's lower right edge, clear of the title. */
+.stone-portraits {
+  position: absolute;
+  right: -12px;
+  bottom: -12px;
+  display: flex;
+  flex-direction: row-reverse;
+}
+
+.stone-portraits .portrait {
+  width: 36px;
+  height: 36px;
+  margin-left: -12px;
+  box-shadow: 0 0 0 1.5px var(--ink-line), 0 0 0 3px var(--brass), 0 3px 8px rgba(43, 29, 20, 0.5);
+}
+
+/* The canvas is drawn larger than the badge and shifted, so the badge shows the head and shoulders. */
+.stone-portraits .portrait canvas {
+  width: 58px;
+  height: 58px;
+  margin: -3px 0 0 -11px;
+}
+
+/* To do: the plain stone, with a muted lamp. */
+.step-to-do .stone-lamp {
+  background: #8d7f86;
+}
+
+/* Done: a faint green tint and a green lamp. */
+.step-done .stone {
+  background:
+    linear-gradient(rgba(111, 207, 156, 0.13), rgba(111, 207, 156, 0.13)),
+    linear-gradient(165deg, #fbf4e2 0%, #eadcbb 100%);
+}
+
+.step-done .step-label {
+  color: #1d5038;
+}
+
+.step-done .stone-lamp {
+  background: radial-gradient(circle at 35% 30%, #e6fff2 0, var(--done) 40%, #2f7a55 100%);
+  box-shadow: 0 0 5px 1px rgba(111, 207, 156, 0.7);
+}
+
+/* In progress: a candle-amber lamp and a faint glow round the stone. */
+.step-in-progress .stone {
+  border-color: rgba(184, 116, 31, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 240, 0.8),
+    0 0 12px rgba(242, 180, 90, 0.55),
+    0 2px 0 rgba(43, 29, 20, 0.2),
+    0 7px 9px -5px rgba(43, 29, 20, 0.45);
+}
+
+.step-in-progress .step-label {
+  color: #8a4f0c;
+}
+
+.step-in-progress .stone-lamp {
+  background: radial-gradient(circle at 35% 30%, #fff3d6 0, var(--candle) 45%, #b8741f 100%);
+  box-shadow: 0 0 6px 1px rgba(242, 180, 90, 0.8);
+}
+
+/* Optional: a dashed rim, a muted label and a hollow lamp. */
+.step-optional .stone {
+  border: 1px dashed rgba(43, 29, 20, 0.6);
+  background: linear-gradient(165deg, #f6eedb 0%, #e6d9bc 100%);
+}
+
+.step-optional .stone-title,
+.step-optional .stone-number {
+  opacity: 0.8;
+}
+
+.step-optional .stone-lamp {
+  background: transparent;
+  border-color: rgba(43, 29, 20, 0.6);
+}
+
+/* Requirement chips: the ref text, such as "1.2", on one row. Extra refs fold into "+N". */
 .ref-chips {
   margin: 0;
   padding: 0;
   list-style: none;
+  min-width: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow: hidden;
 }
 
 .ref-chip {
-  padding: 0 8px;
+  flex: none;
+  padding: 0 6px;
   font-family: var(--sans);
   font-weight: 700;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 10px;
+  line-height: 14px;
   color: var(--parchment-text);
-  background: rgba(245, 234, 210, 0.7);
-  border: 1px solid var(--ink-line);
-  border-radius: 10px;
+  background: rgba(245, 234, 210, 0.75);
+  border: 1px solid rgba(43, 29, 20, 0.4);
+  border-radius: 8px;
+}
+
+.ref-more {
+  color: var(--parchment-kicker);
+  border-style: dashed;
 }
 
 /* ---- Phase strip: four stations along the foot ----------------------------------------- */
@@ -722,10 +823,12 @@
 }
 
 .stone.is-selected {
+  border-color: var(--brass);
+  transform: translateY(-2px);
   box-shadow:
+    0 0 0 2px var(--brass),
     0 0 0 3px var(--ink-line),
-    0 0 0 5px var(--brass),
-    0 0 16px rgba(214, 178, 110, 0.55);
+    0 9px 12px -5px rgba(43, 29, 20, 0.55);
 }
 
 .criterion.is-selected {
@@ -787,6 +890,32 @@
   padding: 8px 12px;
   border-top: 1px solid var(--hair);
   background: var(--ink);
+}
+
+/* The selected task's full title, on the first line of the bar. */
+.thread-title {
+  flex: 1 0 100%;
+  margin: 0 0 2px;
+  font-family: var(--sans);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--bone);
+  overflow-wrap: break-word;
+}
+
+.thread-number {
+  margin-right: 8px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--brass);
+}
+
+.thread-title .inline-code {
+  font-size: 12px;
+  color: var(--bone);
+  background: rgba(239, 228, 204, 0.12);
 }
 
 .pin-room {

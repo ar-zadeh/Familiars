@@ -3,7 +3,7 @@
 // state is only which spec is open, the selection, each page's scroll offset and the Red_Thread
 // overlay that the selection draws.
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { send } from '../bridge';
 import {
   featuredSpec,
@@ -23,6 +23,7 @@ import { CloseIcon } from './glyphs';
 import { useFocusTrap } from './hooks';
 import { personaOf } from '../../shared/costumes';
 import { Portrait } from './Portrait';
+import { InlineText, plainText } from './inlineText';
 
 /** What the user picked on a page: a task stone or a criterion row. */
 type Selection = { kind: 'task'; lineIndex: number } | { kind: 'criterion'; id: string };
@@ -300,24 +301,58 @@ const STONE_LABEL: Record<StoneLook, string> = {
   'to-do': 'to do',
   optional: 'optional',
 };
-/** Width of a milestone stone and of a sub-task stone, as a percentage of the page. */
-const MILESTONE_WIDTH = 70;
-const SUB_WIDTH = 62;
-/** Indent per nesting level, as a percentage of the page. */
-const NEST_PERCENT = 5;
+/** Widest a top-level stone and a sub-task stone get, in CSS pixels. A narrow page makes them narrower. */
+const MILESTONE_MAX = 260;
+const SUB_MAX = 230;
+/** The least a stone is ever drawn, so a very narrow page still shows readable cards. */
+const STONE_MIN = 150;
+/** How far a sub-task stone sits to the right of its parent, per nesting level, in CSS pixels. */
+const NEST_STEP = 20;
+/** Where a top-level stone sits in the free width, from 0 (left) to 1 (right). They alternate. */
+const SWAY: readonly number[] = [0.08, 0.92];
+/** The extra shove to the right of every second sub-task, in CSS pixels. */
+const WOBBLE = 14;
+/** The gap between two stones in CSS pixels. The dotted trail crosses it. */
+const TRAIL_GAP = 28;
+/** The chips a stone shows. Any more are folded into "+N". */
+const CHIPS_SHOWN = 4;
 
-/** Where a stone sits across the page, in percent. The path swings from side to side along a sine. */
-function stoneSpan(depth: number, index: number): { left: number; width: number; centre: number } {
-  const width = depth === 0 ? MILESTONE_WIDTH : SUB_WIDTH;
-  const indent = depth * NEST_PERCENT;
-  const sway = (Math.sin(index * 0.9) + 1) / 2;
-  const left = indent + sway * Math.max(0, 100 - width - indent);
-  return { left, width, centre: left + width / 2 };
+/** Where one stone sits on the page, in CSS pixels from the left of the path. */
+interface StoneSpan {
+  left: number;
+  width: number;
+  centre: number;
 }
 
-/** The trail from one stone to the next: a curve that leaves the first stone and arrives at the second. */
+/**
+ * Where every stone sits on a path `pageWidth` pixels wide. Top-level stones alternate left and
+ * right. A sub-task is indented from its parent, and every second sibling sits a little further
+ * right. Each stone stays inside the page.
+ */
+function stoneSpans(tasks: readonly SpecTask[], pageWidth: number): StoneSpan[] {
+  const spans: StoneSpan[] = [];
+  const siblings = new Map<number | undefined, number>();
+  tasks.forEach((task, index) => {
+    const depth = depthOf(tasks, index);
+    const rank = siblings.get(task.parentIndex) ?? 0;
+    siblings.set(task.parentIndex, rank + 1);
+    const width = Math.max(Math.min(STONE_MIN, pageWidth), Math.min(depth === 0 ? MILESTONE_MAX : SUB_MAX, pageWidth));
+    const room = Math.max(0, pageWidth - width);
+    let left: number;
+    if (task.parentIndex === undefined) {
+      left = room * SWAY[rank % SWAY.length];
+    } else {
+      const parent = spans[task.parentIndex];
+      left = Math.min(room, (parent?.left ?? 0) + NEST_STEP + (rank % 2) * WOBBLE);
+    }
+    spans.push({ left, width, centre: left + width / 2 });
+  });
+  return spans;
+}
+
+/** The trail from the foot of one stone to the head of the next, in the pixels of its own box. */
 function trailPath(from: number, to: number): string {
-  return `M ${from} 0 C ${from} 65, ${to} 35, ${to} 100`;
+  return `M ${from} 0 C ${from} ${TRAIL_GAP * 0.65}, ${to} ${TRAIL_GAP * 0.35}, ${to} ${TRAIL_GAP}`;
 }
 
 /** Done and in progress keep their status. Otherwise an optional task is optional, and the rest are to do. */
@@ -364,23 +399,45 @@ function workingByLine(snapshot: Snapshot, folder: string): Map<number, string[]
   return byLine;
 }
 
-/** A requirement chip for each Task_Ref of a task. The chip text is the ref itself, such as "1.2". */
+/** The requirement chips of a task on one row: the first few refs, then "+N" for the rest. */
 function RefChips({ refs }: { refs: readonly string[] }) {
+  const shown = refs.slice(0, CHIPS_SHOWN);
+  const hidden = refs.slice(CHIPS_SHOWN);
   return (
     <ul className="ref-chips" aria-label="Requirement refs">
-      {refs.map((ref) => (
+      {shown.map((ref) => (
         <li key={ref} className="ref-chip" title={`Covers criterion ${ref}`}>
           {ref}
         </li>
       ))}
+      {hidden.length > 0 ? (
+        <li className="ref-chip ref-more" title={`Also covers ${hidden.join(', ')}`}>
+          +{hidden.length}
+        </li>
+      ) : null}
     </ul>
   );
 }
 
+/** The width of an element in CSS pixels, kept up to date as it resizes. 0 until it is measured. */
+function useWidth(target: RefObject<HTMLElement | null>, present: boolean): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const node = target.current;
+    if (!node) return;
+    const measure = (): void => setWidth(Math.round(node.clientWidth));
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(node);
+    return () => watcher.disconnect();
+  }, [target, present]);
+  return width;
+}
+
 /**
- * The right page. Each task is a stone on a winding path, in file order. A Parent_Task is a larger
- * milestone stone. A sub-task is a smaller stone. Nesting shows as indentation. A working agent's
- * Portrait sits on the stone of the task it is on.
+ * The right page. Each task is a flat stone on a winding path, in file order. A top-level task is
+ * a little wider than a sub-task, and nesting shows as an indent. A working agent's Portrait sits
+ * as a round badge on the edge of the stone of the task it is on.
  */
 function RightPage({
   spec,
@@ -393,6 +450,8 @@ function RightPage({
   selectedLine: number | undefined;
   onPickTask: (lineIndex: number) => void;
 }) {
+  const path = useRef<HTMLOListElement>(null);
+  const pageWidth = useWidth(path, spec.hasTasks && spec.tasks.length > 0);
   if (!spec.hasTasks) {
     return (
       <>
@@ -411,11 +470,11 @@ function RightPage({
   }
 
   const working = workingByLine(snapshot, spec.folder);
-  const spans = spec.tasks.map((_, index) => stoneSpan(depthOf(spec.tasks, index), index));
+  const spans = stoneSpans(spec.tasks, pageWidth > 0 ? pageWidth : MILESTONE_MAX);
   return (
     <>
       <p className="page-kicker">tasks.md</p>
-      <ol className="path" aria-label="Tasks">
+      <ol className="path" aria-label="Tasks" ref={path}>
         {spec.tasks.map((task, index) => {
           const look = lookOf(task);
           const depth = depthOf(spec.tasks, index);
@@ -424,18 +483,33 @@ function RightPage({
           const pick = (): void => onPickTask(task.lineIndex);
           const span = spans[index];
           const nextSpan = spans[index + 1];
+          const full = `${task.number !== undefined ? `${task.number} ` : ''}${plainText(task.title)}`;
           return (
             <li key={task.lineIndex} className={`step step-${look} ${size}`}>
               <div
-                className={`stone${task.lineIndex === selectedLine ? ' is-selected' : ''}`}
-                style={{ marginLeft: `${span.left}%`, width: `${span.width}%` }}
+                className={`stone${task.lineIndex === selectedLine ? ' is-selected' : ''}${portraits.length > 0 ? ' has-agent' : ''}`}
+                style={{ marginLeft: `${span.left}px`, width: `${span.width}px` }}
                 data-task-line={task.lineIndex}
                 role="button"
                 tabIndex={0}
+                title={`${full} (${STONE_LABEL[look]})`}
                 aria-pressed={task.lineIndex === selectedLine}
                 onClick={pick}
                 onKeyDown={onActivateKey(pick)}
               >
+                <div className="stone-top">
+                  <span className="stone-number">{task.number ?? ''}</span>
+                  <span className="stone-status">
+                    <span className="stone-lamp" aria-hidden="true" />
+                    <span className="step-label">{STONE_LABEL[look]}</span>
+                  </span>
+                </div>
+                <p className="stone-title">
+                  <InlineText text={task.title} />
+                </p>
+                {task.refs.length > 0 || portraits.length > 0 ? (
+                  <div className="stone-foot">{task.refs.length > 0 ? <RefChips refs={task.refs} /> : null}</div>
+                ) : null}
                 {portraits.length > 0 ? (
                   <div className="stone-portraits">
                     {portraits.map((sessionId) => (
@@ -443,17 +517,14 @@ function RightPage({
                     ))}
                   </div>
                 ) : null}
-                <p className="stone-title">
-                  {task.number !== undefined ? <span className="stone-number">{task.number}</span> : null}
-                  {task.title}
-                </p>
-                <div className="stone-foot">
-                  <span className="step-label">{STONE_LABEL[look]}</span>
-                  {task.refs.length > 0 ? <RefChips refs={task.refs} /> : null}
-                </div>
               </div>
               {nextSpan !== undefined ? (
-                <svg className="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <svg
+                  className="trail"
+                  width={pageWidth > 0 ? pageWidth : MILESTONE_MAX}
+                  height={TRAIL_GAP}
+                  aria-hidden="true"
+                >
                   <path d={trailPath(span.centre, nextSpan.centre)} />
                 </svg>
               ) : null}
@@ -779,6 +850,10 @@ export function Book({ snapshot, onClose, toast }: BookProps) {
 
             {selectedTask !== undefined ? (
               <div className="thread-bar" role="group" aria-label="Selected task">
+                <p className="thread-title">
+                  {selectedTask.number !== undefined ? <span className="thread-number">{selectedTask.number}</span> : null}
+                  <InlineText text={selectedTask.title} />
+                </p>
                 <button
                   type="button"
                   className="button-candle"
