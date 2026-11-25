@@ -2,7 +2,8 @@
 // No flag runs build mode. --watch runs watch mode. --tests runs tests mode,
 // which bundles tests/*.test.ts into dist-tests/ and the hook bridge into dist/hook-bridge.cjs.
 // --preview runs preview mode, which bundles the browser preview into dist/preview/ and leaves
-// the rest of dist/ alone.
+// the rest of dist/ alone. --pages runs pages mode, which builds the GitHub Pages demo into
+// dist/pages/ and leaves the rest of dist/ alone.
 // Every path resolves from the folder that holds this file.
 import {
   copyFileSync,
@@ -257,11 +258,7 @@ async function runPreview() {
   const previewDir = path.join(root, 'dist', 'preview');
   rmSync(previewDir, { recursive: true, force: true });
 
-  await build({
-    ...previewOptions,
-    minify: true,
-    define: { 'process.env.NODE_ENV': '"production"' },
-  });
+  await buildPreviewBundle(previewDir, false);
 
   const template = readFileSync(path.join(root, 'src', 'webview', 'index.html'), 'utf8');
   const page = template
@@ -269,6 +266,35 @@ async function runPreview() {
     .replaceAll('{{SCRIPT_URI}}', () => 'bundle.js');
   mkdirSync(previewDir, { recursive: true });
   writeFileSync(path.join(previewDir, 'index.html'), page);
+}
+
+// Builds the browser preview bundle, with its CSS and fonts, into outDir. pagesDemo sets the
+// __PAGES_DEMO__ define: true gives the GitHub Pages demo, false gives the local preview.
+// The caller clears outDir first.
+async function buildPreviewBundle(outDir, pagesDemo) {
+  await build({
+    ...previewOptions,
+    outfile: path.join(outDir, 'bundle.js'),
+    minify: true,
+    define: {
+      'process.env.NODE_ENV': '"production"',
+      __PAGES_DEMO__: pagesDemo ? 'true' : 'false',
+    },
+  });
+}
+
+// Pages mode: the browser demo as a static site in dist/pages/, for GitHub Pages. The page
+// is src/preview/pages.html, which has a banner and a static CSP and no nonce. Its asset paths
+// are relative, so the site works under a sub-path such as /Familiars/. It clears only
+// dist/pages/.
+async function runPages() {
+  const pagesDir = path.join(root, 'dist', 'pages');
+  rmSync(pagesDir, { recursive: true, force: true });
+
+  await buildPreviewBundle(pagesDir, true);
+
+  mkdirSync(pagesDir, { recursive: true });
+  copyFileSync(path.join(root, 'src', 'preview', 'pages.html'), path.join(pagesDir, 'index.html'));
 }
 
 // Tests mode: bundles tests/*.test.ts into dist-tests/ and the hook bridge into dist/hook-bridge.cjs,
@@ -307,9 +333,9 @@ async function runTests() {
 
 async function main() {
   const flags = new Set(process.argv.slice(2));
-  const modes = ['--watch', '--tests', '--preview'].filter((flag) => flags.has(flag));
+  const modes = ['--watch', '--tests', '--preview', '--pages'].filter((flag) => flags.has(flag));
   if (modes.length > 1) {
-    throw new Error('Pass one of --watch, --tests or --preview.');
+    throw new Error('Pass one of --watch, --tests, --preview or --pages.');
   }
   if (flags.has('--tests')) {
     await runTests();
@@ -317,6 +343,8 @@ async function main() {
     await runWatch();
   } else if (flags.has('--preview')) {
     await runPreview();
+  } else if (flags.has('--pages')) {
+    await runPages();
   } else {
     await runBuild();
   }

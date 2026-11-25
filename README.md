@@ -2,6 +2,8 @@
 
 Kiro Familiars is an extension for Kiro IDE, built on the VS Code extension API. This early version opens a placeholder page from a status bar item or a command.
 
+Try it in a browser: https://ar-zadeh.github.io/Familiars/ (simulated agents; install the VSIX for real Kiro agents).
+
 ## What it does now
 
 The extension activates once VS Code finishes starting up. It adds a status bar item labelled "Kiro Familiars". Clicking the item, or running "Kiro Familiars: Open" from the Command Palette, opens a panel titled "Kiro Familiars" in the editor area. The item and the command open the same panel. If the panel is already open, either one reveals it instead of opening a second panel.

@@ -23,7 +23,8 @@
     "test": "node esbuild.config.mjs --tests && node --test --test-reporter=dot dist-tests/*.test.cjs",
     "package": "node scripts/package-vsix.mjs",
     "check": "node scripts/quiet-check.mjs",
-    "preview": "node scripts/preview-server.mjs"
+    "preview": "node scripts/preview-server.mjs",
+    "pages": "node esbuild.config.mjs --pages"
   },
   "activationEvents": [
     "onStartupFinished",

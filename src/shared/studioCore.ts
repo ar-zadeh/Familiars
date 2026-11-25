@@ -300,7 +300,7 @@ function emptyStats(now: number): FocusStats {
 }
 
 /** Versioned storage keys. Only Game_State, Focus_Stats and Preferences are saved. */
-const KEYS = {
+export const KEYS = {
   games: 'kiroFamiliars.v1.games',
   stats: 'kiroFamiliars.v1.stats',
   prefs: 'kiroFamiliars.v1.prefs',

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <!-- GitHub Pages sends no headers, so the policy is set here. Scripts come from the same folder only. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self';">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kiro Familiars: browser demo</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="bundle.css">
+    <style>
+      /* The demo banner sits above the studio, which starts below it. Only this page has the banner. */
+      :root {
+        --demo-banner-height: 30px;
+      }
+      .demo-banner {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 100;
+        box-sizing: border-box;
+        height: var(--demo-banner-height);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 0 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        background: var(--ink-2);
+        border-bottom: 1px solid var(--hair-strong);
+        color: var(--bone-2);
+        font-family: 'Alegreya Sans', sans-serif;
+        font-size: 13px;
+      }
+      .demo-banner a {
+        color: var(--candle);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .demo-banner a:focus-visible {
+        outline: 1px solid var(--candle);
+        outline-offset: 2px;
+      }
+      #root {
+        top: var(--demo-banner-height);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="demo-banner" role="note">
+      <span>Demo with simulated agents — install the VSIX for real Kiro agents.</span>
+      <a href="https://github.com/ar-zadeh/Familiars/releases">Releases page</a>
+    </div>
+    <div id="root"></div>
+    <script src="bundle.js"></script>
+  </body>
+</html>

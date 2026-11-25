@@ -5,7 +5,7 @@
 import { startDemo } from '../shared/demoRunner';
 import type { HostToWebview } from '../shared/protocol';
 import type { SpecFileKind, SpecSourceFiles } from '../shared/specModel';
-import { StudioCore, UserError } from '../shared/studioCore';
+import { KEYS, StudioCore, UserError } from '../shared/studioCore';
 import type { Adapter } from '../shared/studioCore';
 
 /** Sample top-level folders. They are only offered in the menu: every room starts empty, and the fake assign dialog fills it. */
@@ -13,6 +13,20 @@ const SAMPLE_FOLDERS = ['docs', 'frontend', 'backend', 'tests'] as const;
 const SAMPLE_ROOT_NAME = 'studio';
 /** The sample workspace's fake location. Any folder you type in the preview is faked relative to its parent. */
 const SAMPLE_ROOT_PATH = '/home/you/studio';
+
+/**
+ * True in the GitHub Pages build. esbuild sets it at build time (see esbuild.config.mjs): the Pages
+ * demo starts with sample rooms, and actions that need the IDE show a toast instead of faking it.
+ */
+declare const __PAGES_DEMO__: boolean;
+const PAGES_DEMO = __PAGES_DEMO__;
+/** The Pages demo starts with the four sample folders already in their rooms, one per slot. */
+const PAGES_SAMPLE_ROOMS = {
+  assigned: true,
+  slots: SAMPLE_FOLDERS.map((folder) => `${SAMPLE_ROOT_PATH}/${folder}`),
+};
+/** Ends the toasts for actions that only the IDE can do. */
+const INSTALL_HINT = 'Install the VSIX from GitHub releases to use it in Kiro IDE.';
 
 /** Joins lines into one file text, with a final line break. */
 function fileText(...rows: string[]): string {
@@ -144,9 +158,17 @@ function createSampleSpecs(): SpecSourceFiles[] {
 /** The adapter for the browser. Saved data and sample specs live in memory and are lost on reload. */
 function createPreviewAdapter(target: Window): Adapter {
   const saved = new Map<string, unknown>();
+  if (PAGES_DEMO) {
+    saved.set(KEYS.rooms, PAGES_SAMPLE_ROOMS);
+  }
   const specs = createSampleSpecs();
   // Counts the runs started for notes. Each run is numbered from 1, as the demo runner expects.
   let runnerStarts = 0;
+
+  /** Shows a toast in the preview page. */
+  const toast = (text: string): void => {
+    target.postMessage({ type: 'effect:toast', text }, target.location.origin);
+  };
 
   return {
     post(msg: HostToWebview): void {
@@ -162,9 +184,18 @@ function createPreviewAdapter(target: Window): Adapter {
       return { rootName: SAMPLE_ROOT_NAME, rootPath: SAMPLE_ROOT_PATH, folders: [...SAMPLE_FOLDERS] };
     },
     async createFolder(): Promise<void> {
+      if (PAGES_DEMO) {
+        // Rejects with a reason, so the core shows it as a toast and adds no room.
+        throw new UserError(`Creating a folder on disk needs the Kiro IDE extension. ${INSTALL_HINT}`);
+      }
       // Nothing is written to disk in the preview. The core adds the Room itself.
     },
     async pickFolder(options): Promise<string | undefined> {
+      if (PAGES_DEMO) {
+        // A browser cannot open the folder picker. The toast says so, and the dialog closes.
+        toast(`Choosing a real folder needs the Kiro IDE extension. ${INSTALL_HINT}`);
+        return undefined;
+      }
       // A browser has no native folder picker, so a small dialog asks for a name and the folder is faked.
       const answer = target.prompt(`${options.title}\n\nThe preview cannot open the native picker. Type a folder name or a path; nothing is read from disk.`, '');
       const text = answer?.trim() ?? '';
@@ -177,7 +208,7 @@ function createPreviewAdapter(target: Window): Adapter {
       return paths.map(() => true);
     },
     async openFile(path: string): Promise<void> {
-      target.postMessage({ type: 'effect:toast', text: `The preview cannot open ${path}.` }, target.location.origin);
+      toast(`Opening ${path} needs the Kiro IDE extension. ${INSTALL_HINT}`);
     },
     async listSpecs(): Promise<SpecSourceFiles[]> {
       return structuredClone(specs);
@@ -186,6 +217,10 @@ function createPreviewAdapter(target: Window): Adapter {
       const sample = specs.find((spec) => spec.folder === folder);
       if (sample === undefined) {
         throw new UserError(`There is no sample spec named ${folder}.`);
+      }
+      if (PAGES_DEMO) {
+        // Rejects, so the core keeps the task unticked and shows the reason as a toast.
+        throw new UserError(`Ticking tasks.md needs the Kiro IDE extension. ${INSTALL_HINT}`);
       }
       // The next listSpecs call returns this text, so the check-off shows on the next snapshot.
       sample.tasks = text;
