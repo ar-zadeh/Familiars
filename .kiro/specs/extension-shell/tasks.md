@@ -10,9 +10,9 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
 
 ## Tasks
 
-- [ ] 1. Set up the project manifest and dependencies
+- [x] 1. Set up the project manifest and dependencies
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.7, 1.8, 1.9, 6.1, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8_
-  - [-] 1.1 Create package.json
+  - [x] 1.1 Create package.json
     - Create `package.json` at the repository root with these values:
       - `name` `kiro-familiars`, `displayName` `Kiro Familiars`, `version` `0.1.0`, `publisher` `kiro-familiars`, `license` `MIT`.
       - `description` `Shows Kiro coding agents as spirits in a candlelit studio.`
@@ -32,28 +32,28 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
       - Do not add a `scripts` block, `dependencies`, `icon`, or `package.nls.json`. Task 8.1 adds the scripts.
       - Check that the file parses as JSON: `node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"`.
       - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.7, 1.8, 1.9, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8_
-  - [~] 1.2 Install dependencies and create package-lock.json
+  - [x] 1.2 Install dependencies and create package-lock.json
     - Run `npm install` in the repository root. This creates `package-lock.json` and `node_modules/`, and keeps the exact versions from task 1.1.
     - Node 22 or newer is needed for `@vscode/vsce` 4.1.1. design.md was verified on Node 24.14.1 with npm 11.21.2.
     - npm 11 prints install-script warnings for `esbuild` and `@vscode/vsce-sign`. These warnings do not fail the install.
     - Check that `node -e "console.log(require('esbuild').version)"` prints `0.28.2`, and that `package-lock.json` pins each devDependency to the version in package.json.
     - _Requirements: 1.9, 6.1_
-- [ ] 2. Set up TypeScript, the Allowlist and the readme
+- [x] 2. Set up TypeScript, the Allowlist and the readme
   - _Requirements: 10.2, 10.3, 11.2, 11.4_
-  - [~] 2.1 Create tsconfig.json
+  - [x] 2.1 Create tsconfig.json
     - Create `tsconfig.json` with `compilerOptions`: `target` `ES2022`, `lib` `["ES2022", "DOM"]`, `module` `ESNext`, `moduleResolution` `Bundler`, `jsx` `react-jsx`, `strict` `true`, `noEmit` `true`, `isolatedModules` `true`, `skipLibCheck` `true`, `types` `["node", "vscode"]`.
     - Set `include` to `["src", "tests"]`. This spec does not create the `tests` folder.
     - Check that the file parses as JSON. Do not run `tsc`, because the Stop hook runs the typecheck.
     - _Requirements: 10.2, 10.3_
-  - [~] 2.2 Create .vscodeignore
+  - [x] 2.2 Create .vscodeignore
     - Create `.vscodeignore` as the Allowlist. The first line is `**`, which excludes every file. Then re-include only the Ship_List, one entry per line, in this order: `!package.json`, `!README.md`, `!LICENSE`, `!dist/extension.js`, `!dist/hook-bridge.cjs`, `!dist/THIRD_PARTY_NOTICES.txt`, `!dist/webview/index.html`, `!dist/webview/bundle.js`, `!dist/webview/bundle.css`, `!dist/webview/assets/*.woff2`, `!dist/webview/assets/OFL-*.txt`, `!media/icon.png`.
     - _Requirements: 11.2_
-  - [~] 2.3 Create README.md
+  - [x] 2.3 Create README.md
     - Write a short readme that ships in the VSIX. Cover what the extension does now (a status bar item and an Open command that show a placeholder page), that the settings are declared but not read yet, how to build with `npm install` and `npm run build`, and that the code is MIT licensed.
     - _Requirements: 11.2, 11.4_
-- [ ] 3. Create the esbuild configuration
+- [x] 3. Create the esbuild configuration
   - _Requirements: 4.1, 4.2, 4.4, 5.1, 5.2, 5.3, 5.4, 10.4_
-  - [~] 3.1 Create esbuild.config.mjs with build mode, the extension target and the webview target
+  - [x] 3.1 Create esbuild.config.mjs with build mode, the extension target and the webview target
     - Create `esbuild.config.mjs` at the repository root. Resolve every path from the folder that holds this file by setting `absWorkingDir` to that folder on each esbuild call.
     - With no flag, the script runs build mode. Build mode deletes `dist/` before it writes. Task 3.2 adds the `--watch` and `--tests` modes.
     - Extension target: entry `src/extension/extension.ts`, output `dist/extension.js`. Options: `bundle` true, `format` `cjs`, `platform` `node`, `target` `node18`, `external` `['vscode']`, `metafile` true, and minification on.
@@ -62,14 +62,14 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
     - Do not add the HTML copy, the hook bridge, the OFL copies or the notices here. Tasks 6.2 to 6.4 add them.
     - Check the syntax with `node --check esbuild.config.mjs`. Do not run a build yet, because the source files it names are created in tasks 4 and 5.
     - _Requirements: 4.1, 4.2, 4.4, 5.1, 5.2_
-  - [~] 3.2 Add watch mode and tests mode to esbuild.config.mjs
+  - [x] 3.2 Add watch mode and tests mode to esbuild.config.mjs
     - Watch mode (`--watch`): delete `dist/`, set the webview `define` to `"development"`, and turn minification off. Create one esbuild context each for the extension target and the webview target. Task 6.2 adds a third context for the HTML copy. Call `ctx.watch()` on each context, and never call `ctx.rebuild()`. The process keeps running.
     - Tests mode (`--tests`): delete `dist-tests/` before it writes. Build neither the extension nor the webview target. Turn minification off and set no React define. List `tests/*.test.ts` without recursion. A missing `tests/` folder counts as no test files. If there are none, log `no test files in tests/; nothing to build` and exit 0. Otherwise bundle the files into `dist-tests/` with `outExtension` `{ '.js': '.cjs' }`, `platform` `node`, `format` `cjs` and `target` `node18`.
     - Check the syntax with `node --check esbuild.config.mjs`. Then run `node esbuild.config.mjs --tests` once. It must exit 0 and log the no-test-files message. This runs only the tests-mode step, not the test runner.
     - _Requirements: 5.3, 5.4, 10.4_
-- [ ] 4. Build the extension host
+- [x] 4. Build the extension host
   - _Requirements: 1.5, 1.6, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 9.1, 9.2_
-  - [~] 4.1 Create src/extension/panelHtml.ts
+  - [x] 4.1 Create src/extension/panelHtml.ts
     - Create the file with no `vscode` import, so the module stays pure.
     - Export `interface PanelHtmlParts { cspSource: string; nonce: string; styleUri: string; scriptUri: string; }`.
     - Export `createNonce(): string`, which returns `randomBytes(16).toString('base64')`, with `randomBytes` from `node:crypto`.
@@ -77,7 +77,7 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
     - Replace the tokens `{{CSP}}`, `{{NONCE}}`, `{{STYLE_URI}}` and `{{SCRIPT_URI}}` with `replaceAll`, using the CSP string, `parts.nonce`, `parts.styleUri` and `parts.scriptUri`. Pass a replacer function, so a `$` in a value is inserted as written.
     - Do not escape the values. Base64 nonces and VS Code URIs need no escaping, as design.md explains.
     - _Requirements: 3.1, 3.2_
-  - [~] 4.2 Create src/extension/panel.ts
+  - [x] 4.2 Create src/extension/panel.ts
     - Export `openPanel(extensionUri: vscode.Uri): void` and `closePanel(): void`. Keep one module-level reference to the Panel.
     - `openPanel` runs these steps in order:
       1. If the reference exists, call `reveal()` with no column argument, then return.
@@ -87,7 +87,7 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
       5. Register `onDidDispose` so it clears the module reference.
     - `closePanel` disposes the stored Panel, if one exists.
     - _Requirements: 2.1, 2.2, 2.3, 3.1, 3.2, 3.3_
-  - [~] 4.3 Create src/extension/extension.ts
+  - [x] 4.3 Create src/extension/extension.ts
     - Export `activate(context: vscode.ExtensionContext): void`. It runs these steps and no others:
       1. Create a status bar item with `vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left)`. Set its text to `Kiro Familiars` and its `command` to `kiroFamiliars.open`, then call `show()`.
       2. Register the command `kiroFamiliars.open`. Its handler calls `openPanel(context.extensionUri)`.
@@ -95,9 +95,9 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
     - Export `deactivate(): void` with an empty body.
     - Do not read workspace folders, check trust, or wrap `activate` in try/catch. The shell behaves the same in Restricted Mode and with no folder open.
     - _Requirements: 1.5, 1.6, 2.4, 9.1, 9.2_
-- [ ] 5. Build the webview source and styles
+- [x] 5. Build the webview source and styles
   - _Requirements: 6.2, 6.3, 6.4, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
-  - [~] 5.1 Create src/webview/styles/tokens.css
+  - [x] 5.1 Create src/webview/styles/tokens.css
     - Declare these 14 custom properties on `:root`, with the values from the UI tokens table in `.kiro/steering/art-direction.md`:
       - `--ink: #0e0a0f`, `--ink-2: #151017`, `--ink-3: #1e1621`, `--ink-4: #2a2030`
       - `--hair: rgba(214,178,110,.20)`, `--hair-strong: rgba(214,178,110,.48)`
@@ -105,7 +105,7 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
       - `--brass: #d6b26e`, `--candle: #f2b45a`, `--done: #93e2b6`, `--rose: #ff8da2`, `--spectral: #b9aaff`
     - Do not add the parchment, button, done-seal, canvas or ghost colours. They are outside the tokens table, and design.md leaves them out of this spec.
     - _Requirements: 7.1_
-  - [~] 5.2 Create src/webview/styles/fonts.css
+  - [x] 5.2 Create src/webview/styles/fonts.css
     - Add exactly eight `@font-face` rules. Each has `font-style: normal`, `font-display: swap`, no `unicode-range`, and `src: url('<path>') format('woff2')`. Use the bare package path below, so esbuild resolves it through node_modules.
       - `'Cormorant Garamond'`, weight 500: `@fontsource/cormorant-garamond/files/cormorant-garamond-latin-500-normal.woff2`
       - `'Cormorant Garamond'`, weight 600: `@fontsource/cormorant-garamond/files/cormorant-garamond-latin-600-normal.woff2`
@@ -117,7 +117,7 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
       - `'JetBrains Mono'`, weight 500: `@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2`
     - Do not import the stylesheets that the Font_Packages ship.
     - _Requirements: 6.2, 6.3, 6.4, 7.7_
-  - [~] 5.3 Create src/webview/styles/placeholder.css
+  - [x] 5.3 Create src/webview/styles/placeholder.css
     - `html, body` get `background: var(--ink)` and `color: var(--bone)`.
     - `.placeholder-title` uses Cormorant Garamond at weight 600.
     - `.placeholder-body` uses Alegreya Sans at weight 400.
@@ -125,7 +125,7 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
     - `.section-label` uses Alegreya Sans at weight 700, with `font-size: 11px`, `text-transform: uppercase`, `letter-spacing: 0.2em` and `color: var(--brass)`.
     - Choose the sizes of the title, body and key hint, because design.md leaves them open. End each `font-family` list with a generic fallback: `serif`, `sans-serif` or `monospace`.
     - _Requirements: 7.2, 7.3, 7.4, 7.5, 7.6_
-  - [~] 5.4 Create src/webview/ui/PlaceholderPage.tsx
+  - [x] 5.4 Create src/webview/ui/PlaceholderPage.tsx
     - Export `PlaceholderPage`. It renders these four elements in order:
       - `<h1 className="placeholder-title">` with the text `Kiro Familiars`.
       - `<p className="placeholder-body">` with the text `The studio arrives in a later release. This page checks the visual system.`
@@ -133,30 +133,30 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
       - `<p className="section-label">` with the text `Visual system check`.
     - The class names must match the rules in `placeholder.css` (task 5.3).
     - _Requirements: 7.3, 7.4, 7.5, 7.6_
-  - [~] 5.5 Create src/webview/main.tsx
+  - [x] 5.5 Create src/webview/main.tsx
     - Import the styles in this order: `./styles/tokens.css`, `./styles/fonts.css`, `./styles/placeholder.css`. Tokens come first, so the custom properties exist for the other rules.
     - Get the `#root` element. If it is missing, throw `new Error('Kiro Familiars: the #root element is missing.')`.
     - Call `createRoot(root).render(<PlaceholderPage />)`, with `createRoot` from `react-dom/client`.
     - _Requirements: 6.4, 7.1_
-- [ ] 6. Create the build outputs
+- [x] 6. Create the build outputs
   - _Requirements: 3.1, 3.2, 3.5, 4.1, 4.2, 4.3, 4.4, 5.1, 5.2, 5.4, 6.1, 6.2, 6.3, 6.4, 6.5, 12.1, 12.2_
-  - [~] 6.1 Create the HTML template src/webview/index.html
+  - [x] 6.1 Create the HTML template src/webview/index.html
     - Create the file with this structure: `<!DOCTYPE html>`, then `<html lang="en">`. The head holds `<meta charset="UTF-8">`, `<meta http-equiv="Content-Security-Policy" content="{{CSP}}">`, `<meta name="viewport" content="width=device-width, initial-scale=1.0">`, `<title>Kiro Familiars</title>` and `<link rel="stylesheet" href="{{STYLE_URI}}">`.
     - The body holds `<div id="root"></div>` and `<script nonce="{{NONCE}}" src="{{SCRIPT_URI}}"></script>`.
     - The four tokens are the only placeholders. The Extension replaces them at run time (task 4.1). Add no other tokens.
     - _Requirements: 3.1, 3.2, 3.5_
-  - [~] 6.2 Add the HTML copy to esbuild.config.mjs and write the hook bridge placeholder
+  - [x] 6.2 Add the HTML copy to esbuild.config.mjs and write the hook bridge placeholder
     - HTML copy: entry `{ index: 'src/webview/index.html' }`, `outdir` `dist/webview`, `loader` `{ '.html': 'copy' }`. Build mode builds it once. Watch mode adds one context for it, calls `ctx.watch()` and never calls `rebuild()`, so a save to `src/webview/index.html` rewrites `dist/webview/index.html`.
     - Hook bridge: in build mode and watch mode, after the output folder is cleared, create `dist/` if it is missing (`mkdirSync` with `recursive: true`), then write `dist/hook-bridge.cjs` with `fs.writeFileSync`, imported from `node:fs`. The content is the comment line `// Kiro Familiars hook bridge: added in a later spec.` followed by a newline. esbuild does not build this file. Tests mode does not write it.
     - _Requirements: 4.3, 5.1, 5.4_
-  - [~] 6.3 Add the OFL copies to build mode
+  - [x] 6.3 Add the OFL copies to build mode
     - In build mode only, after the bundles are written, copy the `LICENSE` file of each Font_Package into `dist/webview/assets/`:
       - `node_modules/@fontsource/cormorant-garamond/LICENSE` to `OFL-@fontsource+cormorant-garamond.txt`
       - `node_modules/@fontsource/alegreya-sans/LICENSE` to `OFL-@fontsource+alegreya-sans.txt`
       - `node_modules/@fontsource/jetbrains-mono/LICENSE` to `OFL-@fontsource+jetbrains-mono.txt`
     - A missing `LICENSE` file fails the build and names the package.
     - _Requirements: 6.1, 6.5_
-  - [~] 6.4 Add the Third_Party_Notices step to build mode
+  - [x] 6.4 Add the Third_Party_Notices step to build mode
     - In build mode only, write `dist/THIRD_PARTY_NOTICES.txt` in this order:
       1. Take the `inputs` keys from the extension and webview metafiles. Keys use forward slashes.
       2. Skip keys without a `node_modules/` segment. For the rest, take the path after the last `node_modules/`, keeping two segments for scoped names, so `@fontsource/cormorant-garamond` stays whole.
@@ -164,7 +164,7 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
       4. For each package, read `name`, `version` and `license` from `node_modules/<name>/package.json`. Find the first file in the package root whose name matches `/^licen[cs]e(\.(md|txt))?$/i`. Fail the build, naming the package, if there is none.
       5. Write the file only after every licence is read. Build the text in memory, then write it once, so no half-written file remains. Start with one header line (wording is free), then one section per package, sorted by name. Each section begins with `===== <name>@<version> (<license>) =====`, followed by the licence text unchanged.
     - _Requirements: 4.4, 12.1, 12.2_
-  - [~] 6.5 Verify the build outputs
+  - [x] 6.5 Verify the build outputs
     - Run `node esbuild.config.mjs` once. The npm scripts are wired later, in task 8.1.
     - Confirm each of these:
       - `dist/extension.js` is CommonJS and contains `require("vscode")`, so the vscode module is not bundled.
@@ -174,9 +174,9 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
       - `dist/webview/assets/` holds exactly the eight woff2 files named in task 5.2 and the three `OFL-@fontsource+<family>.txt` files. It holds no other font format.
       - `dist/THIRD_PARTY_NOTICES.txt` has one section for each of the six packages named in task 6.4.
     - _Requirements: 4.1, 4.2, 4.3, 5.1, 5.2, 6.1, 6.2, 6.3, 6.4, 6.5, 12.1, 12.2_
-- [ ] 7. Create the packaging script
+- [x] 7. Create the packaging script
   - _Requirements: 11.1, 11.3, 11.4, 11.5_
-  - [~] 7.1 Create scripts/package-vsix.mjs
+  - [x] 7.1 Create scripts/package-vsix.mjs
     - Run these steps in order:
       1. Run `node esbuild.config.mjs` as a child process with inherited stdio. If it exits non-zero, exit non-zero.
       2. Run `vsce ls --no-dependencies` and capture stdout. If it exits non-zero, print its output and exit non-zero. Run `vsce` by name with `shell: true`, which Windows needs to start the `.cmd` shim that npm installs.
@@ -197,9 +197,9 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
     - The script uses no prompts, so it finishes without waiting for input.
     - Check the syntax with `node --check scripts/package-vsix.mjs`. Do not run the script here. Task 9.1 runs it.
     - _Requirements: 11.1, 11.3, 11.4, 11.5_
-- [ ] 8. Wire the npm scripts
+- [x] 8. Wire the npm scripts
   - _Requirements: 4.1, 5.1, 5.2, 5.3, 5.4, 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 11.1_
-  - [~] 8.1 Add the build, watch, typecheck, test and package scripts to package.json
+  - [x] 8.1 Add the build, watch, typecheck, test and package scripts to package.json
     - Add a `scripts` block to `package.json` with these entries:
       - `build`: `node esbuild.config.mjs`
       - `watch`: `node esbuild.config.mjs --watch`
@@ -208,7 +208,7 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
       - `package`: `node scripts/package-vsix.mjs`
     - Do not run `npm test` or `npm run typecheck`. The Stop hook runs them. Check only that package.json still parses as JSON.
     - _Requirements: 4.1, 5.1, 5.2, 5.3, 5.4, 10.1, 10.2, 10.3, 10.4, 11.1_
-  - [~] 8.2 Add the check and preview scripts and confirm their behaviour
+  - [x] 8.2 Add the check and preview scripts and confirm their behaviour
     - Add `check`: `node scripts/quiet-check.mjs`. Do not change `scripts/quiet-check.mjs`.
     - Add `preview`: `node -e "console.error('The browser preview is not available yet.'); process.exit(1)"`.
     - Run `npm run preview` once. It must print the message and exit with status 1.
@@ -216,9 +216,9 @@ This spec writes no tests. Top-level tasks cannot be optional, so the hand check
     - Note: `.gitignore`, `LICENSE` and `scripts/quiet-check.mjs` must be committed before this check can pass.
     - Do not run `npm run check` here, because it runs the typecheck and the test step, which the Stop hook already runs.
     - _Requirements: 10.5, 10.6_
-- [ ] 9. Final verification
+- [x] 9. Final verification
   - _Requirements: 11.1, 11.3, 11.4, 11.5_
-  - [~] 9.1 Run npm run package and report the .vsix
+  - [x] 9.1 Run npm run package and report the .vsix
     - Run `npm run package` from the repository root. It must finish without prompts, and its check must list no unexpected or missing file.
     - Report the .vsix file name and size in bytes. The file is named `kiro-familiars-0.1.0.vsix`.
     - If the check names a file, stop and report it. Do not edit `.vscodeignore` or the Ship_List to make it pass.

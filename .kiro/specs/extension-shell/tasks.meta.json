@@ -11,6 +11,11 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567582260
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567730714
       }
     ],
     "1.2 Install dependencies and create package-lock.json": [
@@ -18,6 +23,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572389
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567734100
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567902035
       }
     ],
     "2.1 Create tsconfig.json": [
@@ -25,6 +40,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572417
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567913833
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568185290
       }
     ],
     "2.2 Create .vscodeignore": [
@@ -32,6 +57,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572443
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567913921
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568185354
       }
     ],
     "2.3 Create README.md": [
@@ -39,6 +74,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572473
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567913960
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568185410
       }
     ],
     "3.1 Create esbuild.config.mjs with build mode, the extension target and the webview target": [
@@ -46,6 +91,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572502
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567914004
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568185498
       }
     ],
     "3.2 Add watch mode and tests mode to esbuild.config.mjs": [
@@ -53,6 +108,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572526
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568395547
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568780143
       }
     ],
     "4.1 Create src/extension/panelHtml.ts": [
@@ -60,6 +125,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572596
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567914061
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568185576
       }
     ],
     "4.2 Create src/extension/panel.ts": [
@@ -67,6 +142,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572624
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568395589
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568780256
       }
     ],
     "4.3 Create src/extension/extension.ts": [
@@ -74,6 +159,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572656
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568790575
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569048451
       }
     ],
     "5.1 Create src/webview/styles/tokens.css": [
@@ -81,6 +176,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572684
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568226199
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568384023
       }
     ],
     "5.2 Create src/webview/styles/fonts.css": [
@@ -88,6 +193,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572721
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568226248
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568384098
       }
     ],
     "5.3 Create src/webview/styles/placeholder.css": [
@@ -95,6 +210,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572758
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568226306
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568384142
       }
     ],
     "5.4 Create src/webview/ui/PlaceholderPage.tsx": [
@@ -102,6 +227,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572795
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568395642
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568780299
       }
     ],
     "5.5 Create src/webview/main.tsx": [
@@ -109,6 +244,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572829
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568790626
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569048572
       }
     ],
     "6.1 Create the HTML template src/webview/index.html": [
@@ -116,6 +261,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572857
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568395677
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568780352
       }
     ],
     "6.2 Add the HTML copy to esbuild.config.mjs and write the hook bridge placeholder": [
@@ -123,6 +278,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572891
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568790687
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569048657
       }
     ],
     "6.3 Add the OFL copies to build mode": [
@@ -130,6 +295,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572933
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569058586
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569249204
       }
     ],
     "6.4 Add the Third_Party_Notices step to build mode": [
@@ -137,6 +312,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567572996
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569261388
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569667829
       }
     ],
     "6.5 Verify the build outputs": [
@@ -144,6 +329,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567573034
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569672341
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569961199
       }
     ],
     "7.1 Create scripts/package-vsix.mjs": [
@@ -151,6 +346,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567573065
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569971720
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795570340177
       }
     ],
     "8.1 Add the build, watch, typecheck, test and package scripts to package.json": [
@@ -158,6 +363,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567573091
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795570352188
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795570466505
       }
     ],
     "8.2 Add the check and preview scripts and confirm their behaviour": [
@@ -165,6 +380,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567573120
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795570469754
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795570596968
       }
     ],
     "9.1 Run npm run package and report the .vsix": [
@@ -172,6 +397,16 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567573152
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795570600289
+      },
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795570850178
       }
     ],
     "10.1 Hand checks with the packaged extension": [
@@ -179,6 +414,69 @@
         "executionId": "1f069987-541d-414b-9321-15f635cf283e",
         "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
         "timestamp": 1795567573180
+      }
+    ],
+    "1. Set up the project manifest and dependencies": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795567902086
+      }
+    ],
+    "2. Set up TypeScript, the Allowlist and the readme": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568185437
+      }
+    ],
+    "3. Create the esbuild configuration": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795568780208
+      }
+    ],
+    "4. Build the extension host": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569048520
+      }
+    ],
+    "5. Build the webview source and styles": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569048610
+      }
+    ],
+    "6. Create the build outputs": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795569961257
+      }
+    ],
+    "7. Create the packaging script": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795570340237
+      }
+    ],
+    "8. Wire the npm scripts": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795570597015
+      }
+    ],
+    "9. Final verification": [
+      {
+        "executionId": "1f069987-541d-414b-9321-15f635cf283e",
+        "chatSessionId": "sess_35ac351d-8cc4-4ada-ae90-911a375ad0c6",
+        "timestamp": 1795570850235
       }
     ]
   }

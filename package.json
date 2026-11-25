@@ -1,0 +1,108 @@
+{
+  "name": "kiro-familiars",
+  "displayName": "Kiro Familiars",
+  "description": "Shows Kiro coding agents as spirits in a candlelit studio.",
+  "version": "0.1.0",
+  "publisher": "kiro-familiars",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ar-zadeh/Familiars"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "watch": "node esbuild.config.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node esbuild.config.mjs --tests && node --test --test-reporter=dot dist-tests/*.test.cjs",
+    "package": "node scripts/package-vsix.mjs",
+    "check": "node scripts/quiet-check.mjs",
+    "preview": "node -e \"console.error('The browser preview is not available yet.'); process.exit(1)\""
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "The Status Bar item and the Kiro Familiars panel work in Restricted Mode. Features that run kiro-cli or write to .kiro/ need a trusted workspace."
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "kiroFamiliars.open",
+        "title": "Kiro Familiars: Open"
+      }
+    ],
+    "configuration": {
+      "title": "Kiro Familiars",
+      "properties": {
+        "kiroFamiliars.kiroCliPath": {
+          "type": "string",
+          "default": "kiro-cli",
+          "scope": "machine",
+          "description": "Path to the kiro-cli executable. A later feature reads this setting."
+        },
+        "kiroFamiliars.defaultMode": {
+          "type": "string",
+          "default": "default",
+          "enum": [
+            "default",
+            "spec"
+          ],
+          "description": "Mode the studio starts in: default or spec. A later feature reads this setting."
+        },
+        "kiroFamiliars.trustAllTools": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "Whether kiro-cli trusts all tools. A later feature reads this setting."
+        },
+        "kiroFamiliars.maxFocusSlots": {
+          "type": "integer",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 6,
+          "description": "Most agents shown in focus at once, from 1 to 6. A later feature reads this setting."
+        },
+        "kiroFamiliars.soundEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Plays the studio's sounds. A later feature reads this setting."
+        },
+        "kiroFamiliars.reducedMotion": {
+          "type": "boolean",
+          "default": false,
+          "description": "Turns down most animation. A later feature reads this setting."
+        },
+        "kiroFamiliars.approvalGate": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "Holds agent actions until you approve them. A later feature reads this setting."
+        }
+      }
+    }
+  },
+  "devDependencies": {
+    "@fontsource/alegreya-sans": "5.3.0",
+    "@fontsource/cormorant-garamond": "5.3.0",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@types/node": "18.19.130",
+    "@types/react": "19.3.1",
+    "@types/react-dom": "19.3.0",
+    "@types/vscode": "1.85.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3"
+  }
+}

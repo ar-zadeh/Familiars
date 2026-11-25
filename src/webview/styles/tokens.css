@@ -1,0 +1,16 @@
+:root {
+  --ink: #0e0a0f;
+  --ink-2: #151017;
+  --ink-3: #1e1621;
+  --ink-4: #2a2030;
+  --hair: rgba(214,178,110,.20);
+  --hair-strong: rgba(214,178,110,.48);
+  --bone: #efe4cc;
+  --bone-2: #cbbda4;
+  --muted: #968a99;
+  --brass: #d6b26e;
+  --candle: #f2b45a;
+  --done: #93e2b6;
+  --rose: #ff8da2;
+  --spectral: #b9aaff;
+}

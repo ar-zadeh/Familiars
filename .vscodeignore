@@ -1,0 +1,13 @@
+**
+!package.json
+!README.md
+!LICENSE
+!dist/extension.js
+!dist/hook-bridge.cjs
+!dist/THIRD_PARTY_NOTICES.txt
+!dist/webview/index.html
+!dist/webview/bundle.js
+!dist/webview/bundle.css
+!dist/webview/assets/*.woff2
+!dist/webview/assets/OFL-*.txt
+!media/icon.png
