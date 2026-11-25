@@ -20,6 +20,7 @@ import { CallingCards } from './CallingCards';
 import { DebugView } from './DebugView';
 import { CrewsPanel } from './CrewsPanel';
 import { Dossier } from './Dossier';
+import { ErrorBoundary } from './ErrorBoundary';
 import { Ledger } from './Ledger';
 import { GameOverlay, MINIGAMES_SLICE, readCurtain, type CurtainInfo } from './GameOverlay';
 import { GameShelf } from './GameShelf';
@@ -445,18 +446,20 @@ export function App() {
       {snapshot && topLayer?.kind === 'ledger' ? <Ledger snapshot={snapshot} onClose={() => closeKind('ledger')} /> : null}
 
       {snapshot && topLayer?.kind === 'crews' ? (
-        <CrewsPanel
-          snapshot={snapshot}
-          onClose={() => closeKind('crews')}
-          onOpenDossier={(sessionId) => {
-            closeKind('crews');
-            openDossier(sessionId);
-          }}
-          onSent={() => {
-            closeKind('crews');
-            world.current?.focusRookery();
-          }}
-        />
+        <ErrorBoundary onClose={() => closeKind('crews')}>
+          <CrewsPanel
+            snapshot={snapshot}
+            onClose={() => closeKind('crews')}
+            onOpenDossier={(sessionId) => {
+              closeKind('crews');
+              openDossier(sessionId);
+            }}
+            onSent={() => {
+              closeKind('crews');
+              world.current?.focusRookery();
+            }}
+          />
+        </ErrorBoundary>
       ) : null}
 
       {newRoom ? <NewRoomDialog workspaceName={snapshot?.workspaceName ?? ''} onClose={() => closeKind('new-room')} /> : null}

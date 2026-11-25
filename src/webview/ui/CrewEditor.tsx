@@ -7,7 +7,7 @@ import {
   MAX_MEMBERS,
   PRESETS,
   ROLES,
-  ROLE_INFO,
+  roleInfo,
   STANDING_ORDERS_MAX,
   pickCrowName,
   presetMembers,
@@ -36,7 +36,7 @@ function scopeValue(scope: CrewScope): string {
 }
 
 function startMembers(crew: Crew | undefined): DraftMember[] {
-  if (crew) return crew.members.map((m) => ({ ...m }));
+  if (crew) return (crew.members ?? []).map((m) => ({ ...m }));
   return presetMembers(PRESETS[0], '');
 }
 
@@ -49,11 +49,11 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
   const [members, setMembers] = useState<DraftMember[]>(() => startMembers(crew));
   const [error, setError] = useState<string | undefined>(undefined);
 
-  const rooms = snapshot.rooms.filter((room) => !room.missing);
+  const rooms = (snapshot.rooms ?? []).filter((room) => !room.missing);
   // A saved scope whose room is gone or unassigned stays selectable, so Save does not change it silently.
   const scopeKnown = scope === WORKSPACE || rooms.some((room) => room.path === scope);
   const scopeRoom = rooms.find((room) => room.path === scope);
-  const personas = scopeRoom?.external ? (snapshot.personasByRoom[scopeRoom.id] ?? snapshot.personas) : snapshot.personas;
+  const personas = (scopeRoom?.external ? (snapshot.personasByRoom?.[scopeRoom.id] ?? snapshot.personas) : snapshot.personas) ?? [];
 
   const patch = (index: number, change: Partial<DraftMember>): void => {
     setError(undefined);
@@ -89,7 +89,7 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
       members: members.map((m) => ({ ...m })),
     };
     if (crew) draft.id = crew.id;
-    const message = validateDraft(draft, { crewCount: snapshot.crews.length, isNew });
+    const message = validateDraft(draft, { crewCount: (snapshot.crews ?? []).length, isNew });
     if (message) {
       setError(message);
       return;
@@ -149,7 +149,7 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
           {members.map((member, i) => {
             const savedPersona = member.persona !== '' && !personas.includes(member.persona);
             return (
-              <li key={i} className="crew-member" style={{ '--role': ROLE_INFO[member.role].colour } as CSSProperties}>
+              <li key={i} className="crew-member" style={{ '--role': roleInfo(member.role).colour } as CSSProperties}>
                 <span className="crew-member__order" aria-label={`Crow ${i + 1}`}>
                   {i + 1}
                 </span>
@@ -173,7 +173,7 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
                   >
                     {ROLES.map((role) => (
                       <option key={role} value={role}>
-                        {ROLE_INFO[role].label}
+                        {roleInfo(role).label}
                       </option>
                     ))}
                   </select>
@@ -205,7 +205,7 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
                     className="input input-area"
                     rows={2}
                     maxLength={STANDING_ORDERS_MAX}
-                    placeholder={ROLE_INFO[member.role].blurb}
+                    placeholder={roleInfo(member.role).blurb}
                     value={member.orders}
                     onChange={(event) => patch(i, { orders: event.target.value })}
                   />

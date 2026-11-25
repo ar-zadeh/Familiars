@@ -8,7 +8,7 @@
 // collision list: they fly, hop and perch. Everything that moves is a persistent object, so a frame
 // allocates nothing beyond the draw calls.
 
-import { ROLE_INFO, ROOKERY_ID } from '../../shared/crew';
+import { ROOKERY_ID, roleInfo } from '../../shared/crew';
 import { STATUS_COLOURS, isStillWorking, roomStatus } from '../../shared/status';
 import type { Role, RoomStatus, Session, Snapshot } from '../../shared/types';
 import { drawCrow, drawGhostCrowSparkle, drawPaperNote, type CrowCarry, type CrowLook, type CrowPose, type CrowState } from './crow';
@@ -686,7 +686,7 @@ export class RookeryScene {
       index,
       name,
       role,
-      look: { collar: ROLE_INFO[role].colour, monocle: role === 'reviewer', quill: role === 'scribe', sheen: hash01(name) },
+      look: { collar: roleInfo(role).colour, monocle: role === 'reviewer', quill: role === 'scribe', sheen: hash01(name) },
       seed: hash01(`${name}:${index}`),
       place: 'hidden',
       dest: 'hidden',

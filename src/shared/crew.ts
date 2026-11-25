@@ -66,6 +66,14 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
   },
 };
 
+/**
+ * The info for a role, or the Builder's when the role is not one of ROLES. Drawing code uses this,
+ * so a crew with an odd role from saved data or a newer host still draws.
+ */
+export function roleInfo(role: unknown): RoleInfo {
+  return typeof role === 'string' && Object.prototype.hasOwnProperty.call(ROLE_INFO, role) ? ROLE_INFO[role as Role] : ROLE_INFO.builder;
+}
+
 export interface Preset {
   id: string;
   label: string;

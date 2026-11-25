@@ -136,6 +136,8 @@ body {
   border: 2px solid #150f13;
   border-radius: 4px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  z-index: 60;
+  pointer-events: auto;
 }
 
 .crash-card-text {
@@ -143,4 +145,50 @@ body {
   font-family: 'Cormorant Garamond', serif;
   font-weight: 600;
   font-size: 1.25rem;
+}
+
+/* One line of the error, selectable, so it can be read out or pasted. */
+.crash-card-error {
+  margin: 0;
+  max-width: min(440px, 80vw);
+  max-height: 3.4em;
+  overflow: auto;
+  padding: 5px 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.4;
+  color: #2b1d14;
+  background: rgba(43, 29, 20, 0.08);
+  border: 1px solid rgba(21, 15, 19, 0.35);
+  border-radius: 2px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.crash-card-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.crash-card-copy {
+  padding: 7px 14px;
+  font-family: var(--sans);
+  font-weight: 500;
+  font-size: 14px;
+  color: #2b1d14;
+  background: transparent;
+  border: 1px solid #2b1d14;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.crash-card-copy:hover {
+  background: rgba(43, 29, 20, 0.1);
+}
+
+.crash-card-copy:focus-visible {
+  outline: 2px solid #8a6440;
+  outline-offset: 2px;
 }

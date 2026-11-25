@@ -1,7 +1,7 @@
 // The Crews panel: crews at work, crew cards, "Define a crew" and the orders form.
 
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { ORDERS_MAX, ROLE_INFO, ROOKERY_ID, taskTitle } from '../../shared/crew';
+import { ORDERS_MAX, ROOKERY_ID, roleInfo, taskTitle } from '../../shared/crew';
 import { sessionLabel, workingCount } from '../../shared/roomText';
 import { roomStatus } from '../../shared/status';
 import type { Crew, Engine, Snapshot } from '../../shared/types';
@@ -33,7 +33,7 @@ export function CrewsPanel({ snapshot, onClose, onOpenDossier, onSent }: CrewsPa
   }, []);
 
   if (editing) {
-    const crew = editing.crewId ? snapshot.crews.find((c) => c.id === editing.crewId) : undefined;
+    const crew = editing.crewId ? (snapshot.crews ?? []).find((c) => c.id === editing.crewId) : undefined;
     return <CrewEditor snapshot={snapshot} crew={crew} onDone={() => setEditing(null)} />;
   }
 
@@ -68,8 +68,10 @@ function CrewsHome({
 }) {
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box);
-  const running = snapshot.sessions.filter((s) => s.crew !== undefined && s.roomId === ROOKERY_ID);
-  const selected = snapshot.crews.find((c) => c.id === selectedId);
+  // The snapshot comes through a message channel, so read it as data that may be missing a field.
+  const crews = snapshot.crews ?? [];
+  const running = (snapshot.sessions ?? []).filter((s) => s.crew != null && s.roomId === ROOKERY_ID);
+  const selected = crews.find((c) => c.id === selectedId);
 
   return (
     <div className="backdrop ui-layer" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -95,7 +97,7 @@ function CrewsHome({
               >
                 <Lamp status={status} size={13} />
                 <span className="crews-row__title">{taskTitle(session.task)}</span>
-                <StageLine stages={info.stages} />
+                <StageLine stages={info.stages ?? []} />
                 <span className="field-label">{sessionLabel(status)}</span>
               </button>
             );
@@ -104,19 +106,19 @@ function CrewsHome({
 
         <section className="crews-section">
           <h3 className="section-label">Crews</h3>
-          {snapshot.crews.length === 0 ? <p className="crews-empty">No crews yet. Define one below.</p> : null}
-          {snapshot.crews.map((crew) => (
+          {crews.length === 0 ? <p className="crews-empty">No crews yet. Define one below.</p> : null}
+          {crews.map((crew) => (
             <article key={crew.id} className="crews-card" aria-label={crew.name}>
               <div className="crews-row__title">{crew.name}</div>
               <ul className="crews-card__members">
-                {crew.members.map((m, i) => (
+                {(crew.members ?? []).map((m, i) => (
                   <li
                     key={`${i}-${m.name}`}
                     className="crews-chip"
-                    style={{ '--role': ROLE_INFO[m.role].colour } as CSSProperties}
+                    style={{ '--role': roleInfo(m.role).colour } as CSSProperties}
                   >
                     <CrowBadge role={m.role} size={16} />
-                    {m.name} · {ROLE_INFO[m.role].label}
+                    {m.name} · {roleInfo(m.role).label}
                   </li>
                 ))}
               </ul>
@@ -188,11 +190,13 @@ function OrdersForm({ snapshot, crew, onSent }: { snapshot: Snapshot; crew: Crew
   const [empty, setEmpty] = useState(false);
 
   // Until the user picks, the first engine that is ready is used (Kiro CLI first), so a late check still counts.
-  const firstEngine: Engine = snapshot.engines.find((info) => info.available)?.engine ?? 'demo';
-  const engine: Engine = snapshot.engines.some((info) => info.engine === picked && info.available)
+  const engines = snapshot.engines ?? [];
+  const firstEngine: Engine = engines.find((info) => info.available)?.engine ?? 'demo';
+  const engine: Engine = engines.some((info) => info.engine === picked && info.available)
     ? (picked as Engine)
     : firstEngine;
-  const full = workingCount(snapshot) >= snapshot.config.maxFocusSlots;
+  const maxSlots = snapshot.config?.maxFocusSlots ?? 4;
+  const full = workingCount(snapshot) >= maxSlots;
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
@@ -229,7 +233,7 @@ function OrdersForm({ snapshot, crew, onSent }: { snapshot: Snapshot; crew: Crew
       <fieldset className="field field-set">
         <legend className="field-label">Engine</legend>
         <div className="segments">
-          {snapshot.engines.map((info) => (
+          {engines.map((info) => (
             <button
               key={info.engine}
               type="button"
@@ -239,7 +243,7 @@ function OrdersForm({ snapshot, crew, onSent }: { snapshot: Snapshot; crew: Crew
               onClick={() => setPicked(info.engine)}
             >
               {info.engine === 'demo' ? 'Demo' : 'Kiro CLI'}
-              {info.note !== '' ? <small> {info.note}</small> : null}
+              {info.note ? <small> {info.note}</small> : null}
             </button>
           ))}
         </div>
@@ -247,7 +251,7 @@ function OrdersForm({ snapshot, crew, onSent }: { snapshot: Snapshot; crew: Crew
 
       {full ? (
         <div className="crews-warning" role="status">
-          <p>All {snapshot.config.maxFocusSlots} focus slots are in use. The crew waits for a free slot unless you push it past the Rule of 4.</p>
+          <p>All {maxSlots} focus slots are in use. The crew waits for a free slot unless you push it past the Rule of 4.</p>
           <label className="check">
             <input type="checkbox" checked={overdrive} onChange={(event) => setOverdrive(event.target.checked)} />
             <span className="check-box" aria-hidden="true" />

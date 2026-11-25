@@ -1,11 +1,11 @@
 // A small inline crow, drawn in ink with a collar in the Role colour.
 
-import { ROLE_INFO } from '../../shared/crew';
+import { roleInfo } from '../../shared/crew';
 import type { Role } from '../../shared/types';
 
 /** A perched crow facing left. The collar and eye glint carry the Role colour. */
 export function CrowBadge({ role, size = 20 }: { role: Role; size?: number }) {
-  const colour = ROLE_INFO[role].colour;
+  const colour = roleInfo(role).colour;
   return (
     <svg className="crow-badge" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <path
