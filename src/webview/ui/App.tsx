@@ -16,6 +16,9 @@ import { Book } from './Book';
 import { CallingCards } from './CallingCards';
 import { DebugView } from './DebugView';
 import { Dossier } from './Dossier';
+import { GameOverlay, MINIGAMES_SLICE, readCurtain, type CurtainInfo } from './GameOverlay';
+import { GameShelf } from './GameShelf';
+import { GAMES, gameById } from '../games/registry';
 import { NewRoomDialog } from './NewRoomDialog';
 import { TaskBoard } from './TaskBoard';
 import { Toasts, type ToastItem } from './Toasts';
@@ -32,17 +35,19 @@ type Layer =
   | { kind: 'new-room' }
   | { kind: 'board'; roomId: string }
   | { kind: 'book' }
-  | { kind: 'dossier'; sessionId: string };
+  | { kind: 'dossier'; sessionId: string }
+  | { kind: 'game'; gameId: string };
 
 /**
- * Which layer closes first: the highest rank. Later panels (the games, the ledger) get a rank here
- * and a case in `render` below.
+ * Which layer closes first: the highest rank. A later panel (the ledger) gets a rank here and a
+ * case in `render` below.
  */
 const LAYER_RANK: Record<Layer['kind'], number> = {
   board: 1,
   book: 2,
   dossier: 3,
   'new-room': 4,
+  game: 5,
 };
 
 /** Adds a layer to the stack, replacing one of the same kind. The stack stays sorted by rank, top last. */
@@ -88,6 +93,7 @@ export function App() {
     [],
   );
   const closeDossier = useCallback(() => closeKind('dossier'), [closeKind]);
+  const openGame = useCallback((gameId: string) => openLayer({ kind: 'game', gameId }), [openLayer]);
 
   const focusRoom = useCallback((room: Room) => world.current?.focusRoom(room.slot), []);
 
@@ -150,6 +156,10 @@ export function App() {
         }
         return;
       }
+      // With a game open, Esc is the only key that does anything to the house.
+      if (layersRef.current.some((layer) => layer.kind === 'game')) {
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
         return;
@@ -174,10 +184,65 @@ export function App() {
   }, [reducedMotion]);
 
   // While the board, the Book or the new-room dialog is open, the world ignores the keyboard.
-  const modalOpen = layers.some((layer) => layer.kind === 'board' || layer.kind === 'book' || layer.kind === 'new-room');
+  const gameLayer = layers.find((layer) => layer.kind === 'game');
+  const gameOpen = gameLayer !== undefined;
+  const modalOpen = gameOpen || layers.some((layer) => layer.kind === 'board' || layer.kind === 'book' || layer.kind === 'new-room');
   useEffect(() => {
     world.current?.setModal(modalOpen);
   }, [modalOpen]);
+
+  // While a game is open the house does not draw at all.
+  useEffect(() => {
+    world.current?.setPaused(gameOpen);
+  }, [gameOpen]);
+
+  // The freeze curtain. A card that arrives while a game is open drops it. The flag is saved in the
+  // minigames slice, so it survives a reload. Cards already on the table when a game opens do not.
+  const seenCards = useRef<Set<string> | null>(null);
+  const freezeSent = useRef(false);
+  useEffect(() => {
+    if (!snapshot) return;
+    const seen = seenCards.current ?? new Set(snapshot.notifications.map((card) => card.id));
+    const fresh = snapshot.notifications.filter((card) => !seen.has(card.id));
+    for (const card of snapshot.notifications) seen.add(card.id);
+    seenCards.current = seen;
+    const game = layersRef.current.find((layer) => layer.kind === 'game');
+    if (game && game.kind === 'game' && fresh.length > 0 && !readCurtain(snapshot).frozen) {
+      const card = fresh[fresh.length - 1];
+      freezeSent.current = true;
+      send({
+        type: 'minigame:patch',
+        game: MINIGAMES_SLICE,
+        patch: {
+          autoPause: true,
+          open: game.gameId,
+          paused: { kind: card.kind, name: card.name, sessionId: card.sessionId, cardId: card.id },
+        },
+      });
+    }
+  }, [snapshot]);
+
+  // A game that was frozen when the webview reloaded opens again, behind its curtain.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!snapshot || restored.current) return;
+    restored.current = true;
+    const saved = readCurtain(snapshot);
+    if (saved.frozen) {
+      openLayer({ kind: 'game', gameId: gameById(saved.game)?.id ?? GAMES[0].id });
+    }
+  }, [snapshot, openLayer]);
+
+  // Closing a game, by any route, takes the curtain away, so a reload does not bring it back.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const frozen = snapshotRef.current !== null && readCurtain(snapshotRef.current).frozen;
+    if (wasOpen.current && !gameOpen && (frozen || freezeSent.current)) {
+      send({ type: 'minigame:patch', game: MINIGAMES_SLICE, patch: { autoPause: false, paused: null } });
+    }
+    if (!gameOpen) freezeSent.current = false;
+    wasOpen.current = gameOpen;
+  }, [gameOpen]);
 
   // Dossier and board layers whose target is gone close by themselves.
   useEffect(() => {
@@ -190,8 +255,8 @@ export function App() {
   }, [snapshot, closeKind]);
 
   const onInteract = useCallback(
-    (target: Interaction) => openInteraction(target, { toast, openBoard, openDossier, openBook }),
-    [toast, openBoard, openDossier, openBook],
+    (target: Interaction) => openInteraction(target, { toast, openBoard, openDossier, openBook, openGame }),
+    [toast, openBoard, openDossier, openBook, openGame],
   );
 
   const visitCard = useCallback(
@@ -201,6 +266,28 @@ export function App() {
       send({ type: 'notification:dismiss', id: card.id });
     },
     [openDossier],
+  );
+
+  /** Visit the table: the game closes and the agent's dossier opens. */
+  const visitFromGame = useCallback(
+    (info: CurtainInfo | null) => {
+      closeKind('game');
+      if (!info) return;
+      world.current?.visit(info.sessionId);
+      openDossier(info.sessionId);
+      if (info.cardId !== '') send({ type: 'notification:dismiss', id: info.cardId });
+    },
+    [closeKind, openDossier],
+  );
+
+  /** A brewed mug: the game closes, a mug steams by the agent's laptop and the camera goes there. */
+  const deliverMug = useCallback(
+    (sessionId: string, flavour: string) => {
+      closeKind('game');
+      world.current?.deliverMug(sessionId);
+      send({ type: 'mug:deliver', sessionId, flavour });
+    },
+    [closeKind],
   );
 
   const dossier = layers.find((layer) => layer.kind === 'dossier');
@@ -248,6 +335,19 @@ export function App() {
       {snapshot && topLayer?.kind === 'book' ? <Book snapshot={snapshot} onClose={() => closeKind('book')} /> : null}
 
       {newRoom ? <NewRoomDialog onClose={() => closeKind('new-room')} /> : null}
+
+      <GameShelf onOpen={openGame} />
+
+      {snapshot && gameLayer && gameLayer.kind === 'game' ? (
+        <GameOverlay
+          snapshot={snapshot}
+          gameId={gameLayer.gameId}
+          onSelect={openGame}
+          onClose={() => closeKind('game')}
+          onVisit={visitFromGame}
+          onDeliver={deliverMug}
+        />
+      ) : null}
 
       <button
         type="button"

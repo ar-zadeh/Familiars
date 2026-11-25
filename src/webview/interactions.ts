@@ -1,6 +1,5 @@
-// The one place where using a thing in the world is handled. The task board, the dossier and the
-// grimoire open from here. The games do not exist yet, so each of them shows a toast. When one is
-// built, replace its case with the call that opens it.
+// The one place where using a thing in the world is handled. The task board, the dossier, the
+// grimoire and the games open from here.
 
 import type { Interaction } from './engine/interactables';
 
@@ -8,6 +7,7 @@ export interface InteractionContext {
   toast(text: string): void;
   openBoard(roomId: string): void;
   openBook(): void;
+  openGame(gameId: string): void;
   openDossier(sessionId: string): void;
 }
 
@@ -23,7 +23,7 @@ export function openInteraction(target: Interaction, ctx: InteractionContext): v
       ctx.openBook();
       break;
     case 'game':
-      ctx.toast(`${target.label} \u2014 coming soon`);
+      ctx.openGame(target.gameId);
       break;
   }
 }

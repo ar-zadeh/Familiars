@@ -33,14 +33,27 @@ interface PageScroll {
 
 const NO_SCROLL: PageScroll = { left: 0, right: 0 };
 
-/** The Red_Thread overlay: its size in CSS pixels and one SVG path per thread. */
+/** A point in CSS pixels, relative to the book's padding box. */
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** One thread: its SVG path and the two points where it is pinned. */
+interface Thread {
+  d: string;
+  from: Point;
+  to: Point;
+}
+
+/** The Red_Thread overlay: its size in CSS pixels and its threads. */
 interface ThreadOverlay {
   width: number;
   height: number;
-  paths: string[];
+  threads: Thread[];
 }
 
-const NO_THREADS: ThreadOverlay = { width: 0, height: 0, paths: [] };
+const NO_THREADS: ThreadOverlay = { width: 0, height: 0, threads: [] };
 /** The Book chooses the featured spec from the specs alone. No active sessions are passed in. */
 const NO_ACTIVE_FOLDERS: ReadonlySet<string> = new Set<string>();
 
@@ -123,7 +136,7 @@ function EarsText({ text }: { text: string }) {
 /** A lamp: a small light marker with its state as a text label. Each state has its own look in book.css. */
 function LampMark({ state }: { state: LampState }) {
   return (
-    <span className={`lamp lamp-${state}`}>
+    <span className={`crit-lamp crit-lamp-${state}`}>
       <span className="lamp-light" aria-hidden="true" />
       <span className="lamp-label">{LAMP_LABEL[state]}</span>
     </span>
@@ -284,10 +297,25 @@ const STONE_LABEL: Record<StoneLook, string> = {
   'to-do': 'to do',
   optional: 'optional',
 };
-/** Horizontal step per nesting level, in CSS pixels. */
-const NEST_STEP = 28;
-/** Extra indent on every other stone, so the path winds from side to side. */
-const WIND_STEP = 24;
+/** Width of a milestone stone and of a sub-task stone, as a percentage of the page. */
+const MILESTONE_WIDTH = 70;
+const SUB_WIDTH = 62;
+/** Indent per nesting level, as a percentage of the page. */
+const NEST_PERCENT = 5;
+
+/** Where a stone sits across the page, in percent. The path swings from side to side along a sine. */
+function stoneSpan(depth: number, index: number): { left: number; width: number; centre: number } {
+  const width = depth === 0 ? MILESTONE_WIDTH : SUB_WIDTH;
+  const indent = depth * NEST_PERCENT;
+  const sway = (Math.sin(index * 0.9) + 1) / 2;
+  const left = indent + sway * Math.max(0, 100 - width - indent);
+  return { left, width, centre: left + width / 2 };
+}
+
+/** The trail from one stone to the next: a curve that leaves the first stone and arrives at the second. */
+function trailPath(from: number, to: number): string {
+  return `M ${from} 0 C ${from} 65, ${to} 35, ${to} 100`;
+}
 
 /** Done and in progress keep their status. Otherwise an optional task is optional, and the rest are to do. */
 function lookOf(task: SpecTask): StoneLook {
@@ -380,6 +408,7 @@ function RightPage({
   }
 
   const working = workingByLine(snapshot, spec.folder);
+  const spans = spec.tasks.map((_, index) => stoneSpan(depthOf(spec.tasks, index), index));
   return (
     <>
       <p className="page-kicker">tasks.md</p>
@@ -388,17 +417,15 @@ function RightPage({
           const look = lookOf(task);
           const depth = depthOf(spec.tasks, index);
           const size = depth === 0 ? 'step-milestone' : 'step-sub';
-          const wind = index % 2 === 1 ? WIND_STEP : 0;
           const portraits = working.get(task.lineIndex) ?? [];
           const pick = (): void => onPickTask(task.lineIndex);
+          const span = spans[index];
+          const nextSpan = spans[index + 1];
           return (
-            <li
-              key={task.lineIndex}
-              className={`step step-${look} ${size}`}
-              style={{ paddingLeft: `${depth * NEST_STEP + wind}px` }}
-            >
+            <li key={task.lineIndex} className={`step step-${look} ${size}`}>
               <div
                 className={`stone${task.lineIndex === selectedLine ? ' is-selected' : ''}`}
+                style={{ marginLeft: `${span.left}%`, width: `${span.width}%` }}
                 data-task-line={task.lineIndex}
                 role="button"
                 tabIndex={0}
@@ -417,21 +444,22 @@ function RightPage({
                   {task.number !== undefined ? <span className="stone-number">{task.number}</span> : null}
                   {task.title}
                 </p>
-                {task.refs.length > 0 ? <RefChips refs={task.refs} /> : null}
+                <div className="stone-foot">
+                  <span className="step-label">{STONE_LABEL[look]}</span>
+                  {task.refs.length > 0 ? <RefChips refs={task.refs} /> : null}
+                </div>
               </div>
-              <span className="step-label">{STONE_LABEL[look]}</span>
+              {nextSpan !== undefined ? (
+                <svg className="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                  <path d={trailPath(span.centre, nextSpan.centre)} />
+                </svg>
+              ) : null}
             </li>
           );
         })}
       </ol>
     </>
   );
-}
-
-/** A point in CSS pixels, relative to the book's padding box. */
-interface Point {
-  x: number;
-  y: number;
 }
 
 /** The selection, or undefined when the spec no longer has the task or criterion it names. */
@@ -513,7 +541,7 @@ function threadPath(from: Point, to: Point): string {
  * One thread per pair of a selected element and an element it is linked to. A selected task links
  * to each criterion it covers. A selected criterion links to each task that covers it.
  */
-function threadPaths(root: HTMLElement, selection: Selection, spec: SpecModel): string[] {
+function threadPaths(root: HTMLElement, selection: Selection, spec: SpecModel): Thread[] {
   const frame = root.getBoundingClientRect();
   const origin: Point = { x: frame.left + root.clientLeft, y: frame.top + root.clientTop };
   const selected: HTMLElement[] = [];
@@ -535,13 +563,37 @@ function threadPaths(root: HTMLElement, selection: Selection, spec: SpecModel): 
     }
   }
 
-  const paths: string[] = [];
+  const threads: Thread[] = [];
   for (const start of selected) {
     for (const end of partners) {
-      paths.push(threadPath(anchorOf(start, centreX(end), origin), anchorOf(end, centreX(start), origin)));
+      const from = anchorOf(start, centreX(end), origin);
+      const to = anchorOf(end, centreX(start), origin);
+      threads.push({ d: threadPath(from, to), from, to });
     }
   }
-  return paths;
+  return threads;
+}
+
+/**
+ * Scrolls the left page so that the criteria a task points to are on it. When they fit, they are
+ * centred. When they do not, the first one goes near the top. Nothing moves if they already show.
+ */
+function revealCriteria(root: HTMLElement, task: SpecTask): void {
+  const page = root.querySelector<HTMLElement>('.page-left');
+  if (!page) return;
+  const rects = task.refs.flatMap((id) => rowsOf(root, id)).map((row) => row.getBoundingClientRect());
+  if (rects.length === 0) return;
+  const view = page.getBoundingClientRect();
+  const top = Math.min(...rects.map((rect) => rect.top));
+  const bottom = Math.max(...rects.map((rect) => rect.bottom));
+  const margin = 16;
+  if (top >= view.top + margin && bottom <= view.bottom - margin) return;
+  const delta =
+    bottom - top + margin * 2 <= view.height
+      ? (top + bottom) / 2 - (view.top + view.height / 2)
+      : top - view.top - margin;
+  const still = document.documentElement.dataset.reducedMotion === 'true';
+  page.scrollTo({ top: page.scrollTop + delta, behavior: still ? 'auto' : 'smooth' });
 }
 
 export function Book({ snapshot, onClose }: BookProps) {
@@ -578,7 +630,7 @@ export function Book({ snapshot, onClose }: BookProps) {
       setOverlay(NO_THREADS);
       return;
     }
-    setOverlay({ width: root.clientWidth, height: root.clientHeight, paths: threadPaths(root, active, spec) });
+    setOverlay({ width: root.clientWidth, height: root.clientHeight, threads: threadPaths(root, active, spec) });
   }, [active, spec, scroll, snapshot, viewTick]);
 
   const choose = (folder: string): void => {
@@ -588,8 +640,15 @@ export function Book({ snapshot, onClose }: BookProps) {
   };
 
   /** Presses a stone or a criterion: selects it, or clears the selection when it was already selected. */
-  const toggle = (next: Selection): void =>
-    setSelection((current) => (current !== undefined && sameSelection(current, next) ? undefined : next));
+  const toggle = (next: Selection): void => {
+    const clearing = selection !== undefined && sameSelection(selection, next);
+    setSelection(clearing ? undefined : next);
+    // A picked task brings the criteria it points to into view on the left page.
+    if (!clearing && next.kind === 'task' && box.current && spec) {
+      const task = spec.tasks.find((candidate) => candidate.lineIndex === next.lineIndex);
+      if (task) revealCriteria(box.current, task);
+    }
+  };
 
   const onPageScroll = (side: keyof PageScroll, top: number): void =>
     setScroll((previous) => (previous[side] === top ? previous : { ...previous, [side]: top }));
@@ -734,10 +793,16 @@ export function Book({ snapshot, onClose }: BookProps) {
                 );
               })}
             </nav>
-            {overlay.paths.length > 0 ? (
+            {overlay.threads.length > 0 ? (
               <svg className="thread-svg" width={overlay.width} height={overlay.height} aria-hidden="true">
-                {overlay.paths.map((d, index) => (
-                  <path key={index} d={d} className="thread" />
+                {overlay.threads.map((thread, index) => (
+                  <g key={index}>
+                    <path d={thread.d} className="thread-shadow" />
+                    <path d={thread.d} className="thread" />
+                    <path d={thread.d} className="thread-twist" />
+                    <circle cx={thread.from.x} cy={thread.from.y} r="4" className="thread-pin" />
+                    <circle cx={thread.to.x} cy={thread.to.y} r="4" className="thread-pin" />
+                  </g>
                 ))}
               </svg>
             ) : null}

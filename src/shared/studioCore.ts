@@ -840,6 +840,12 @@ export class StudioCore {
       case 'minigame:patch':
         this.patchGame(message.game, message.patch);
         return;
+      case 'focus:protect':
+        this.protectWait(message.seconds);
+        return;
+      case 'mug:deliver':
+        this.deliverMug(message.sessionId, message.flavour);
+        return;
       case 'prefs:set':
         this.setPrefs(message);
         return;
@@ -1567,6 +1573,28 @@ export class StudioCore {
     const current = Object.prototype.hasOwnProperty.call(this.games, game) ? this.games[game] : {};
     this.games = { ...this.games, [game]: { ...current, ...patch } };
     this.saveGames();
+  }
+
+  /** Adds wait time spent in a game. A bad value is ignored, and one message counts at most 30 seconds. */
+  private protectWait(seconds: unknown): void {
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) {
+      return;
+    }
+    this.rollDay();
+    this.stats = { ...this.stats, protectedWaitSeconds: this.stats.protectedWaitSeconds + Math.min(30, Math.floor(seconds)) };
+    this.saveStats();
+  }
+
+  /** A mug was set by an agent's laptop: one line on its timeline and one more mug in the stats. */
+  private deliverMug(sessionId: unknown, flavour: unknown): void {
+    const session = this.sessions.find((candidate) => candidate.id === sessionId);
+    if (session === undefined) {
+      throw new UserError('That agent is not at a table.');
+    }
+    const name = typeof flavour === 'string' ? plainText(flavour).trim().slice(0, 40) : '';
+    this.pushLog(session, `A steaming mug of ${name || 'tea'} was left by the laptop.`);
+    this.stats = { ...this.stats, mugs: this.stats.mugs + 1 };
+    this.saveStats();
   }
 
   /** Sets the preferences that the message carries. A value of the wrong kind is refused. */

@@ -46,7 +46,11 @@ export type WebviewToHost =
   | { type: 'hooks:connect' }
   | { type: 'hooks:remove' }
   | { type: 'prefs:set'; reducedMotion?: boolean; soundEnabled?: boolean; ambience?: Ambience }
-  | { type: 'minigame:patch'; game: string; patch: Record<string, unknown> };
+  | { type: 'minigame:patch'; game: string; patch: Record<string, unknown> }
+  /** Adds seconds of wait time spent in a game while an agent worked. The core keeps at most 30 per message. */
+  | { type: 'focus:protect'; seconds: number }
+  /** A brewed mug was left by an agent's laptop. Adds a line to its timeline and counts a mug. */
+  | { type: 'mug:deliver'; sessionId: string; flavour: string };
 
 /** Messages the host sends to the webview. */
 export type HostToWebview =
@@ -86,6 +90,8 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   'hooks:remove': true,
   'prefs:set': true,
   'minigame:patch': true,
+  'focus:protect': true,
+  'mug:deliver': true,
 };
 
 /**

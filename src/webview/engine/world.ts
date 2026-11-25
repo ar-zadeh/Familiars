@@ -59,6 +59,7 @@ import {
   roomLayout,
   slideMove,
   type Facing,
+  type SeatSpec,
   type NavWorld,
   type Vec,
 } from './geometry';
@@ -154,6 +155,8 @@ export class World {
   private readonly emitTimers = new Map<string, number>();
   private readonly handoffs: Handoff[] = [];
   private doneCursor = -1;
+  /** Agents with a steaming mug by their laptop. It stays until the agent leaves. */
+  private readonly mugs = new Set<string>();
 
   private readonly playerLook: Character = {
     ...generateCharacter('the-keeper'),
@@ -286,6 +289,21 @@ export class World {
   handoff(fromSessionId: string, toSessionId: string): void {
     if (!this.reduced) {
       this.handoffs.push(newHandoff(fromSessionId, toSessionId));
+    }
+  }
+
+  /** A steaming mug appears by an agent's laptop. The camera goes to its room, with a little amber burst. */
+  deliverMug(sessionId: string): void {
+    const actor = this.actors.get(sessionId);
+    if (!actor) {
+      return;
+    }
+    this.mugs.add(sessionId);
+    this.camera.focusRoom(actor.slot);
+    const seat = roomLayout(actor.slot).seats[actor.order];
+    if (seat) {
+      const at = mugPoint(seat);
+      this.particles.burst(at.x, at.y - 6, 22, '#f2b45a');
     }
   }
 
@@ -657,6 +675,7 @@ export class World {
         if (!keep) {
           this.actors.delete(id);
           this.emitTimers.delete(id);
+          this.mugs.delete(id);
         }
       }
     }
@@ -923,6 +942,9 @@ export class World {
       const active = actor.phase === 'revealed' && isStillWorking(actor.state);
       drawLaptop(ctx, seat, { active, fill: this.sessionInfo.get(id)?.fill ?? 0 }, t);
       drawTrinket(ctx, actor.look.trinket, seat.trinket, t);
+      if (this.mugs.has(id)) {
+        drawMug(ctx, mugPoint(seat), t, this.reduced);
+      }
     }
   }
 
@@ -1008,6 +1030,16 @@ export class World {
         if (actor && actor.phase === 'revealed' && isStillWorking(actor.state)) {
           pool.add(seat.laptop.x, seat.laptop.y - 4, 38, '#f2b45a', 0.5 * actor.fade, 0);
         }
+      }
+    }
+
+    // A steaming mug glows a little.
+    for (const id of this.mugs) {
+      const actor = this.actors.get(id);
+      const seat = actor ? roomLayout(actor.slot).seats[actor.order] : undefined;
+      if (actor && seat) {
+        const at = mugPoint(seat);
+        pool.add(at.x, at.y - 3, 30, '#f2b45a', 0.45 * actor.fade, 0);
       }
     }
 
@@ -1135,6 +1167,52 @@ export class World {
     }
   }
 
+}
+
+/** Where a delivered mug stands: beside the laptop, on the side away from the desk trinket. */
+function mugPoint(seat: SeatSpec): Vec {
+  const side = seat.trinket.x > seat.laptop.x ? -1 : 1;
+  return { x: seat.laptop.x + side * 19, y: seat.laptop.y + 3 };
+}
+
+/** A cream mug on a saucer with three curls of steam. Under reduced motion the steam stands still. */
+function drawMug(ctx: Ctx, at: Vec, t: number, still: boolean): void {
+  const { x, y } = at;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = 'rgba(21,15,19,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(x, y + 1.5, 7, 2.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#150f13';
+  ctx.lineWidth = 1.4;
+  ctx.fillStyle = '#c9a04a';
+  ctx.beginPath();
+  ctx.ellipse(x, y + 0.5, 6, 2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#efe4cc';
+  ctx.fillRect(x - 3.8, y - 7, 7.6, 8);
+  ctx.strokeRect(x - 3.8, y - 7, 7.6, 8);
+  ctx.beginPath();
+  ctx.arc(x + 4.4, y - 3.2, 2.3, -Math.PI / 2, Math.PI / 2);
+  ctx.stroke();
+  ctx.fillStyle = '#7a3f2e';
+  ctx.fillRect(x - 2.8, y - 6.2, 5.6, 1.6);
+  ctx.strokeStyle = 'rgba(239,228,204,0.7)';
+  ctx.lineWidth = 1.1;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i += 1) {
+    const phase = still ? i : t * 1.6 + i * 2.1;
+    const rise = still ? 0.5 : (phase % 3) / 3;
+    const sway = Math.sin(phase * 2) * 1.6;
+    ctx.globalAlpha = 0.75 * (1 - rise);
+    ctx.beginPath();
+    ctx.moveTo(x + (i - 1) * 2.4, y - 8 - rise * 4);
+    ctx.quadraticCurveTo(x + (i - 1) * 2.4 + sway, y - 11 - rise * 6, x + (i - 1) * 2.4 - sway * 0.5, y - 14 - rise * 8);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function setFacing(p: Player, dx: number, dy: number): void {

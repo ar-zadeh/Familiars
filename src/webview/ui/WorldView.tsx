@@ -13,6 +13,10 @@ export interface WorldHandle {
   /** Leaves room focus. Returns false when the camera was not framing a room. */
   back(): boolean;
   setModal(open: boolean): void;
+  /** Stops drawing completely, and starts again. Used while a game is open. */
+  setPaused(paused: boolean): void;
+  /** A steaming mug appears by an agent's laptop, and the camera goes there. */
+  deliverMug(sessionId: string): void;
   /** A golden note slides from the builder's seat to the reviewer's seat. */
   handoff(fromSessionId: string, toSessionId: string): void;
 }
@@ -48,6 +52,8 @@ export const WorldView = memo(function WorldView({ snapshot, toast, onInteract, 
       visit: (sessionId) => world.visit(sessionId),
       back: () => world.back(),
       setModal: (open) => world.setModal(open),
+      setPaused: (paused) => world.setPaused(paused),
+      deliverMug: (sessionId) => world.deliverMug(sessionId),
       handoff: (from, to) => world.handoff(from, to),
     };
     return () => {

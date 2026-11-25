@@ -1,6 +1,6 @@
-/* The Spec Grimoire's Book: a large two-page overlay. Ink pages with brass hairlines, a spine per spec
-   along the side, and a phase strip of four stations. Parchment is not used here: nothing in the Book
-   asks for attention yet. */
+/* The Spec Grimoire's Book: a large overlay on an ink frame. Brass hairlines, a spine list of specs along
+   the side, an open book of two parchment pages in the middle, and a phase strip of four stations.
+   Parchment is the pages only: that is where the user reads. */
 
 .book {
   width: min(1180px, 100%);
@@ -137,36 +137,86 @@
   color: var(--muted);
 }
 
+/* The open book: a leather cover holding two parchment pages with the spine down the middle. The
+   pages are the only parchment in the Book, and they hold what the user reads. */
 .book-pages {
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding: 14px 16px 16px;
+  box-sizing: border-box;
+  background:
+    radial-gradient(ellipse at 50% 0, rgba(242, 180, 90, 0.1), transparent 60%),
+    linear-gradient(180deg, #4a261c 0%, #2d1812 100%);
+  box-shadow: inset 0 0 0 2px var(--ink-line), inset 0 0 0 3px var(--hair);
+}
+
+/* The spine: the crease where the pages meet, with the stitching of the binding along it. */
+.book-pages::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 14px;
+  bottom: 16px;
+  width: 30px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent 0, rgba(43, 29, 20, 0.5) 38%, rgba(21, 15, 19, 0.92) 50%, rgba(43, 29, 20, 0.5) 62%, transparent 100%);
+}
+
+.book-pages::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 14px;
+  bottom: 16px;
+  width: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
+  border-left: 1.5px dashed rgba(214, 178, 110, 0.55);
 }
 
 .page {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 26px;
+  padding: 22px 30px 26px;
   box-sizing: border-box;
-  color: var(--bone);
-  background: var(--ink-2);
+  color: var(--parchment-text);
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .17 0 0 0 0 .11 0 0 0 0 .08 0 0 0 .1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+    var(--parchment);
+  scrollbar-color: rgba(138, 100, 64, 0.55) transparent;
 }
 
+/* Each page is shaded toward the spine, and shows a few page edges on its outer side. */
 .page-left {
-  border-right: 1px solid var(--hair);
-  box-shadow: inset -22px 0 28px -24px rgba(7, 6, 10, 0.85);
+  border-radius: 6px 0 0 6px;
+  box-shadow:
+    inset -34px 0 30px -22px rgba(43, 29, 20, 0.6),
+    -3px 2px 0 -1px #d8c59d,
+    -6px 4px 0 -2px #c3ad84;
 }
 
 .page-right {
-  box-shadow: inset 22px 0 28px -24px rgba(7, 6, 10, 0.85);
+  border-radius: 0 6px 6px 0;
+  box-shadow:
+    inset 34px 0 30px -22px rgba(43, 29, 20, 0.6),
+    3px 2px 0 -1px #d8c59d,
+    6px 4px 0 -2px #c3ad84;
 }
 
 .page-none {
   display: grid;
   place-items: center;
   text-align: center;
+  grid-column: 1 / -1;
+  border-radius: 6px;
 }
 
 .page-none p {
@@ -175,12 +225,12 @@
   font-style: italic;
   font-weight: 600;
   font-size: 20px;
-  color: var(--bone-2);
+  color: var(--parchment-text);
 }
 
 /* ---- Left page: requirements, bugfix groups and the design outline ---------------------- */
 
-/* Section rule: 11 px, bold, uppercase, .2em tracking, brass. */
+/* Section rule: 11 px, bold, uppercase, .2em tracking. The kicker brown is the brass of the parchment. */
 .page-kicker {
   margin: 0 0 10px;
   font-family: var(--sans);
@@ -189,7 +239,7 @@
   line-height: 1.2;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--brass);
+  color: var(--parchment-kicker);
 }
 
 .page-note {
@@ -198,13 +248,13 @@
   font-style: italic;
   font-size: 16px;
   line-height: 1.45;
-  color: var(--bone-2);
+  color: var(--parchment-text);
 }
 
 .entry {
   padding-bottom: 16px;
   margin-bottom: 16px;
-  border-bottom: 1px solid var(--hair);
+  border-bottom: 1px solid rgba(43, 29, 20, 0.25);
 }
 
 .entry:last-child {
@@ -219,7 +269,7 @@
   font-weight: 700;
   font-size: 22px;
   line-height: 1.15;
-  color: var(--bone);
+  color: var(--parchment-text);
   overflow-wrap: anywhere;
 }
 
@@ -229,7 +279,7 @@
   font-style: italic;
   font-size: 15px;
   line-height: 1.45;
-  color: var(--bone-2);
+  color: rgba(43, 29, 20, 0.78);
   overflow-wrap: anywhere;
 }
 
@@ -247,9 +297,9 @@
   grid-template-columns: 2.6em minmax(0, 1fr);
   gap: 0 8px;
   padding: 8px 10px 8px 8px;
-  background: var(--ink);
-  border: 1px solid var(--hair);
-  border-left: 2px solid var(--hair-strong);
+  background: rgba(255, 248, 230, 0.45);
+  border: 1px solid rgba(43, 29, 20, 0.28);
+  border-left: 3px solid var(--parchment-kicker);
   border-radius: 2px;
 }
 
@@ -258,7 +308,7 @@
   font-weight: 700;
   font-size: 18px;
   line-height: 1.25;
-  color: var(--brass);
+  color: var(--parchment-kicker);
 }
 
 .criterion-body {
@@ -273,21 +323,21 @@
   font-family: var(--sans);
   font-size: 15px;
   line-height: 1.45;
-  color: var(--bone);
+  color: var(--parchment-text);
   overflow-wrap: anywhere;
 }
 
-/* EARS keywords: small caps, in brass. The text stays in the DOM as written. */
+/* EARS keywords: small caps, in the kicker brown. The text stays in the DOM as written. */
 .ears {
   text-transform: lowercase;
   font-variant-caps: small-caps;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: var(--brass);
+  color: var(--parchment-kicker);
 }
 
-/* Lamps: each state has its own light and its own label colour. */
-.lamp {
+/* Lamps: each state has its own light and its own label colour, dark enough to read on parchment. */
+.crit-lamp {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
@@ -296,7 +346,7 @@
   font-weight: 700;
   font-size: 13px;
   line-height: 1;
-  color: var(--muted);
+  color: rgba(43, 29, 20, 0.7);
 }
 
 .lamp-light {
@@ -309,39 +359,39 @@
 }
 
 /* uncovered: a hollow rose ring, so no task covers it. */
-.lamp-uncovered {
-  color: var(--rose);
+.crit-lamp-uncovered {
+  color: #9c2a43;
 }
 
-.lamp-uncovered .lamp-light {
+.crit-lamp-uncovered .lamp-light {
   background: transparent;
-  border: 1.5px solid var(--rose);
-  box-shadow: 0 0 6px rgba(255, 141, 162, 0.4);
+  border: 1.5px solid #c8435e;
+  box-shadow: 0 0 6px rgba(255, 141, 162, 0.55);
 }
 
 /* pending: a dark unlit lamp, covered but not started. */
-.lamp-pending .lamp-light {
-  border-color: var(--hair-strong);
+.crit-lamp-pending .lamp-light {
+  border-color: var(--ink-line);
 }
 
 /* active: a candle-amber glow, an agent is on it. */
-.lamp-active {
-  color: var(--candle);
+.crit-lamp-active {
+  color: #8a4f0c;
 }
 
-.lamp-active .lamp-light {
+.crit-lamp-active .lamp-light {
   background: radial-gradient(circle at 35% 30%, #fff3d6 0, var(--candle) 45%, #b8741f 100%);
-  box-shadow: 0 0 8px 1px rgba(242, 180, 90, 0.5);
+  box-shadow: 0 0 8px 1px rgba(242, 180, 90, 0.7);
 }
 
 /* done: a green lantern. */
-.lamp-done {
-  color: var(--done);
+.crit-lamp-done {
+  color: #1d5038;
 }
 
-.lamp-done .lamp-light {
+.crit-lamp-done .lamp-light {
   background: radial-gradient(circle at 35% 30%, #e6fff2 0, var(--done) 45%, #2f7a55 100%);
-  box-shadow: 0 0 7px 1px rgba(147, 226, 182, 0.4);
+  box-shadow: 0 0 7px 1px rgba(111, 207, 156, 0.6);
 }
 
 /* Design outline: the heading indent comes from an inline padding-left, one step per level. */
@@ -359,7 +409,7 @@
   font-weight: 600;
   font-size: 17px;
   line-height: 1.25;
-  color: var(--bone-2);
+  color: var(--parchment-text);
   overflow-wrap: anywhere;
 }
 
@@ -367,48 +417,73 @@
   margin: 0 0 12px;
   font-family: var(--sans);
   font-size: 15px;
-  color: var(--brass);
+  color: var(--parchment-kicker);
 }
 
 /* ---- Right page: stepping stones along a winding path ----------------------------------- */
 
-/* Nesting is the inline padding-left, one step per level. Every other stone adds a winding offset. */
+/* Each stone takes its place across the page from inline margin-left and width (percent), so the
+   path swings from side to side. A trail of dots runs from each stone to the next. */
 .path {
   margin: 0;
-  padding: 0;
+  padding: 4px 0 8px;
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
 }
 
 .step {
+  position: relative;
   min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  margin-bottom: 30px;
 }
 
-/* A stone: a rounded ink-rimmed block. The look sets its fill and rim, and the size sets its padding. */
+.step:last-child {
+  margin-bottom: 0;
+}
+
+/* The trail: dots of ink-brown on the parchment, from the foot of one stone to the head of the next. */
+.trail {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  width: 100%;
+  height: 30px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.trail path {
+  fill: none;
+  stroke: var(--parchment-kicker);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 7;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.85;
+}
+
+/* A stone: a flat, uneven flagstone with an ink rim and a contact shadow. The look sets its fill. */
 .stone {
-  flex: 1 1 auto;
-  min-width: 0;
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   box-sizing: border-box;
-  color: var(--bone);
-  border: 2px solid var(--hair-strong);
-  border-radius: 16px 20px 14px 18px;
-  box-shadow: inset 0 -8px 14px rgba(7, 6, 10, 0.35), 0 3px 8px rgba(7, 6, 10, 0.6);
+  color: #24160c;
+  border: 2px solid var(--ink-line);
+  border-radius: 44% 56% 48% 52% / 38% 42% 58% 62%;
+  box-shadow:
+    inset 0 -7px 12px rgba(43, 29, 20, 0.28),
+    inset 0 3px 5px rgba(255, 248, 230, 0.35),
+    0 4px 0 -1px rgba(43, 29, 20, 0.42),
+    0 8px 10px -4px rgba(43, 29, 20, 0.5);
 }
 
 .step-milestone .stone {
-  padding: 12px 18px;
+  padding: 14px 30px 12px;
 }
 
 .step-sub .stone {
-  padding: 7px 12px;
+  padding: 9px 24px 8px;
 }
 
 .stone-title {
@@ -431,7 +506,7 @@
 
 .stone-number {
   margin-right: 8px;
-  color: var(--brass);
+  opacity: 0.7;
 }
 
 .stone-portraits {
@@ -440,53 +515,51 @@
   gap: 8px;
 }
 
+.stone-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+/* To do: warm flagstone. */
+.step-to-do .stone {
+  background: linear-gradient(160deg, #cdbb9a 0%, #a8967a 100%);
+}
+
 /* Done: a green lantern glow in a moss stone. */
 .step-done .stone {
-  background: radial-gradient(circle at 30% 25%, #2f7a55 0, #1d5038 70%);
-  border-color: var(--done);
+  color: var(--bone);
+  background: var(--seal-done);
+  box-shadow:
+    inset 0 -7px 12px rgba(7, 6, 10, 0.35),
+    0 0 12px rgba(111, 207, 156, 0.4),
+    0 4px 0 -1px rgba(43, 29, 20, 0.42);
 }
 
-/* In progress: candle-lit, with an amber rim and glow. */
+/* In progress: candle-lit, an amber stone with a glow. */
 .step-in-progress .stone {
-  background: radial-gradient(circle at 30% 25%, #4a3320 0, #241a14 75%);
-  border-color: var(--candle);
-  box-shadow: 0 0 12px rgba(242, 180, 90, 0.35), inset 0 -8px 14px rgba(7, 6, 10, 0.35);
+  background: var(--candle-button);
+  box-shadow:
+    inset 0 -7px 12px rgba(138, 80, 12, 0.35),
+    0 0 16px rgba(242, 180, 90, 0.75),
+    0 4px 0 -1px rgba(43, 29, 20, 0.42);
 }
 
-/* To do: a plain dark stone with a hairline rim. */
-.step-to-do .stone {
-  background: var(--ink-3);
-  border-color: var(--hair-strong);
-  color: var(--bone-2);
-}
-
-/* Optional: a hollow stone with a dashed spectral rim. */
+/* Optional: a hollow ghost stone with a dashed rim. */
 .step-optional .stone {
-  background: var(--ink);
-  border: 2px dashed var(--spectral);
-  color: var(--bone-2);
+  background: rgba(185, 170, 255, 0.28);
+  border: 2px dashed #2a2140;
+  box-shadow: 0 0 10px rgba(185, 170, 255, 0.5);
 }
 
-/* The text label beside each stone. */
+/* The text label inside each stone. */
 .step-label {
-  flex: none;
   font-family: var(--serif);
   font-style: italic;
-  font-weight: 600;
+  font-weight: 700;
   font-size: 15px;
-  color: var(--muted);
-}
-
-.step-done .step-label {
-  color: var(--done);
-}
-
-.step-in-progress .step-label {
-  color: var(--candle);
-}
-
-.step-optional .step-label {
-  color: var(--spectral);
+  opacity: 0.8;
 }
 
 /* Requirement chips: the ref text, such as "1.2". */
@@ -505,9 +578,9 @@
   font-weight: 700;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--brass);
-  background: var(--ink);
-  border: 1px solid var(--hair-strong);
+  color: var(--parchment-text);
+  background: rgba(245, 234, 210, 0.7);
+  border: 1px solid var(--ink-line);
   border-radius: 10px;
 }
 
@@ -596,6 +669,7 @@
   color: var(--brass);
 }
 
+
 /* ---- Small screens: one column, spines across the top ----------------------------------- */
 
 @media (max-width: 860px) {
@@ -619,18 +693,23 @@
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
     overflow: hidden;
   }
-  .page-left {
-    border-right: 0;
-    border-bottom: 1px solid var(--hair);
+  .book-pages::before,
+  .book-pages::after {
+    display: none;
+  }
+  .page-left,
+  .page-right {
+    border-radius: 6px;
   }
   .phase-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
+
 /* ---- Red thread: selection, the SVG overlay and the buttons under a selected task ------- */
 
-/* Stones and criterion rows take a pointer. The selected one gets a brass ring. */
+/* Stones and criterion rows take a pointer. The selected one gets an ink ring and a brass ring. */
 .stone,
 .criterion {
   cursor: pointer;
@@ -638,34 +717,64 @@
 
 .stone:focus-visible,
 .criterion:focus-visible {
-  outline: 2px solid var(--brass);
-  outline-offset: 2px;
+  outline: 2px solid var(--ink-line);
+  outline-offset: 3px;
 }
 
 .stone.is-selected {
-  box-shadow: 0 0 0 2px var(--brass), 0 0 14px rgba(214, 178, 110, 0.35);
+  box-shadow:
+    0 0 0 3px var(--ink-line),
+    0 0 0 5px var(--brass),
+    0 0 16px rgba(214, 178, 110, 0.55);
 }
 
 .criterion.is-selected {
-  border-color: var(--brass);
-  background: rgba(214, 178, 110, 0.1);
+  border-color: var(--ink-line);
+  border-left-color: var(--yarn);
+  background: rgba(255, 248, 230, 0.85);
+  box-shadow: 0 0 0 2px var(--brass);
 }
 
 /* The overlay covers the whole book and takes no pointer, so the pages under it stay usable. */
 .thread-svg {
   position: absolute;
+  z-index: 3;
   left: 0;
   top: 0;
   overflow: visible;
   pointer-events: none;
 }
 
+/* A thread of red yarn: a dark underlay for depth, the red strand, and a lighter twist along it. */
 .thread {
   fill: none;
-  stroke: var(--brass);
-  stroke-width: 2;
+  stroke: var(--yarn);
+  stroke-width: 3.5;
   stroke-linecap: round;
-  opacity: 0.9;
+}
+
+.thread-shadow {
+  fill: none;
+  stroke: rgba(21, 15, 19, 0.5);
+  stroke-width: 6;
+  stroke-linecap: round;
+  transform: translate(1px, 2px);
+}
+
+.thread-twist {
+  fill: none;
+  stroke: #f0826f;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-dasharray: 2 5;
+  opacity: 0.85;
+}
+
+/* A brass pin holds each end. */
+.thread-pin {
+  fill: var(--brass);
+  stroke: var(--ink-line);
+  stroke-width: 1.5;
 }
 
 /* Shown only with a task selected: the Open button and one pin button per room. */

@@ -1,0 +1,615 @@
+/* The lounge games: the "While you wait" shelf, the game overlay with its room strip and tabs, the
+   velvet freeze curtain, the Greenhouse and the Sand Tray. Ink surfaces with brass hairlines. Reduced
+   motion is switched off globally in panels.css. */
+
+/* ---- Shelf ------------------------------------------------------------------------------ */
+
+.shelf {
+  position: absolute;
+  left: 12px;
+  bottom: 30px;
+  z-index: var(--z-cards);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px 5px 16px;
+  background: rgba(21, 16, 23, 0.9);
+  border: 1px solid var(--hair-strong);
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(7, 6, 10, 0.6);
+}
+
+.shelf-label {
+  margin-right: 4px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--bone);
+}
+
+.shelf-button {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--brass);
+  background: var(--ink-3);
+  border: 1px solid var(--hair-strong);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s, box-shadow 0.12s;
+}
+
+.shelf-button:hover {
+  color: var(--candle);
+  border-color: var(--candle);
+  background: var(--ink-4);
+  box-shadow: 0 0 12px rgba(242, 180, 90, 0.35);
+}
+
+/* ---- Overlay ---------------------------------------------------------------------------- */
+
+.game-panel {
+  position: relative;
+  width: min(1080px, 100%);
+  height: min(780px, 100%);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--ink-2);
+  border: 1px solid var(--hair-strong);
+  border-radius: 3px;
+  box-shadow: 0 28px 70px rgba(7, 6, 10, 0.85);
+  overflow: hidden;
+}
+
+/* The strip never scrolls away and never hides: every room's lamp and its line of text. */
+.game-strip {
+  flex: none;
+  margin: 0;
+  padding: 8px 12px;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--ink);
+  border-bottom: 1px solid var(--hair-strong);
+}
+
+.strip-room {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 12px 5px 10px;
+  border: 1px solid var(--hair);
+  border-radius: 3px;
+}
+
+.strip-ready,
+.strip-approval,
+.strip-error {
+  border-color: var(--lamp);
+}
+
+.strip-name {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--bone);
+}
+
+.strip-line {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--bone-2);
+}
+
+.strip-empty {
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.game-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.game-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.game-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 9px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--bone-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  cursor: pointer;
+  position: relative;
+  top: 1px;
+}
+
+.game-tab:hover:not(:disabled) {
+  color: var(--bone);
+  background: var(--ink-3);
+}
+
+.game-tab-picked,
+.game-tab-picked:hover:not(:disabled) {
+  color: var(--bone);
+  background: var(--ink-2);
+  border-color: var(--hair-strong);
+  border-top: 2px solid var(--brass);
+}
+
+.game-tab:disabled {
+  cursor: default;
+}
+
+.game-head > .button-outline {
+  margin-bottom: 8px;
+}
+
+.game-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.game-body {
+  height: 100%;
+  overflow-y: auto;
+  padding: 18px 22px 22px;
+  box-sizing: border-box;
+}
+
+.game-title-block {
+  margin-bottom: 14px;
+}
+
+.game-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1.05;
+  color: var(--bone);
+}
+
+.game-title-small {
+  font-size: 24px;
+}
+
+.game-lede,
+.game-hint {
+  margin: 5px 0 0;
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--bone-2);
+}
+
+/* Section rule: 11 px, bold, uppercase, .2em tracking, brass. */
+.game-label {
+  margin: 0 0 6px;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+/* ---- The freeze curtain ------------------------------------------------------------------- */
+
+.curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    repeating-linear-gradient(90deg, rgba(7, 6, 10, 0.5) 0, rgba(7, 6, 10, 0) 26px, rgba(255, 141, 162, 0.07) 44px, rgba(7, 6, 10, 0.5) 70px),
+    linear-gradient(180deg, #4d1426 0%, #3a0f1e 55%, #240912 100%);
+  box-shadow: inset 0 22px 30px -14px rgba(7, 6, 10, 0.8), inset 0 -26px 40px -20px rgba(7, 6, 10, 0.8);
+  animation: curtain-drop 0.7s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+
+@keyframes curtain-drop {
+  from { transform: translateY(-102%); }
+  to { transform: translateY(0); }
+}
+
+/* The brass rod the velvet hangs from. */
+.curtain-rod {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 10px;
+  background: linear-gradient(180deg, #e3c27a 0%, #c9a04a 50%, #7a5a22 100%);
+  border-bottom: 2px solid var(--ink-line);
+}
+
+.curtain-card {
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 26px 30px 24px;
+  text-align: center;
+  background: rgba(14, 10, 15, 0.72);
+  border: 1px solid var(--hair-strong);
+  border-radius: 3px;
+  box-shadow: 0 0 40px rgba(7, 6, 10, 0.7);
+}
+
+.curtain-card .lamp {
+  align-self: center;
+}
+
+.curtain-title {
+  margin: 4px 0 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 32px;
+  line-height: 1.05;
+  color: var(--bone);
+}
+
+.curtain-text {
+  margin: 0;
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 17px;
+  color: var(--bone-2);
+}
+
+.curtain-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* ---- Greenhouse -------------------------------------------------------------------------- */
+
+.plants {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.plant {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 12px 14px;
+  background: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: 3px;
+  text-align: center;
+}
+
+.plant-stage {
+  position: relative;
+  max-width: 100%;
+}
+
+.plant-canvas {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  height: auto !important;
+}
+
+/* The ghostly glow breathes behind the plant. */
+.plant-glow {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 150px;
+  height: 150px;
+  margin: -75px 0 0 -75px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--glow) 0%, transparent 68%);
+  opacity: 0.32;
+  animation: plant-breathe 5s ease-in-out infinite;
+}
+
+.plant-moonfern { --glow: rgba(205, 216, 255, 0.55); }
+.plant-ghostivy { --glow: rgba(185, 170, 255, 0.55); }
+.plant-lanternmoss { --glow: rgba(147, 226, 182, 0.5); }
+
+@keyframes plant-breathe {
+  0%, 100% { opacity: 0.22; transform: scale(0.96); }
+  50% { opacity: 0.42; transform: scale(1.04); }
+}
+
+.plant-name {
+  margin: 2px 0 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 22px;
+  color: var(--bone);
+}
+
+.plant-blurb {
+  margin: 0;
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.plant-line {
+  margin: 2px 0 0;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--bone-2);
+}
+
+.plant-bloom {
+  color: var(--done);
+}
+
+.plant-trim {
+  color: var(--candle);
+}
+
+/* Hydration: a brass-ringed bar with its number written on it. */
+.meter {
+  position: relative;
+  width: 100%;
+  height: 20px;
+  margin-top: 4px;
+  overflow: hidden;
+  background: var(--ink-3);
+  border: 1px solid var(--hair-strong);
+  border-radius: 10px;
+}
+
+.meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #4a3320, var(--candle));
+  opacity: 0.8;
+  transition: width 0.3s ease-out;
+}
+
+.meter-text {
+  position: relative;
+  display: block;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--bone);
+  text-shadow: 0 1px 2px #07060a;
+}
+
+.plant-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ---- Slow Brew Bar ------------------------------------------------------------------------ */
+
+.brew {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hair);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.flavours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.flavour {
+  padding: 7px 16px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--bone-2);
+  background: transparent;
+  border: 1px solid var(--hair-strong);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.flavour:hover:not(:disabled) {
+  color: var(--bone);
+  background: var(--ink-3);
+}
+
+.flavour-picked,
+.flavour-picked:hover:not(:disabled) {
+  color: var(--candle-button-text);
+  background: var(--candle-button);
+  border-color: var(--ink-line);
+}
+
+.brew-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.brew-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.brew-pip {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #2c2631;
+  border: 1.5px solid var(--ink-line);
+}
+
+.brew-step-next {
+  color: var(--bone-2);
+}
+
+.brew-step-next .brew-pip {
+  border-color: var(--hair-strong);
+}
+
+.brew-step-done {
+  color: var(--candle);
+}
+
+.brew-step-done .brew-pip {
+  background: radial-gradient(circle at 35% 30%, #fff3d6 0, var(--candle) 45%, #b8741f 100%);
+  box-shadow: 0 0 8px 1px rgba(242, 180, 90, 0.55);
+}
+
+.brew-ready {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--done);
+}
+
+.deliver,
+.scratch {
+  width: 100%;
+}
+
+.deliver-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.deliver-room {
+  margin-left: 6px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 600;
+  color: var(--brass);
+}
+
+.scratch {
+  display: block;
+}
+
+.scratch-text {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  resize: vertical;
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--bone);
+  background: var(--ink-3);
+  border: 1px solid var(--hair-strong);
+  border-radius: 3px;
+}
+
+.scratch-text::placeholder {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* ---- Sand Tray ---------------------------------------------------------------------------- */
+
+.tray-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.tray-gap {
+  flex: 1 1 12px;
+}
+
+.tool {
+  padding: 8px 16px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--bone-2);
+  background: transparent;
+  border: 1px solid var(--hair-strong);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.tool:hover:not(:disabled) {
+  color: var(--bone);
+  background: var(--ink-3);
+}
+
+.tool-picked,
+.tool-picked:hover:not(:disabled) {
+  color: var(--candle-button-text);
+  background: var(--candle-button);
+  border-color: var(--ink-line);
+}
+
+.tray-canvas {
+  display: block;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  aspect-ratio: 640 / 400;
+  touch-action: none;
+  cursor: crosshair;
+  border-radius: 3px;
+  box-shadow: 0 14px 30px rgba(7, 6, 10, 0.7);
+}
+
+@media (max-width: 760px) {
+  .plants {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

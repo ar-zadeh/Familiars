@@ -279,11 +279,16 @@ export interface StationDef {
   slot: number;
 }
 
-/** Games that have a station now. A new game adds an entry with the next free slot. */
-export const STATIONS: readonly StationDef[] = [
-  { id: 'greenhouse', label: 'Greenhouse', slot: 0 },
-  { id: 'sandtray', label: 'Sand Tray', slot: 1 },
-];
+/**
+ * The stations in use. The game registry (webview/games/registry.ts) fills this list when it loads,
+ * so a new game is one registry entry and needs no change here.
+ */
+export const STATIONS: StationDef[] = [];
+
+export function setStations(defs: readonly StationDef[]): void {
+  STATIONS.length = 0;
+  STATIONS.push(...defs);
+}
 
 export function stationBlock(slot: StationSlot): Rect {
   return { x: slot.pos.x - 15, y: slot.pos.y - 12, w: 30, h: 18 };
