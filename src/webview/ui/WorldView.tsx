@@ -9,6 +9,7 @@ import type { Interaction } from '../engine/interactables';
 /** What the panels may ask of the world. None of it changes studio state. */
 export interface WorldHandle {
   focusRoom(slot: Slot): void;
+  toggleRoom(slot: Slot): void;
   visit(sessionId: string): void;
   /** Leaves room focus. Returns false when the camera was not framing a room. */
   back(): boolean;
@@ -51,6 +52,7 @@ export const WorldView = memo(function WorldView({ snapshot, toast, onInteract, 
     worldRef.current = world;
     handle.current = {
       focusRoom: (slot) => world.focusRoom(slot),
+      toggleRoom: (slot) => world.toggleRoom(slot),
       visit: (sessionId) => world.visit(sessionId),
       back: () => world.back(),
       setModal: (open) => world.setModal(open),

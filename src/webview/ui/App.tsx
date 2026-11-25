@@ -109,7 +109,7 @@ export function App() {
     [openLayer],
   );
 
-  const focusRoom = useCallback((room: Room) => world.current?.focusRoom(room.slot), []);
+  const focusRoom = useCallback((room: Room) => world.current?.toggleRoom(room.slot), []);
 
   const applyPendingFocus = useCallback(() => {
     const roomId = pendingFocus.current;

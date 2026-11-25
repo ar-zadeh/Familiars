@@ -1,7 +1,7 @@
 // Path finding over the walkable areas: a grid of 8-unit cells, A* with 8 neighbours, then a
 // straight-line pass that removes needless turns. Plain TypeScript: no DOM.
 
-import { canStand, WORLD_H, WORLD_W, type NavWorld, type Vec } from './geometry';
+import { canStand, slideMove, WORLD_H, WORLD_W, type NavWorld, type Vec } from './geometry';
 
 const CELL = 8;
 const COLS = Math.ceil(WORLD_W / CELL);
@@ -68,6 +68,11 @@ export class NavGrid {
         }
       }
     }
+  }
+
+  /** Moves by (dx, dy), sliding along walls. */
+  slide(from: Vec, dx: number, dy: number): Vec {
+    return slideMove(this.world, from, dx, dy);
   }
 
   private cellOf(p: Vec): number {

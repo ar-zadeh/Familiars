@@ -28,6 +28,7 @@ import {
   type Actor,
 } from './actors';
 import { Camera, type Insets } from './camera';
+import { GHOST_SECONDS, STUCK_SECONDS, separate, steer, type Body } from './crowd';
 import { CANVAS_CLEAR } from './palette';
 import { drawFigure, drawGhostSheet, type FigureState } from './characterRenderer';
 import {
@@ -56,7 +57,9 @@ import {
   WORLD_W,
   buildNavWorld,
   openMask,
+  rectContains,
   roomLayout,
+  roomRect,
   slideMove,
   type Facing,
   type SeatSpec,
@@ -157,6 +160,11 @@ export class World {
   private readonly emitTimers = new Map<string, number>();
   private readonly handoffs: Handoff[] = [];
   private doneCursor = -1;
+  /** True once the player has stood inside the focused room, so walking out can end the focus. */
+  private playerInFocusRoom = false;
+  private focusRoomSlot: Slot | null = null;
+  private playerStuck = 0;
+  private playerGhosting = 0;
   /** Agents with a steaming mug by their laptop. It stays until the agent leaves. */
   private readonly mugs = new Set<string>();
 
@@ -254,6 +262,15 @@ export class World {
 
   /** Frames one room, or toasts when its wing is closed. */
   focusRoom(slot: Slot): void {
+    this.jumpToRoom(slot);
+  }
+
+  /** The room token: a second click on the focused room returns to the overview. */
+  toggleRoom(slot: Slot): void {
+    if (this.camera.mode === 'room' && this.camera.roomSlot === slot) {
+      this.camera.overview();
+      return;
+    }
     this.jumpToRoom(slot);
   }
 
@@ -674,8 +691,10 @@ export class World {
     const nav = this.nav;
 
     if (nav) {
+      const bodies = this.collectBodies();
+      const all = Array.from(this.actors.values());
       for (const [id, actor] of this.actors) {
-        const keep = stepActor(actor, dt, nav);
+        const keep = stepActor(actor, dt, nav, bodies, all);
         if (actor.revealStarted) {
           actor.revealStarted = false;
           this.particles.burst(actor.pos.x, actor.pos.y - 18, 16, '#d9ccff');
@@ -689,13 +708,51 @@ export class World {
       }
     }
     this.updateHandoffs(dt);
+    this.playerGhosting = Math.max(0, this.playerGhosting - dt);
     this.updatePlayer(dt);
+    separate(this.collectBodies(), this.navWorld);
+    this.endFocusWhenPlayerLeaves();
     this.emitHearthEmbers(dt);
     this.particles.update(dt);
     this.mist += (this.mistTarget - this.mist) * (1 - Math.exp(-dt * 0.8));
 
     this.camera.update(dt, this.player.pos, this.snapCamera);
     this.snapCamera = false;
+  }
+
+  /** Everyone who takes up floor: the player and each familiar that is visible and not passing through. */
+  private collectBodies(): Body[] {
+    const bodies: Body[] = [];
+    if (this.playerGhosting <= 0) {
+      bodies.push({ id: 'player', pos: this.player.pos, fixed: false });
+    }
+    for (const actor of this.actors.values()) {
+      if (actor.phase === 'ghost' || actor.ghosting > 0 || actor.fade < 0.3) continue;
+      const walking = actor.legs[0]?.kind === 'walk';
+      bodies.push({ id: actor.id, pos: actor.pos, fixed: actor.phase === 'revealed' && !walking });
+    }
+    return bodies;
+  }
+
+  /** Walking out of the focused room into the atrium returns the camera to the overview. */
+  private endFocusWhenPlayerLeaves(): void {
+    const cam = this.camera;
+    if (cam.mode !== 'room' || cam.roomSlot === null) {
+      this.focusRoomSlot = null;
+      this.playerInFocusRoom = false;
+      return;
+    }
+    if (this.focusRoomSlot !== cam.roomSlot) {
+      this.focusRoomSlot = cam.roomSlot;
+      this.playerInFocusRoom = false;
+    }
+    const inside = rectContains(roomRect(cam.roomSlot), this.player.pos.x, this.player.pos.y);
+    if (inside) {
+      this.playerInFocusRoom = true;
+    } else if (this.playerInFocusRoom) {
+      this.playerInFocusRoom = false;
+      cam.overview();
+    }
   }
 
   /** The table-top point of a familiar's seat, where the golden note starts or lands. */
@@ -814,9 +871,26 @@ export class World {
       if (length <= step) {
         p.pos = { x: next.x, y: next.y };
         p.path.shift();
+        this.playerStuck = 0;
       } else {
-        p.pos = { x: p.pos.x + (ddx / length) * step, y: p.pos.y + (ddy / length) * step };
-        setFacing(p, ddx, ddy);
+        const dir = { x: ddx / length, y: ddy / length };
+        const heading = this.playerGhosting > 0 ? dir : steer('player', p.pos, dir, this.collectBodies());
+        let moved = slideMove(this.navWorld, p.pos, heading.x * step, heading.y * step);
+        if (moved.x === p.pos.x && moved.y === p.pos.y && heading !== dir) {
+          moved = slideMove(this.navWorld, p.pos, dir.x * step, dir.y * step);
+        }
+        // No headway for a while: walk through others until free, so a route never stalls.
+        if (Math.hypot(moved.x - p.pos.x, moved.y - p.pos.y) < step * 0.3) {
+          this.playerStuck += dt;
+          if (this.playerStuck > STUCK_SECONDS) {
+            this.playerStuck = 0;
+            this.playerGhosting = GHOST_SECONDS;
+          }
+        } else {
+          this.playerStuck = Math.max(0, this.playerStuck - dt);
+        }
+        p.pos = moved;
+        setFacing(p, heading.x, heading.y);
       }
       if (p.path.length === 0) {
         p.walking = false;

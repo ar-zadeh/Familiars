@@ -4,6 +4,7 @@
 import { generateCharacter, type Character } from '../../shared/characterGen';
 import type { Session, SessionState, Slot } from '../../shared/types';
 import { distance, type Facing, type RoomLayout, type Vec } from './geometry';
+import { GHOST_SECONDS, STUCK_SECONDS, steer, type Body } from './crowd';
 import type { NavGrid } from './nav';
 import { carryFor, placeFor, poseFor, startsAtDoor, type Carry, type Place, type Pose } from './placement';
 
@@ -37,6 +38,12 @@ export interface Actor {
   facing: Facing;
   place: Place;
   planKey: string;
+  /** Where the familiar actually stands at a shared place. Differs from place.at when that spot is taken. */
+  spot: Vec | null;
+  /** Seconds without headway while walking. */
+  stuck: number;
+  /** Seconds left in which the familiar passes through others, after being stuck. */
+  ghosting: number;
   legs: Leg[];
   walking: boolean;
   arrived: boolean;
@@ -73,6 +80,9 @@ export function createActor(session: Session, slot: Slot, layout: RoomLayout, or
     facing: place.facing,
     place,
     planKey: atDoor ? '' : `${place.key}|`,
+    spot: null,
+    stuck: 0,
+    ghosting: 0,
     legs: [],
     walking: false,
     arrived: !atDoor,
@@ -111,15 +121,50 @@ export function sendOut(actor: Actor, layout: RoomLayout): void {
   actor.place = placeFor('departing', layout, actor.order);
 }
 
-function planRoute(actor: Actor, nav: NavGrid): void {
+/** Small steps beside a shared spot, tried in order, so two familiars never stack. */
+const SPOT_OFFSETS: readonly Vec[] = [
+  { x: 0, y: 0 },
+  { x: 14, y: 0 },
+  { x: -14, y: 0 },
+  { x: 0, y: 14 },
+  { x: 14, y: 14 },
+  { x: -14, y: 14 },
+  { x: 28, y: 0 },
+  { x: -28, y: 0 },
+];
+const SPOT_GAP = 12;
+
+/** The first spot beside a place that is walkable and not claimed by another familiar. */
+function chooseSpot(actor: Actor, nav: NavGrid, others: readonly Actor[]): Vec {
+  const at = actor.place.at;
+  const shared = actor.place.kind === 'board' || actor.place.kind === 'shelf' || actor.place.kind === 'apparatus' || actor.place.kind === 'standby';
+  if (!shared) {
+    return at;
+  }
+  const taken = others
+    .filter((o) => o.id !== actor.id && !o.leaving && o.phase !== 'ghost')
+    .map((o) => o.spot ?? o.pos);
+  for (const offset of SPOT_OFFSETS) {
+    const candidate = { x: at.x + offset.x, y: at.y + offset.y };
+    const walkable = nav.nearestWalkable(candidate);
+    if (!walkable || distance(walkable, candidate) > 2) continue;
+    if (taken.every((t) => distance(t, candidate) >= SPOT_GAP)) {
+      return candidate;
+    }
+  }
+  return at;
+}
+
+function planRoute(actor: Actor, nav: NavGrid, others: readonly Actor[]): void {
   const target = actor.place;
   const legs: Leg[] = [];
   let from = actor.pos;
+  actor.spot = chooseSpot(actor, nav, others);
   if (actor.seated > 0.001 && actor.standAt) {
     legs.push({ kind: 'stand', from: actor.pos, to: actor.standAt, t: 0, s0: actor.seated });
     from = actor.standAt;
   }
-  const walkTo = target.approach ?? target.at;
+  const walkTo = target.approach ?? actor.spot;
   if (distance(from, walkTo) > 1.5) {
     legs.push({ kind: 'walk', path: nav.findPath(from, walkTo) ?? [walkTo] });
     from = walkTo;
@@ -140,8 +185,9 @@ function faceToward(actor: Actor, dx: number, dy: number): void {
 }
 
 /** Advances one actor by dt seconds. Returns true while the actor should still be kept. */
-export function stepActor(actor: Actor, dt: number, nav: NavGrid): boolean {
+export function stepActor(actor: Actor, dt: number, nav: NavGrid, bodies: readonly Body[] = [], all: readonly Actor[] = []): boolean {
   actor.clock += dt;
+  actor.ghosting = Math.max(0, actor.ghosting - dt);
   actor.sinceReveal += dt;
 
   if (actor.phase === 'ghost') {
@@ -163,7 +209,7 @@ export function stepActor(actor: Actor, dt: number, nav: NavGrid): boolean {
   const planKey = `${actor.place.key}|${actor.leaving ? 'out' : ''}`;
   if (planKey !== actor.planKey) {
     actor.planKey = planKey;
-    planRoute(actor, nav);
+    planRoute(actor, nav, all);
   }
 
   const leg = actor.legs[0];
@@ -179,12 +225,29 @@ export function stepActor(actor: Actor, dt: number, nav: NavGrid): boolean {
       if (length <= step) {
         actor.pos = { x: next.x, y: next.y };
         leg.path.shift();
+        actor.stuck = 0;
         if (leg.path.length === 0) {
           actor.legs.shift();
         }
       } else {
-        actor.pos = { x: actor.pos.x + (dx / length) * step, y: actor.pos.y + (dy / length) * step };
-        faceToward(actor, dx, dy);
+        const dir = { x: dx / length, y: dy / length };
+        const heading = actor.ghosting > 0 ? dir : steer(actor.id, actor.pos, dir, bodies);
+        let moved = nav.slide(actor.pos, heading.x * step, heading.y * step);
+        if (moved.x === actor.pos.x && moved.y === actor.pos.y && heading !== dir) {
+          moved = nav.slide(actor.pos, dir.x * step, dir.y * step);
+        }
+        // A walker that makes no headway for a while walks through others until it is free.
+        if (Math.hypot(moved.x - actor.pos.x, moved.y - actor.pos.y) < step * 0.3) {
+          actor.stuck += dt;
+          if (actor.stuck > STUCK_SECONDS) {
+            actor.stuck = 0;
+            actor.ghosting = GHOST_SECONDS;
+          }
+        } else {
+          actor.stuck = Math.max(0, actor.stuck - dt);
+        }
+        actor.pos = moved;
+        faceToward(actor, heading.x, heading.y);
       }
     } else if (leg.kind === 'sit') {
       leg.t = Math.min(1, leg.t + dt / SIT_SECONDS);
