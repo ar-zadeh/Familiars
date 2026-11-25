@@ -275,7 +275,7 @@ export const STATION_SLOTS: readonly StationSlot[] = [
   stationSlot(606, 266, 0, 32),
   stationSlot(794, 266, 0, 32),
   stationSlot(700, 238, 0, 34),
-  stationSlot(606, 414, 0, -32),
+  stationSlot(606, 396, 0, -32),
   stationSlot(794, 414, 0, -32),
 ];
 

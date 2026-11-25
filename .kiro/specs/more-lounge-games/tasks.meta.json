@@ -1,0 +1,319 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Create `src/shared/games/lcg.ts`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727750
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588730610
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588747856
+      }
+    ],
+    "1.2 Create `nonogramData.ts` and `nonogram.ts` in `src/shared/games/`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727757
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588749007
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588785893
+      }
+    ],
+    "1.3 Create `circuitData.ts` and `circuit.ts` in `src/shared/games/`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727762
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588785904
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588848809
+      }
+    ],
+    "1.4 Create `matchData.ts` and `match.ts` in `src/shared/games/`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727769
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588850848
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588927312
+      }
+    ],
+    "1.5 Create `src/shared/games/sweeper.ts`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727775
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588927395
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589002020
+      }
+    ],
+    "2.1 Add the new sounds to `src/webview/audio/sounds.ts`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727780
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589002095
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589036030
+      }
+    ],
+    "2.2 Create `src/webview/games/charmArt.tsx`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727786
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589036365
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589079543
+      }
+    ],
+    "2.3 Add four shelf icons to `src/webview/games/icons.tsx`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727791
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589079869
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589100341
+      }
+    ],
+    "3.1 Create `src/webview/games/LanternNonogram.tsx`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727797
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589100736
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589212890
+      }
+    ],
+    "3.2 Create `src/webview/games/LanternCircuit.tsx`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727802
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589212946
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589281300
+      }
+    ],
+    "3.3 Create `src/webview/games/ArcaneMatch.tsx`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727807
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589281357
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589388501
+      }
+    ],
+    "3.4 Create `src/webview/games/SpiritSweeper.tsx`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727812
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589388570
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589535076
+      }
+    ],
+    "4.1 Add four entries to `GAMES` in `src/webview/games/registry.ts`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727818
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589535534
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589572106
+      }
+    ],
+    "4.2 Check the atrium stations in `src/webview/engine/geometry.ts` and related engine files": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727825
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589572568
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589647371
+      }
+    ],
+    "5.1 Add the four games' styles to `src/webview/styles/games.css`": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727830
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589647433
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589743308
+      }
+    ],
+    "6.1 Wire and verify all pieces": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795588727836
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589743384
+      },
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589849414
+      }
+    ],
+    "1. Build the shared pure game logic": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589002027
+      }
+    ],
+    "2. Add sounds and art assets": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589100347
+      }
+    ],
+    "3. Build the game components": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589535081
+      }
+    ],
+    "4. Register the games and place their stations": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589647376
+      }
+    ],
+    "5. Style the games": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589743314
+      }
+    ],
+    "6. Final integration": [
+      {
+        "executionId": "1fa3d851-8904-448a-978d-625641f224e0",
+        "chatSessionId": "sess_10365e44-fad2-4ce3-bc9d-d5730ea0401a",
+        "timestamp": 1795589849420
+      }
+    ]
+  }
+}

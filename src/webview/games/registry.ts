@@ -3,9 +3,13 @@
 // sound, component and defaults.
 
 import { setStations } from '../engine/geometry';
+import { ArcaneMatch, MATCH_DEFAULTS } from './ArcaneMatch';
 import { Greenhouse, GREENHOUSE_DEFAULTS } from './Greenhouse';
-import { SandIcon, SproutIcon } from './icons';
+import { CIRCUIT_DEFAULTS, LanternCircuit } from './LanternCircuit';
+import { LanternNonogram, NONOGRAM_DEFAULTS } from './LanternNonogram';
+import { CircuitIcon, MatchIcon, NonogramIcon, SandIcon, SproutIcon, SweeperIcon } from './icons';
 import { SandTray, SAND_TRAY_DEFAULTS } from './SandTray';
+import { SpiritSweeper, SWEEPER_DEFAULTS } from './SpiritSweeper';
 import type { GameDef } from './types';
 
 export const GAMES: readonly GameDef[] = [
@@ -26,6 +30,42 @@ export const GAMES: readonly GameDef[] = [
     sound: 'sand-open',
     component: SandTray,
     defaults: SAND_TRAY_DEFAULTS,
+  },
+  {
+    id: 'lantern-nonogram',
+    tab: 'Lantern Nonogram',
+    icon: NonogramIcon,
+    station: 2,
+    sound: 'nonogram-open',
+    component: LanternNonogram,
+    defaults: NONOGRAM_DEFAULTS,
+  },
+  {
+    id: 'lantern-circuit',
+    tab: 'Lantern Circuit',
+    icon: CircuitIcon,
+    station: 3,
+    sound: 'circuit-open',
+    component: LanternCircuit,
+    defaults: CIRCUIT_DEFAULTS,
+  },
+  {
+    id: 'arcane-match',
+    tab: 'Arcane Match',
+    icon: MatchIcon,
+    station: 4,
+    sound: 'match-open',
+    component: ArcaneMatch,
+    defaults: MATCH_DEFAULTS,
+  },
+  {
+    id: 'spirit-sweeper',
+    tab: 'Spirit Sweeper',
+    icon: SweeperIcon,
+    station: 5,
+    sound: 'sweeper-open',
+    component: SpiritSweeper,
+    defaults: SWEEPER_DEFAULTS,
   },
 ];
 

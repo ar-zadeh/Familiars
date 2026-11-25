@@ -10,10 +10,14 @@
 
 import type { Ambience } from '../../shared/types';
 
-/** The short sounds, plus the two game opening sounds that the registry names. */
+/** The short sounds, plus the game opening sounds and the lounge game sounds that the registry names. */
 export type SoundName =
   | 'greenhouse-open'
   | 'sand-open'
+  | 'nonogram-open'
+  | 'circuit-open'
+  | 'match-open'
+  | 'sweeper-open'
   | 'wood-tap'
   | 'chalk-pin'
   | 'hood-shimmer'
@@ -21,6 +25,9 @@ export type SoundName =
   | 'mist'
   | 'brew'
   | 'arpeggio'
+  | 'chime'
+  | 'brass-click'
+  | 'brass-click-high'
   | 'sand-hush';
 
 /** Master level for everything, so each sound can stay quiet on its own. */
@@ -164,6 +171,12 @@ function hiss(s: Stage, out: AudioNode, t: number, spec: Hiss): void {
   src.stop(t + spec.length + 0.05);
 }
 
+/** A brass tick: a short bandpass click over a low tone. `pitch` scales both, so the high tick is the same sound. */
+function brassClick(s: Stage, out: AudioNode, t: number, pitch: number): void {
+  hiss(s, out, t, { filter: 'bandpass', hz: 1200 * pitch, q: 6, length: 0.04, gain: 0.06, attack: 0.002 });
+  tone(s, out, t, { hz: 330 * pitch, endHz: 220 * pitch, length: 0.05, gain: 0.03, wave: 'sine' });
+}
+
 /** The voice of each short sound. `t` is the start time in the context's clock. */
 function voice(name: SoundName, s: Stage, out: AudioNode, t: number): void {
   switch (name) {
@@ -193,9 +206,33 @@ function voice(name: SoundName, s: Stage, out: AudioNode, t: number): void {
       }
       return;
     case 'arpeggio':
+    case 'chime':
       [523.25, 659.25, 783.99, 1046.5].forEach((hz, index) => {
         tone(s, out, t + index * 0.09, { hz, length: 0.8, gain: 0.04, wave: 'triangle' });
       });
+      return;
+    case 'brass-click':
+      brassClick(s, out, t, 1);
+      return;
+    case 'brass-click-high':
+      brassClick(s, out, t, 1.6);
+      return;
+    case 'nonogram-open':
+      hiss(s, out, t, { filter: 'highpass', hz: 3000, q: 0.7, length: 0.25, gain: 0.03, attack: 0.02 });
+      tone(s, out, t, { hz: 220, length: 0.8, gain: 0.05, wave: 'sine' });
+      return;
+    case 'circuit-open':
+      tone(s, out, t, { hz: 392, length: 0.25, gain: 0.05, wave: 'triangle' });
+      tone(s, out, t + 0.14, { hz: 523.25, length: 0.3, gain: 0.05, wave: 'triangle' });
+      return;
+    case 'match-open':
+      tone(s, out, t, { hz: 659.25, length: 0.3, gain: 0.04, wave: 'triangle' });
+      tone(s, out, t + 0.1, { hz: 783.99, length: 0.3, gain: 0.04, wave: 'triangle' });
+      tone(s, out, t + 0.2, { hz: 987.77, length: 0.35, gain: 0.04, wave: 'triangle' });
+      return;
+    case 'sweeper-open':
+      tone(s, out, t, { hz: 110, length: 0.9, gain: 0.06, wave: 'sine' });
+      hiss(s, out, t, { filter: 'lowpass', hz: 900, q: 0.5, length: 0.4, gain: 0.02, attack: 0.1 });
       return;
     case 'sand-hush':
       hiss(s, out, t, { filter: 'bandpass', hz: 500, endHz: 260, q: 0.8, length: 1.1, gain: 0.035, attack: 0.35 });

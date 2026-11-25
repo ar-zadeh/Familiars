@@ -613,3 +613,503 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- The four lounge games: Nonogram, Circuit, Match and Sweeper ------------------------ */
+/* Glow, charm and number colours come from the spec appendices, set inline or in these rules.
+   Everything else uses the tokens. Banners and shelves are parchment, with serif type. No animation
+   or timer is used, and the shelves and banners hold no countdown or streak. */
+
+.nonogram,
+.circuit,
+.match,
+.sweeper {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Shared control rows: the mode, size and reset buttons reuse the .tool and .button-outline styles. */
+.nono-controls,
+.circuit-controls,
+.match-tools,
+.sweep-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A calm badge: "Lamps a/b" and "Wisps left: N". */
+.circuit-badge,
+.sweep-badge {
+  margin: 0;
+  padding: 6px 14px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--bone);
+  background: var(--ink-3);
+  border: 1px solid var(--hair-strong);
+  border-radius: 999px;
+}
+
+.circuit-hint {
+  flex: 1 1 260px;
+  margin: 0;
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--bone-2);
+}
+
+.sweep-tip {
+  margin: 0;
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* Banners: parchment, because they need attention. */
+.nono-banner,
+.circuit-banner,
+.match-banner,
+.sweep-banner {
+  margin: 0;
+  padding: 12px 16px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.25;
+  color: var(--parchment-text);
+  background: var(--parchment);
+  border: 1px solid var(--ink-line);
+  border-radius: 3px;
+  box-shadow: 0 6px 16px rgba(7, 6, 10, 0.5);
+}
+
+.match-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.match-banner p {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.sweep-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.sweep-result .sweep-banner {
+  flex: 1 1 320px;
+}
+
+/* Shelves: parchment panels with a serif list. The section rule keeps its 11 px size and weight and
+   sits on a hairline, so it reads on parchment. */
+.nono-shelf,
+.circuit-shelf {
+  padding: 14px 16px 16px;
+  color: var(--parchment-text);
+  background: var(--parchment);
+  border: 1px solid var(--ink-line);
+  border-radius: 3px;
+  box-shadow: 0 6px 16px rgba(7, 6, 10, 0.5);
+}
+
+.nono-shelf .game-label,
+.circuit-shelf .game-label {
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  color: var(--parchment-kicker);
+  border-bottom: 1px solid var(--parchment-kicker);
+}
+
+.nono-shelf-list,
+.circuit-shelf-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px;
+}
+
+.nono-shelf-item,
+.circuit-shelf-item {
+  width: 100%;
+  padding: 7px 10px;
+  text-align: left;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--parchment-text);
+  background: transparent;
+  border: 1px solid var(--parchment-kicker);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.nono-shelf-item:hover:not(:disabled),
+.circuit-shelf-item:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--parchment-kicker) 14%, transparent);
+}
+
+.nono-shelf-item:disabled,
+.circuit-shelf-item:disabled {
+  cursor: default;
+}
+
+.nono-shelf-picked,
+.nono-shelf-picked:hover:not(:disabled),
+.circuit-shelf-picked,
+.circuit-shelf-picked:hover:not(:disabled) {
+  color: var(--candle-button-text);
+  background: var(--candle-button);
+  border-color: var(--ink-line);
+}
+
+.nono-solved,
+.circuit-lit {
+  font-family: var(--sans);
+  font-style: italic;
+  font-weight: 600;
+  color: var(--parchment-kicker);
+}
+
+/* ---- Lantern Nonogram --------------------------------------------------------------------- */
+
+.nono-board {
+  overflow-x: auto;
+}
+
+.nono-table {
+  margin: 0 auto;
+  border-collapse: separate;
+  border-spacing: 2px;
+}
+
+.nono-table td,
+.nono-table th {
+  padding: 0;
+}
+
+/* Column clues sit above the grid, bottom aligned. Row clues sit beside it, right aligned. */
+.nono-clue {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.15;
+  color: var(--bone-2);
+  white-space: nowrap;
+}
+
+.nono-clue-col {
+  min-width: 34px;
+  padding: 0 2px 6px;
+  text-align: center;
+  vertical-align: bottom;
+  white-space: normal;
+}
+
+.nono-clue-row {
+  padding: 0 10px 0 0;
+  text-align: right;
+  vertical-align: middle;
+}
+
+.nono-clue-ok {
+  color: var(--done);
+}
+
+.nono-cell {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--ink-line);
+  background: var(--ink-3);
+  border: 1px solid var(--hair);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.nono-cell:hover {
+  background: var(--ink-4);
+  border-color: var(--hair-strong);
+}
+
+.nono-cell-filled {
+  background: var(--bone);
+  border-color: var(--ink-line);
+}
+
+.nono-cell-filled:hover {
+  background: var(--bone-2);
+}
+
+.nono-cell-marked {
+  color: var(--muted);
+}
+
+/* Solved: the filled tiles take the puzzle's glow colour (set inline as --glow). */
+.nono-glow,
+.nono-glow:hover {
+  background: var(--glow, var(--candle));
+  border-color: var(--ink-line);
+  box-shadow: 0 0 10px 1px var(--glow, var(--candle));
+}
+
+/* ---- Lantern Circuit --------------------------------------------------------------------- */
+
+.circuit-grid {
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), 48px);
+  gap: 4px;
+}
+
+.circuit-tile {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  display: block;
+  background: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.circuit-tile:not(.circuit-tile-locked):hover {
+  background: var(--ink-3);
+  border-color: var(--hair-strong);
+}
+
+.circuit-tile-locked {
+  cursor: default;
+}
+
+.circuit-tile-powered {
+  background: color-mix(in srgb, var(--candle) 12%, var(--ink));
+  border-color: color-mix(in srgb, var(--candle) 55%, var(--ink));
+}
+
+.circuit-tile svg {
+  display: block;
+}
+
+/* Pipe arms: dark brass when unpowered, candle amber with a pale core when powered. */
+.circuit-face {
+  fill: var(--ink-2);
+}
+
+.circuit-arm {
+  fill: none;
+  stroke: color-mix(in srgb, var(--brass) 45%, var(--ink));
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.circuit-arm-lit {
+  stroke: var(--candle);
+}
+
+.circuit-arm-core {
+  fill: none;
+  stroke: var(--bone);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+/* The source is an ember disc. A lamp is a disc that lights while it is powered. */
+.circuit-source {
+  fill: var(--candle);
+  stroke: var(--ink-line);
+  stroke-width: 1.5;
+}
+
+.circuit-lamp {
+  fill: var(--ink-4);
+  stroke: var(--brass);
+  stroke-width: 1.8;
+}
+
+.circuit-lamp-lit {
+  fill: var(--bone);
+  stroke: var(--candle);
+  filter: drop-shadow(0 0 4px var(--candle));
+}
+
+/* ---- Arcane Match ------------------------------------------------------------------------ */
+
+/* Both table sizes use a four-column grid: 4 by 3 for twelve cards, 4 by 4 for sixteen. */
+.match-board {
+  width: 100%;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.match-board-12 {
+  max-width: 520px;
+}
+
+.match-board-16 {
+  max-width: 460px;
+  gap: 8px;
+}
+
+.match-card {
+  width: 100%;
+  aspect-ratio: 5 / 6;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  font-family: var(--serif);
+  cursor: pointer;
+}
+
+/* Face-down: dark ink with a brass star. */
+.match-card-down {
+  color: var(--brass);
+  background: radial-gradient(circle at 50% 40%, var(--ink-4) 0%, var(--ink-3) 70%);
+  border: 1px solid var(--hair-strong);
+}
+
+.match-card-down:hover:not(:disabled) {
+  border-color: var(--candle);
+  box-shadow: 0 0 10px rgba(242, 180, 90, 0.3);
+}
+
+.match-card-down:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.match-star {
+  font-size: 22px;
+  line-height: 1;
+}
+
+/* Face-up and matched: parchment, like the calling cards. A matched pair gets a green rim. */
+.match-card-up,
+.match-card-matched {
+  color: var(--parchment-text);
+  background: var(--parchment);
+  border: 1.5px solid var(--ink-line);
+  box-shadow: 0 4px 10px rgba(7, 6, 10, 0.5);
+  cursor: default;
+}
+
+.match-card-matched {
+  border-color: var(--done);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--done) 45%, transparent);
+}
+
+.match-card:disabled {
+  opacity: 1;
+}
+
+.match-name {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.1;
+  text-align: center;
+  color: var(--parchment-text);
+}
+
+/* ---- Spirit Sweeper ---------------------------------------------------------------------- */
+
+.sweep-board {
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sweep-row {
+  display: flex;
+  gap: 3px;
+}
+
+.sweep-cell {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  background: var(--ink-3);
+  border: 1px solid var(--hair-strong);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.sweep-cell-closed:hover {
+  background: var(--ink-4);
+  border-color: var(--candle);
+}
+
+.sweep-cell-revealed {
+  background: var(--ink);
+  border-color: var(--hair);
+}
+
+.sweep-cell-flagged {
+  background: var(--ink-3);
+}
+
+.sweep-number {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--bone);
+}
+
+/* A wisp shown after a loss is outlined in spectral. The wisp that was bumped is rose. */
+.sweep-cell-wisp {
+  border-color: var(--spectral);
+}
+
+.sweep-cell-hit {
+  background: color-mix(in srgb, var(--rose) 22%, var(--ink));
+  border-color: var(--rose);
+}
+
+.sweep-cell:focus-visible,
+.nono-cell:focus-visible,
+.circuit-tile:focus-visible,
+.match-card:focus-visible {
+  outline: 2px solid var(--candle);
+  outline-offset: 1px;
+}

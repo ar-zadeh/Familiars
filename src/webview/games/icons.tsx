@@ -24,3 +24,51 @@ export function SandIcon({ size = 22 }: IconProps) {
     </svg>
   );
 }
+
+/** A four-by-four picture grid with filled cells, for the Lantern Nonogram. */
+export function NonogramIcon({ size = 22 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4" y="4" width="16" height="16" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M8 4v16M12 4v16M16 4v16M4 8h16M4 12h16M4 16h16" fill="none" stroke="currentColor" strokeWidth="0.7" opacity="0.6" />
+      <rect x="8" y="8" width="4" height="4" fill="currentColor" />
+      <rect x="4" y="12" width="4" height="4" fill="currentColor" />
+      <rect x="12" y="12" width="4" height="4" fill="currentColor" />
+      <rect x="8" y="16" width="4" height="4" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** A brass pipe running from a source disc to a lit lamp, for the Lantern Circuit. */
+export function CircuitIcon({ size = 22 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 12h3V7h6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="4.5" cy="12" r="2" fill="currentColor" stroke="#150f13" strokeWidth="1" />
+      <circle cx="18.5" cy="7" r="2.6" fill="currentColor" opacity="0.85" stroke="#150f13" strokeWidth="1" />
+      <path d="M9 17.5h6" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" opacity="0.6" />
+    </svg>
+  );
+}
+
+/** Two charm cards, one face up with a star, for Arcane Match. */
+export function MatchIcon({ size = 22 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3.5" y="5" width="10" height="14" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" transform="rotate(-10 8.5 12)" />
+      <rect x="10.5" y="5" width="10" height="14" rx="1.5" fill="currentColor" opacity="0.85" stroke="#150f13" strokeWidth="1" transform="rotate(8 15.5 12)" />
+      <path d="M15.5 9.2l.7 1.6 1.7.2-1.3 1.1.4 1.7-1.5-.9-1.5.9.4-1.7-1.3-1.1 1.7-.2z" fill="#150f13" transform="rotate(8 15.5 12)" />
+    </svg>
+  );
+}
+
+/** A small ghost wisp with two eyes, for the Spirit Sweeper's mines. */
+export function SweeperIcon({ size = 22 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M7 20V11a5 5 0 0 1 10 0v9l-2.5-2-2.5 2-2.5-2z" fill="currentColor" stroke="#150f13" strokeWidth="1" strokeLinejoin="round" />
+      <circle cx="10" cy="11" r="1" fill="#150f13" />
+      <circle cx="14" cy="11" r="1" fill="#150f13" />
+    </svg>
+  );
+}
