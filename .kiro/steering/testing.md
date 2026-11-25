@@ -15,6 +15,8 @@ Credits are limited. A test exists only where a bug would damage the user's file
 | `tests/specModel.test.ts` | A frozen copy of one finished spec folder from this repo (in `tests/fixtures/`) parses with its real counts. Check-off ticks a task and its finished parent, and keeps CRLF and the `*` markers. A task that's no longer in the file writes nothing. |
 | `tests/checkoff.pbt.test.ts` | The one property-based test, with fast-check (`numRuns: 100`, `seed: 1126`). Inputs: tasks.md files made of `- [ ]`, `- [-]`, `- [x]` and `- [ ]*` lines, with `N.`/`N.M` numbering, two-space indents, ASCII titles, and all-LF or all-CRLF line endings. Property: checking off one required leaf task changes only that line and the parents whose required sub-tasks are now all done. |
 
+Also allowed: `tests/abyssal-port.test.ts`, imported unchanged with the Abyssal Garden dive. It runs with `npm test`; do not extend it.
+
 ## Rules
 1. Write only these tests, with only these cases. Don't turn acceptance criteria, design properties or edge cases you think of into tests. No tests for rendering, canvas, UI, layout, styling, sound, games or the camera.
 2. In tasks.md, a test task is required only if it writes one of the tests above. Mark every other test task optional (`- [ ]*`); "Run all Tasks" skips optional tasks. Don't run optional tasks unless the user asks.

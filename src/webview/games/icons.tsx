@@ -72,3 +72,14 @@ export function SweeperIcon({ size = 22 }: IconProps) {
     </svg>
   );
 }
+
+/** A scallop shell: a fan of ribs over a small hinge, for the Abyssal Garden. */
+export function ScallopIcon({ size = 22 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 20.5L3.6 12.2C2.6 8.6 6.4 4 12 4s9.4 4.6 8.4 8.2z" fill="currentColor" stroke="#150f13" strokeWidth="1" strokeLinejoin="round" />
+      <path d="M12 20V6.2M12 20L7.2 7.6M12 20L16.8 7.6M12 20L4.8 11.4M12 20l7.2-8.6" fill="none" stroke="#150f13" strokeWidth="0.9" strokeLinecap="round" />
+      <path d="M9.4 20.8h5.2l-1-2.4h-3.2z" fill="currentColor" stroke="#150f13" strokeWidth="1" strokeLinejoin="round" />
+    </svg>
+  );
+}

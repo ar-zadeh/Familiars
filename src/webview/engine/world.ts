@@ -500,6 +500,10 @@ export class World {
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
       return;
     }
+    // A full-screen game owns the keyboard while it is open (Abyssal Garden uses WASD, E, Q and 1-6).
+    if (this.externallyPaused) {
+      return;
+    }
     if (this.modal) {
       return;
     }

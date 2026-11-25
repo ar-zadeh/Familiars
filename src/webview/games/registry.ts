@@ -3,11 +3,12 @@
 // sound, component and defaults.
 
 import { setStations } from '../engine/geometry';
+import { Abyssal, ABYSSAL_DEFAULTS, ABYSSAL_ID } from './Abyssal';
 import { ArcaneMatch, MATCH_DEFAULTS } from './ArcaneMatch';
 import { Greenhouse, GREENHOUSE_DEFAULTS } from './Greenhouse';
 import { CIRCUIT_DEFAULTS, LanternCircuit } from './LanternCircuit';
 import { LanternNonogram, NONOGRAM_DEFAULTS } from './LanternNonogram';
-import { CircuitIcon, MatchIcon, NonogramIcon, SandIcon, SproutIcon, SweeperIcon } from './icons';
+import { CircuitIcon, MatchIcon, NonogramIcon, SandIcon, ScallopIcon, SproutIcon, SweeperIcon } from './icons';
 import { SandTray, SAND_TRAY_DEFAULTS } from './SandTray';
 import { SpiritSweeper, SWEEPER_DEFAULTS } from './SpiritSweeper';
 import type { GameDef } from './types';
@@ -67,10 +68,21 @@ export const GAMES: readonly GameDef[] = [
     component: SpiritSweeper,
     defaults: SWEEPER_DEFAULTS,
   },
+  {
+    id: ABYSSAL_ID,
+    tab: 'Abyssal Garden',
+    stationLabel: 'Abyssal window',
+    wide: true,
+    icon: ScallopIcon,
+    station: 6,
+    sound: 'mist',
+    component: Abyssal,
+    defaults: ABYSSAL_DEFAULTS,
+  },
 ];
 
 // The engine draws and wires a station for each game. It reads this list when it builds.
-setStations(GAMES.map((game) => ({ id: game.id, label: game.tab, slot: game.station })));
+setStations(GAMES.map((game) => ({ id: game.id, label: game.stationLabel ?? game.tab, slot: game.station })));
 
 export function gameById(id: string | undefined): GameDef | undefined {
   return GAMES.find((game) => game.id === id);

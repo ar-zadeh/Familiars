@@ -1,6 +1,6 @@
 # Third-party notices
 
-Kiro Manor includes software derived from the projects listed below. Their licences apply to those parts.
+Kiro Familiars includes software derived from the projects listed below. Their licences apply to those parts.
 
 ## Abyssal Garden
 

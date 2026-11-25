@@ -36,10 +36,12 @@
 /* ---------- Stage ---------- */
 .abyssal-stage {
   position: relative;
-  /* the modal's chrome (rooms strip, tabs, this header) takes about 330 px of the webview's height */
-  width: min(100%, max(320px, calc((100vh - 330px) * 16 / 9)));
+  /* Kiro Familiars: the room strip, tabs, panel padding, top bar and this header take about 325 px of the
+     webview's height. The wide panel is at most 900 px tall. */
+  --abyssal-h: min(calc(100vh - 325px), 640px);
+  width: min(100%, max(320px, calc(var(--abyssal-h) * 16 / 9)));
   aspect-ratio: 16 / 9;
-  max-height: calc(100vh - 330px);
+  max-height: var(--abyssal-h);
   min-height: 180px;
   margin: 0 auto;
   overflow: hidden;
@@ -335,4 +337,80 @@
   .abyssal-progress span {
     transition: none;
   }
+}
+
+/* ---------- Kiro Familiars glue ----------
+ * The imported component was written against the Kiro Manor stylesheet. These rules supply the few classes and
+ * tokens it uses that this house names differently or lacks, scoped so nothing else changes. */
+.game-panel-wide {
+  width: min(1400px, 100%);
+  height: min(900px, 100%);
+}
+.game-abyssal {
+  --brass-deep: #a98446;
+  --radius: 3px;
+  --shadow-panel: 0 18px 40px rgba(7, 6, 10, 0.6);
+  --grain: linear-gradient(transparent, transparent);
+}
+.game-abyssal .game-head {
+  align-items: flex-start;
+  padding: 0;
+  border-bottom: 0;
+}
+.game-abyssal .game-title {
+  font-size: 26px;
+}
+.game-abyssal .game-sub {
+  margin: 4px 0 0;
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--bone-2);
+}
+.game-abyssal .game-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.game-abyssal kbd {
+  padding: 0 5px;
+  border: 1px solid var(--hair-strong);
+  border-radius: 3px;
+  background: var(--ink-3);
+  color: var(--bone);
+  font: 500 11px var(--mono);
+}
+.game-abyssal .btn {
+  padding: 4px 12px 5px;
+  border: 1px solid var(--hair-strong);
+  border-radius: 3px;
+  background: var(--ink-3);
+  color: var(--bone-2);
+  font: 500 14px var(--sans);
+  cursor: pointer;
+}
+.game-abyssal .btn:hover {
+  background: var(--ink-4);
+  color: var(--bone);
+}
+.game-abyssal .btn.is-active {
+  border-color: var(--candle);
+  color: var(--candle);
+}
+.game-abyssal .rule {
+  margin: 0;
+  color: var(--brass);
+  font: 700 11px var(--sans);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.game-abyssal .close-x {
+  border: 0;
+  background: transparent;
+  color: var(--bone-2);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
 }

@@ -26,6 +26,10 @@ export interface GameDef {
   id: string;
   /** The label on the tab, and on the plaque at the station. */
   tab: string;
+  /** The plaque and the [E] prompt at the station, when it should say more than the tab does. */
+  stationLabel?: string;
+  /** A wider overlay panel, for a game that wants a large view. */
+  wide?: boolean;
   /** The round icon on the shelf. */
   icon: ComponentType<IconProps>;
   /** Index into STATION_SLOTS (engine/geometry.ts): where the game's table stands in the atrium. */

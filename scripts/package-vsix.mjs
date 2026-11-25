@@ -18,6 +18,7 @@ const REQUIRED_PATHS = [
   'package.json',
   'README.md',
   'LICENSE',
+  'THIRD_PARTY_NOTICES.md',
   'dist/extension.js',
   'dist/hook-bridge.cjs',
   'dist/THIRD_PARTY_NOTICES.txt',

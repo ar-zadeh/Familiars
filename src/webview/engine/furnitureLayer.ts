@@ -691,6 +691,8 @@ function drawStation(ctx: Ctx, id: string, label: string, slotIndex: number): vo
     ctx.fillStyle = '#d9c28f';
     ctx.fillRect(x + 7.5, y - 4.8, 8, 3.2);
     line(ctx, x + 8, y - 3.6, x + 15, y - 3.6, 'rgba(21,15,19,0.5)', 0.8);
+  } else if (id === 'abyssal') {
+    drawPorthole(ctx, x + 11, y - 12);
   }
 
   // The brass plaque under the table.
@@ -701,6 +703,31 @@ function drawStation(ctx: Ctx, id: string, label: string, slotIndex: number): vo
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, x, y + 19.8);
+}
+
+/** The Abyssal window: a round brass porthole standing on the table, with a little blue water behind the glass. */
+function drawPorthole(ctx: Ctx, cx: number, cy: number): void {
+  rectInk(ctx, cx - 1.5, cy + 6, 3, 6, BRASS_DARK, 0, 1.2);
+  ellipseInk(ctx, cx, cy, 9, 9, BRASS, 2);
+  const water = ctx.createRadialGradient(cx - 2, cy - 3, 1, cx, cy, 6.6);
+  water.addColorStop(0, '#2f9ab0');
+  water.addColorStop(0.6, '#0e4d63');
+  water.addColorStop(1, '#03131c');
+  ellipseInk(ctx, cx, cy, 6.6, 6.6, water, 1.4);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+  ctx.clip();
+  line(ctx, cx - 6, cy + 1, cx - 2, cy - 0.5, 'rgba(160,230,240,0.5)', 0.8);
+  line(ctx, cx + 0.5, cy + 3, cx + 5, cy + 1.6, 'rgba(160,230,240,0.35)', 0.8);
+  ctx.fillStyle = 'rgba(190,240,245,0.55)';
+  ctx.fillRect(cx + 1.5, cy - 3.5, 1.2, 1.2);
+  ctx.restore();
+  for (let i = 0; i < 4; i += 1) {
+    const a = (Math.PI / 2) * i + Math.PI / 4;
+    ctx.fillStyle = BRASS_DARK;
+    ctx.fillRect(cx + Math.cos(a) * 7.8 - 0.8, cy + Math.sin(a) * 7.8 - 0.8, 1.6, 1.6);
+  }
 }
 
 function drawLectern(ctx: Ctx, view: LecternView): void {

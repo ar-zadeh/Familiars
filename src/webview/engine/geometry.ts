@@ -267,7 +267,7 @@ function stationSlot(x: number, y: number, standDx: number, standDy: number): St
 
 /**
  * Seven places around the grand carpet for the wait-time games. The first two hold the
- * Greenhouse and the Sand Tray. The other five are free for later games.
+ * Greenhouse and the Sand Tray. Slots 2 to 6 hold the later games (the last is the Abyssal window).
  */
 export const STATION_SLOTS: readonly StationSlot[] = [
   stationSlot(562, 340, 32, 0),

@@ -121,7 +121,7 @@ export function GameOverlay({ snapshot, gameId, onSelect, onClose, onVisit, onDe
 
   return (
     <div className="backdrop ui-layer game-backdrop" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="game-panel" role="dialog" aria-modal="true" aria-label="While you wait" ref={box}>
+      <div className={`game-panel${game.wide ? ' game-panel-wide' : ''}`} role="dialog" aria-modal="true" aria-label="While you wait" ref={box}>
         <RoomStrip snapshot={snapshot} />
         <header className="game-head">
           <div className="game-tabs" role="tablist" aria-label="Games">
