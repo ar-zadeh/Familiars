@@ -1,34 +1,20 @@
 // The Debug_View: a plain page that renders the latest snapshot and sends typed messages.
-// It holds no studio state. Only the note form fields and the effect log live in React state.
+// It holds no studio state. Only the note form fields live in React state. The snapshot and the
+// host message log come from App, which owns the one message subscription.
 
-import { useEffect, useState, type FormEvent } from 'react';
-import type { HostToWebview } from '../../shared/protocol';
+import { useState, type FormEvent } from 'react';
 import { isStillWorking, plaqueText, roomStatus, STATUS_COLOURS } from '../../shared/status';
 import type { Room, Slot, Snapshot } from '../../shared/types';
-import { onMessage, send } from '../bridge';
+import { send } from '../bridge';
 
-const EFFECT_LOG_LENGTH = 10;
 const SLOTS: readonly Slot[] = [0, 1, 2, 3];
 
-export function DebugView() {
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [effects, setEffects] = useState<string[]>([]);
+interface DebugViewProps {
+  snapshot: Snapshot | null;
+  effects: readonly string[];
+}
 
-  useEffect(() => {
-    const stop = onMessage((message: HostToWebview) => {
-      if (message.type === 'state:snapshot') {
-        setSnapshot(message.state);
-        return;
-      }
-      const line =
-        message.type === 'effect:bell' ? `bell rang in room ${message.roomId}` : `toast: ${message.text}`;
-      setEffects((previous) => [...previous, line].slice(-EFFECT_LOG_LENGTH));
-    });
-    // The core builds the Rooms on the first ready and posts a snapshot back.
-    send({ type: 'ready' });
-    return stop;
-  }, []);
-
+export function DebugView({ snapshot, effects }: DebugViewProps) {
   if (snapshot === null) {
     return (
       <section className="debug-view" aria-label="Debug view">

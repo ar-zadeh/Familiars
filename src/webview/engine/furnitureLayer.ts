@@ -1,0 +1,565 @@
+// Furniture that never moves, drawn once: tables, bookshelves, task boards, each room's apparatus,
+// armchairs, candelabra bases, the atrium's stations and lectern, and the dust sheets of closed
+// wings. Chairs, laptops and flames are drawn each frame, because they depend on who is seated.
+
+import { mulberry32 } from '../../shared/characterGen';
+import type { Theme } from '../../shared/types';
+import {
+  ATRIUM_BOX,
+  LECTERN,
+  STATIONS,
+  STATION_SLOTS,
+  SLOTS,
+  roomLayout,
+  type Rect,
+  type RoomLayout,
+} from './geometry';
+import { ATRIUM_SCONCES } from './lightSpots';
+import type { RoomSpec } from './layers';
+import { BRASS_DARK, TABLE_WOOD, TABLE_WOOD_LIGHT } from './palette';
+import {
+  BRASS,
+  INK,
+  contactShadow,
+  ellipseInk,
+  fillInk,
+  line,
+  polyInk,
+  rectInk,
+  rrPath,
+  type Ctx,
+} from './primitives';
+
+export const CLOSED_WING_TEXT = 'This wing is closed \u2014 create a folder to open it.';
+
+export function drawFurniture(ctx: Ctx, rooms: ReadonlyArray<RoomSpec | null>): void {
+  for (const slot of SLOTS) {
+    const spec = rooms[slot];
+    const layout = roomLayout(slot);
+    if (spec) {
+      drawOpenRoom(ctx, layout, spec.theme);
+    } else {
+      drawClosedWing(ctx, layout);
+    }
+  }
+  drawAtriumFurniture(ctx);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Open rooms
+// ---------------------------------------------------------------------------------------------
+
+function drawOpenRoom(ctx: Ctx, layout: RoomLayout, theme: Theme): void {
+  drawBookshelf(ctx, layout.shelf, layout.slot);
+  drawTable(ctx, layout.table);
+  for (const c of layout.candelabras) {
+    drawCandelabraBase(ctx, c.x, c.y);
+  }
+  drawTaskBoard(ctx, layout.board);
+  drawApparatus(ctx, theme, layout.apparatus);
+  drawArmchair(ctx, layout.armchair);
+  // Side candle on a round table.
+  const s = layout.sideCandle;
+  contactShadow(ctx, s.x, s.y + 6, 9, 3, 0.4);
+  rectInk(ctx, s.x - 1.5, s.y - 2, 3, 8, '#5b2f22', 0, 1.5);
+  ellipseInk(ctx, s.x, s.y - 3, 8, 4.5, TABLE_WOOD_LIGHT, 1.8);
+  drawCandleStick(ctx, s.x, s.y - 4, 8);
+}
+
+function drawBookshelf(ctx: Ctx, r: Rect, seed: number): void {
+  const rng = mulberry32(300 + seed);
+  rectInk(ctx, r.x, r.y, r.w, r.h, '#4a2c1e', 2, 2);
+  const rows = 2;
+  const rowH = (r.h - 6) / rows;
+  const colours = ['#7a2437', '#2f4a3a', '#c98b3a', '#4b2f5e', '#5e3d24', '#a5483f', '#d9c9a0', '#3c3a63'];
+  for (let row = 0; row < rows; row += 1) {
+    const top = r.y + 3 + row * rowH;
+    ctx.fillStyle = '#1a1013';
+    ctx.fillRect(r.x + 3, top, r.w - 6, rowH - 2);
+    let x = r.x + 5;
+    while (x < r.x + r.w - 9) {
+      const w = 4 + rng() * 4;
+      const h = rowH - 6 - rng() * 6;
+      const colour = colours[Math.floor(rng() * colours.length)];
+      ctx.fillStyle = colour;
+      ctx.fillRect(x, top + rowH - 2 - h, w, h);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(x, top + rowH - 2 - h, w, h);
+      x += w + 0.6;
+    }
+    ctx.fillStyle = '#6b4a2a';
+    ctx.fillRect(r.x + 3, top + rowH - 2, r.w - 6, 2);
+  }
+  // A small skull on top.
+  const sx = r.x + r.w - 16;
+  ellipseInk(ctx, sx, r.y - 3, 4.5, 4, '#e8dcc0', 1.5);
+  ctx.fillStyle = INK;
+  ctx.fillRect(sx - 2.5, r.y - 4.5, 1.8, 1.8);
+  ctx.fillRect(sx + 0.7, r.y - 4.5, 1.8, 1.8);
+}
+
+function drawTable(ctx: Ctx, t: Rect): void {
+  contactShadow(ctx, t.x + t.w / 2, t.y + t.h + 4, t.w / 2 + 6, 7, 0.4);
+  // Legs.
+  for (const lx of [t.x + 6, t.x + t.w - 14]) {
+    rectInk(ctx, lx, t.y + t.h - 4, 8, 10, '#3b1f17', 1, 1.8);
+  }
+  // Front apron, then the top.
+  rectInk(ctx, t.x, t.y + t.h - 10, t.w, 10, '#3b1f17', 2, 2);
+  rectInk(ctx, t.x, t.y, t.w, t.h - 8, TABLE_WOOD, 3, 2.2);
+  // Grain and a brass inlay.
+  ctx.strokeStyle = 'rgba(21,15,19,0.28)';
+  ctx.lineWidth = 1;
+  for (let y = t.y + 8; y < t.y + t.h - 10; y += 7) {
+    ctx.beginPath();
+    ctx.moveTo(t.x + 6, y);
+    ctx.lineTo(t.x + t.w - 6, y + 1.5);
+    ctx.stroke();
+  }
+  rrPath(ctx, t.x + 4, t.y + 4, t.w - 8, t.h - 16, 2);
+  ctx.strokeStyle = BRASS_DARK;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function drawCandelabraBase(ctx: Ctx, x: number, y: number): void {
+  contactShadow(ctx, x, y + 2, 8, 2.5, 0.4);
+  rectInk(ctx, x - 6, y - 1, 12, 3, BRASS, 1, 1.4);
+  rectInk(ctx, x - 1, y - 9, 2, 9, BRASS, 0, 1.4);
+  line(ctx, x - 7, y - 8, x + 7, y - 8, INK, 3);
+  line(ctx, x - 7, y - 8, x + 7, y - 8, BRASS, 1.6);
+  for (const dx of [-7, 0, 7]) {
+    drawCandleStick(ctx, x + dx, y - (dx === 0 ? 9 : 8), dx === 0 ? 7 : 5);
+  }
+}
+
+/** A short wax candle standing on (x, baseY). The flame is drawn each frame. */
+function drawCandleStick(ctx: Ctx, x: number, baseY: number, height: number): void {
+  rectInk(ctx, x - 1.6, baseY - height, 3.2, height, '#efe4cc', 0.8, 1.2);
+  line(ctx, x, baseY - height, x, baseY - height - 1.5, INK, 1);
+}
+
+function drawTaskBoard(ctx: Ctx, b: Rect): void {
+  contactShadow(ctx, b.x + b.w / 2, b.y + b.h, b.w / 2 + 2, 4, 0.4);
+  // Easel legs.
+  line(ctx, b.x + 6, b.y + 30, b.x + 2, b.y + b.h, INK, 4);
+  line(ctx, b.x + 6, b.y + 30, b.x + 2, b.y + b.h, '#5b2f22', 2);
+  line(ctx, b.x + b.w - 6, b.y + 30, b.x + b.w - 2, b.y + b.h, INK, 4);
+  line(ctx, b.x + b.w - 6, b.y + 30, b.x + b.w - 2, b.y + b.h, '#5b2f22', 2);
+  rectInk(ctx, b.x + 4, b.y + b.h - 14, b.w - 8, 3, '#5b2f22', 0, 1.5);
+  // Frame and cork.
+  rectInk(ctx, b.x, b.y, b.w, 34, '#5b2f22', 2, 2);
+  ctx.fillStyle = '#b98a54';
+  ctx.fillRect(b.x + 3, b.y + 3, b.w - 6, 28);
+  ctx.fillStyle = 'rgba(21,15,19,0.2)';
+  for (const [dx, dy] of [
+    [6, 8],
+    [14, 22],
+    [26, 12],
+    [31, 24],
+    [20, 6],
+  ] as const) {
+    ctx.fillRect(b.x + dx, b.y + dy, 1.5, 1.5);
+  }
+  // Pinned notes.
+  const notes: Array<[number, number, number, number, string]> = [
+    [5, 6, 13, 10, '#f5ead2'],
+    [21, 5, 13, 12, '#e8d7b2'],
+    [9, 19, 14, 9, '#efe4cc'],
+    [25, 20, 9, 8, '#f5ead2'],
+  ];
+  for (const [dx, dy, w, h, colour] of notes) {
+    rectInk(ctx, b.x + dx, b.y + dy, w, h, colour, 0.5, 1);
+    ctx.fillStyle = '#ff8da2';
+    ctx.fillRect(b.x + dx + w / 2 - 0.8, b.y + dy + 0.8, 1.6, 1.6);
+  }
+}
+
+function drawArmchair(ctx: Ctx, a: Rect): void {
+  contactShadow(ctx, a.x + a.w / 2, a.y + a.h + 1, a.w / 2 + 2, 4, 0.4);
+  // Back, arms, seat.
+  rectInk(ctx, a.x + 2, a.y, a.w - 4, 22, '#5a2230', 8, 2);
+  rectInk(ctx, a.x, a.y + 10, 9, a.h - 12, '#6a2a3a', 4, 2);
+  rectInk(ctx, a.x + a.w - 9, a.y + 10, 9, a.h - 12, '#6a2a3a', 4, 2);
+  rectInk(ctx, a.x + 7, a.y + 18, a.w - 14, a.h - 20, '#7a3345', 3, 2);
+  ctx.fillStyle = BRASS;
+  for (const dx of [10, a.w / 2, a.w - 10]) {
+    ctx.beginPath();
+    ctx.arc(a.x + dx, a.y + 9, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Apparatus
+// ---------------------------------------------------------------------------------------------
+
+function drawApparatus(ctx: Ctx, theme: Theme, a: Rect): void {
+  contactShadow(ctx, a.x + a.w / 2, a.y + a.h - 1, a.w / 2 + 3, 5, 0.4);
+  switch (theme) {
+    case 'docs':
+      drawPrintingPress(ctx, a);
+      break;
+    case 'tests':
+      drawFlasks(ctx, a);
+      break;
+    case 'frontend':
+      drawEasel(ctx, a);
+      break;
+    case 'backend':
+      drawServerRack(ctx, a);
+      break;
+    case 'general':
+      drawWorkbench(ctx, a);
+      break;
+  }
+}
+
+function drawPrintingPress(ctx: Ctx, a: Rect): void {
+  const { x, y, w, h } = a;
+  // Bed and type tray.
+  rectInk(ctx, x + 4, y + h - 34, w - 8, 32, '#5a3a2a', 3, 2);
+  rectInk(ctx, x + 8, y + h - 30, w - 16, 12, '#2a2025', 1, 1.5);
+  ctx.fillStyle = '#efe4cc';
+  for (let i = 0; i < 5; i += 1) {
+    ctx.fillRect(x + 11 + i * 7, y + h - 28, 4, 3);
+  }
+  // Uprights and crossbeam.
+  rectInk(ctx, x + 7, y + 12, 8, h - 44, '#6b4a2a', 1, 2);
+  rectInk(ctx, x + w - 15, y + 12, 8, h - 44, '#6b4a2a', 1, 2);
+  rectInk(ctx, x + 4, y + 8, w - 8, 10, '#7a5638', 2, 2);
+  // The screw, handle and platen.
+  rectInk(ctx, x + w / 2 - 3, y + 16, 6, 28, '#8a6a2c', 1, 1.8);
+  line(ctx, x + w / 2 - 19, y + 28, x + w / 2 + 19, y + 24, INK, 5);
+  line(ctx, x + w / 2 - 19, y + 28, x + w / 2 + 19, y + 24, '#6b4a2a', 3);
+  ellipseInk(ctx, x + w / 2 - 20, y + 28, 3, 3, BRASS, 1.2);
+  ellipseInk(ctx, x + w / 2 + 20, y + 24, 3, 3, BRASS, 1.2);
+  rectInk(ctx, x + 12, y + 44, w - 24, 6, '#8b8189', 1, 1.8);
+  // A sheet waiting.
+  rectInk(ctx, x + 14, y + h - 42, w - 28, 8, '#f5ead2', 0.5, 1.2);
+}
+
+function drawFlask(ctx: Ctx, cx: number, baseY: number, h: number, liquid: string): void {
+  polyInk(
+    ctx,
+    [
+      [cx - 2.5, baseY - h],
+      [cx + 2.5, baseY - h],
+      [cx + 2.5, baseY - h * 0.55],
+      [cx + 9, baseY],
+      [cx - 9, baseY],
+      [cx - 2.5, baseY - h * 0.55],
+    ],
+    'rgba(239,228,204,0.28)',
+    1.6,
+  );
+  ctx.fillStyle = liquid;
+  ctx.beginPath();
+  ctx.moveTo(cx - 6.5, baseY - h * 0.28);
+  ctx.lineTo(cx + 6.5, baseY - h * 0.28);
+  ctx.lineTo(cx + 8.2, baseY - 1);
+  ctx.lineTo(cx - 8.2, baseY - 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.fillRect(cx - 5, baseY - h * 0.2, 1.4, 1.4);
+  ctx.fillRect(cx + 2, baseY - h * 0.1, 1.4, 1.4);
+}
+
+function drawFlasks(ctx: Ctx, a: Rect): void {
+  const { x, y, w, h } = a;
+  rectInk(ctx, x + 10, y, w - 10, h, '#5a3a2a', 3, 2);
+  ctx.fillStyle = '#7a5638';
+  ctx.fillRect(x + 13, y + 3, w - 16, 5);
+  const colours = ['#93e2b6', '#f2b45a', '#ff8da2'];
+  colours.forEach((colour, i) => {
+    drawFlask(ctx, x + 32, y + 28 + i * 28, 20, colour);
+  });
+  // A rack of tubes at the end.
+  for (let i = 0; i < 4; i += 1) {
+    rectInk(ctx, x + 14 + i * 4, y + h - 12, 3, 9, 'rgba(239,228,204,0.4)', 1, 1);
+  }
+}
+
+function drawEasel(ctx: Ctx, a: Rect): void {
+  const { x, y, w, h } = a;
+  line(ctx, x + 10, y + h, x + w / 2, y + 6, INK, 5);
+  line(ctx, x + 10, y + h, x + w / 2, y + 6, '#6b4a2a', 3);
+  line(ctx, x + w - 10, y + h, x + w / 2, y + 6, INK, 5);
+  line(ctx, x + w - 10, y + h, x + w / 2, y + 6, '#6b4a2a', 3);
+  rectInk(ctx, x + 12, y + h - 22, w - 24, 4, '#6b4a2a', 0, 1.5);
+  // The monitor.
+  rectInk(ctx, x + 4, y + 16, w - 8, 44, '#241a22', 3, 2);
+  const screen = ctx.createLinearGradient(0, y + 20, 0, y + 56);
+  screen.addColorStop(0, '#2f2547');
+  screen.addColorStop(1, '#1d1a3a');
+  ctx.fillStyle = screen;
+  ctx.fillRect(x + 7, y + 19, w - 14, 38);
+  ctx.fillStyle = '#f2b45a';
+  ctx.fillRect(x + 9, y + 21, w - 18, 5);
+  ctx.fillStyle = '#ff8da2';
+  ctx.fillRect(x + 9, y + 29, 14, 12);
+  ctx.fillStyle = '#93e2b6';
+  ctx.fillRect(x + 26, y + 29, 17, 5);
+  ctx.fillStyle = '#b9aaff';
+  ctx.fillRect(x + 26, y + 36, 17, 5);
+  ctx.fillStyle = '#efe4cc';
+  ctx.fillRect(x + 9, y + 45, 30, 2);
+  ctx.fillRect(x + 9, y + 49, 22, 2);
+  rectInk(ctx, x + w / 2 - 5, y + 60, 10, 4, '#241a22', 1, 1.5);
+}
+
+function drawServerRack(ctx: Ctx, a: Rect): void {
+  const { x, y, w, h } = a;
+  rectInk(ctx, x + 6, y + 2, w - 12, h - 4, '#2a2530', 3, 2.2);
+  const units = 5;
+  const unitH = (h - 16) / units;
+  for (let i = 0; i < units; i += 1) {
+    const uy = y + 7 + i * unitH;
+    rectInk(ctx, x + 10, uy, w - 20, unitH - 3, '#3a3340', 1, 1.4);
+    ctx.fillStyle = [ '#93e2b6', '#f2b45a', '#93e2b6', '#ff8da2', '#93e2b6'][i];
+    ctx.fillRect(x + 13, uy + 3, 3, 3);
+    ctx.fillStyle = '#93e2b6';
+    ctx.fillRect(x + 19, uy + 3, 3, 3);
+    ctx.strokeStyle = 'rgba(21,15,19,0.7)';
+    ctx.lineWidth = 1;
+    for (let k = 0; k < 3; k += 1) {
+      ctx.beginPath();
+      ctx.moveTo(x + 27, uy + 3 + k * 3);
+      ctx.lineTo(x + w - 14, uy + 3 + k * 3);
+      ctx.stroke();
+    }
+  }
+  // Cables.
+  line(ctx, x + 8, y + h - 4, x + 2, y + h - 12, '#ff8da2', 2);
+}
+
+function drawWorkbench(ctx: Ctx, a: Rect): void {
+  const { x, y, w, h } = a;
+  rectInk(ctx, x + 6, y + 24, w - 6, h - 24, '#6b4a2a', 3, 2);
+  ctx.fillStyle = '#8a6a48';
+  ctx.fillRect(x + 9, y + 27, w - 12, 8);
+  // Vise.
+  rectInk(ctx, x + 30, y + 30, 14, 12, '#4a4150', 1, 1.8);
+  line(ctx, x + 44, y + 36, x + 52, y + 36, INK, 3);
+  // Hammer, saw, jar.
+  line(ctx, x + 14, y + 50, x + 36, y + 50, '#7a5638', 2.5);
+  rectInk(ctx, x + 10, y + 46, 8, 8, '#8b8189', 1, 1.5);
+  polyInk(
+    ctx,
+    [
+      [x + 14, y + 62],
+      [x + 46, y + 60],
+      [x + 46, y + 66],
+      [x + 14, y + 68],
+    ],
+    '#8b8189',
+    1.5,
+  );
+  rectInk(ctx, x + 36, y + 74, 9, 10, 'rgba(239,228,204,0.35)', 2, 1.5);
+  ctx.fillStyle = '#c98b3a';
+  ctx.fillRect(x + 38, y + 79, 5, 4);
+  // A little lantern.
+  rectInk(ctx, x + 14, y + 74, 8, 9, '#f2c777', 2, 1.5);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Closed wing
+// ---------------------------------------------------------------------------------------------
+
+function drawSheet(ctx: Ctx, r: Rect, rng: () => number): void {
+  const wave = 4;
+  ctx.beginPath();
+  ctx.moveTo(r.x, r.y + r.h);
+  ctx.lineTo(r.x + 2, r.y + 6);
+  ctx.quadraticCurveTo(r.x + r.w / 2, r.y - 4, r.x + r.w - 2, r.y + 6);
+  ctx.lineTo(r.x + r.w, r.y + r.h);
+  const teeth = Math.max(3, Math.floor(r.w / 12));
+  for (let i = teeth; i > 0; i -= 1) {
+    const x = r.x + (r.w * (i - 0.5)) / teeth;
+    ctx.quadraticCurveTo(x + r.w / teeth / 2, r.y + r.h + wave, x, r.y + r.h);
+  }
+  ctx.closePath();
+  fillInk(ctx, '#cfc6b4', 2);
+  ctx.strokeStyle = 'rgba(21,15,19,0.25)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i += 1) {
+    const x = r.x + r.w * (0.2 + rng() * 0.6);
+    ctx.beginPath();
+    ctx.moveTo(x, r.y + 6);
+    ctx.quadraticCurveTo(x + 3, r.y + r.h / 2, x - 2, r.y + r.h - 2);
+    ctx.stroke();
+  }
+}
+
+function drawClosedWing(ctx: Ctx, layout: RoomLayout): void {
+  const rng = mulberry32(900 + layout.slot);
+  const t = layout.table;
+  contactShadow(ctx, t.x + t.w / 2, t.y + t.h + 4, t.w / 2, 6, 0.35);
+  drawSheet(ctx, { x: t.x - 4, y: t.y - 8, w: t.w + 8, h: t.h + 6 }, rng);
+  for (const seat of layout.seats.filter((_, i) => i % 2 === 0)) {
+    drawSheet(ctx, { x: seat.chair.x - 11, y: seat.chair.y - 20, w: 22, h: 24 }, rng);
+  }
+  drawSheet(ctx, layout.shelf, rng);
+  drawSheet(ctx, layout.board, rng);
+  drawSheet(ctx, layout.apparatus, rng);
+  drawSheet(ctx, layout.armchair, rng);
+
+  // The notice, on a small plaque in the middle of the floor.
+  ctx.font = 'italic 600 14px "Cormorant Garamond", serif';
+  const width = Math.ceil(ctx.measureText(CLOSED_WING_TEXT).width) + 24;
+  const cx = layout.floor.x + layout.floor.w / 2;
+  const cy = layout.rect.y + 232;
+  rrPath(ctx, cx - width / 2, cy - 11, width, 22, 4);
+  fillInk(ctx, '#151017', 2);
+  ctx.strokeStyle = 'rgba(214,178,110,0.48)';
+  ctx.lineWidth = 1;
+  rrPath(ctx, cx - width / 2 + 3, cy - 8, width - 6, 16, 2);
+  ctx.stroke();
+  ctx.fillStyle = '#d6b26e';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(CLOSED_WING_TEXT, cx, cy + 0.5);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Atrium
+// ---------------------------------------------------------------------------------------------
+
+function drawAtriumFurniture(ctx: Ctx): void {
+  const b = ATRIUM_BOX;
+  // A tall clock and a portrait on the north wall.
+  rectInk(ctx, 546, b.y + 8, 22, 48, '#5b2f22', 3, 2);
+  ellipseInk(ctx, 557, b.y + 22, 7, 7, '#efe4cc', 1.5);
+  line(ctx, 557, b.y + 22, 557, b.y + 17, INK, 1.2);
+  line(ctx, 557, b.y + 22, 561, b.y + 23, INK, 1.2);
+  ctx.fillStyle = BRASS;
+  ctx.fillRect(555.5, b.y + 38, 3, 12);
+  rectInk(ctx, 836, b.y + 12, 26, 32, BRASS, 2, 2);
+  rectInk(ctx, 840, b.y + 16, 18, 24, '#1a1013', 1, 1.2);
+  ellipseInk(ctx, 849, b.y + 25, 5, 6, '#cfc0a8', 1.2);
+  ctx.fillStyle = '#4b2f5e';
+  ctx.fillRect(842, b.y + 31, 14, 8);
+
+  for (const s of ATRIUM_SCONCES) {
+    rectInk(ctx, s.x - 4, s.y - 2, 8, 10, BRASS, 2, 1.5);
+    rectInk(ctx, s.x - 3, s.y - 5, 6, 4, '#efe4cc', 1, 1.2);
+  }
+
+  for (const station of STATIONS) {
+    drawStation(ctx, station.id, station.label, station.slot);
+  }
+  drawLectern(ctx);
+}
+
+function drawStation(ctx: Ctx, id: string, label: string, slotIndex: number): void {
+  const slot = STATION_SLOTS[slotIndex];
+  const { x, y } = slot.pos;
+  contactShadow(ctx, x, y + 8, 17, 5, 0.4);
+  rectInk(ctx, x - 2, y - 2, 4, 12, '#3b1f17', 0, 1.6);
+  ellipseInk(ctx, x, y + 10, 8, 2.5, '#3b1f17', 1.4);
+  ellipseInk(ctx, x, y - 2, 16, 8, TABLE_WOOD, 2);
+  ctx.strokeStyle = BRASS_DARK;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(x, y - 2, 12, 5.5, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // The candle at the middle, and a small prop to the side.
+  rectInk(ctx, x - 3.5, y - 5, 7, 2.5, BRASS, 1, 1.2);
+  drawCandleStick(ctx, x, y - 5, 9);
+  if (id === 'greenhouse') {
+    polyInk(
+      ctx,
+      [
+        [x - 12, y - 6],
+        [x - 6, y - 6],
+        [x - 7, y],
+        [x - 11, y],
+      ],
+      '#a5483f',
+      1.2,
+    );
+    for (const [dx, dy] of [
+      [-12, -10],
+      [-9, -13],
+      [-6, -10],
+    ] as const) {
+      ellipseInk(ctx, x + dx + 0.5, y + dy, 2.6, 1.8, '#4a7a3a', 1);
+    }
+  } else if (id === 'sandtray') {
+    rectInk(ctx, x + 6, y - 6, 11, 6, '#8a6a48', 1, 1.2);
+    ctx.fillStyle = '#d9c28f';
+    ctx.fillRect(x + 7.5, y - 4.8, 8, 3.2);
+    line(ctx, x + 8, y - 3.6, x + 15, y - 3.6, 'rgba(21,15,19,0.5)', 0.8);
+  }
+
+  // The brass plaque under the table.
+  ctx.font = '600 11px "Cormorant Garamond", serif';
+  const width = Math.ceil(ctx.measureText(label).width) + 12;
+  rectInk(ctx, x - width / 2, y + 13, width, 13, BRASS, 2, 1.5);
+  ctx.fillStyle = '#24160c';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x, y + 19.8);
+}
+
+function drawLectern(ctx: Ctx): void {
+  const { x, y } = LECTERN;
+  contactShadow(ctx, x, y + 5, 20, 6, 0.4);
+  ellipseInk(ctx, x, y + 3, 13, 4, '#3b1f17', 1.6);
+  rectInk(ctx, x - 4, y - 8, 8, 12, '#5b2f22', 1, 1.8);
+  // The sloped desk.
+  polyInk(
+    ctx,
+    [
+      [x - 20, y - 8],
+      [x + 20, y - 8],
+      [x + 15, y - 24],
+      [x - 15, y - 24],
+    ],
+    '#7a4330',
+    2,
+  );
+  // The open book.
+  polyInk(
+    ctx,
+    [
+      [x - 15, y - 10],
+      [x - 1, y - 11],
+      [x - 1, y - 22],
+      [x - 13, y - 22],
+    ],
+    '#f5ead2',
+    1.4,
+  );
+  polyInk(
+    ctx,
+    [
+      [x + 1, y - 11],
+      [x + 15, y - 10],
+      [x + 13, y - 22],
+      [x + 1, y - 22],
+    ],
+    '#e8d7b2',
+    1.4,
+  );
+  ctx.strokeStyle = 'rgba(43,29,20,0.55)';
+  ctx.lineWidth = 0.8;
+  for (let i = 0; i < 4; i += 1) {
+    const ly = y - 20 + i * 2.6;
+    ctx.beginPath();
+    ctx.moveTo(x - 12, ly);
+    ctx.lineTo(x - 3, ly);
+    ctx.moveTo(x + 3, ly);
+    ctx.lineTo(x + 12, ly);
+    ctx.stroke();
+  }
+  // Two candles on either side.
+  for (const dx of [-22, 22]) {
+    contactShadow(ctx, x + dx, y - 1, 5, 2, 0.35);
+    rectInk(ctx, x + dx - 4, y - 5, 8, 3, BRASS, 1, 1.2);
+    drawCandleStick(ctx, x + dx, y - 5, 9);
+  }
+}
