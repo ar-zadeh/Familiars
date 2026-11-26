@@ -19,13 +19,15 @@ export type SessionState =
   | 'editing'
   | 'running-command'
   | 'waiting-approval'
+  /** The agent asked a question and waits for the user's answer. It keeps its slot (status.ts). */
+  | 'waiting-answer'
   | 'error-recovery'
   | 'done'
   | 'in-review'
   | 'celebrating'
   | 'departing';
 
-export type RoomStatus = 'approval' | 'ready' | 'error' | 'working' | 'summoning' | 'idle';
+export type RoomStatus = 'approval' | 'question' | 'ready' | 'error' | 'working' | 'summoning' | 'idle';
 
 export type Theme = 'docs' | 'tests' | 'frontend' | 'backend' | 'general';
 
@@ -37,6 +39,49 @@ export type NoteState = 'queued' | 'started' | 'signed-off';
 export type Engine = 'kiro-cli' | 'demo';
 
 export type NoteMode = 'default' | 'spec';
+
+/** What a spec-driven note answers to Kiro's opening questions. 'ask' shows them as cards. */
+export type SpecType = 'ask' | 'feature' | 'bugfix' | 'quick';
+
+/** Where a spec run is. The three phase documents, then the build, then the end. */
+export type SpecPhase = SpecFileKind | 'building' | 'done' | 'stopped';
+
+export interface QuestionOption {
+  title: string;
+  description?: string;
+  recommended?: boolean;
+}
+
+/** A plain question, a spec phase gate, or a hooked chat that waits in Kiro's own chat. */
+export type QuestionKind = 'question' | 'gate' | 'chat';
+
+/** The question a session waits on. Only the head of the session's queue is in the snapshot. */
+export interface SessionQuestion {
+  /** 'q-<n>', made by the core. */
+  id: string;
+  kind: QuestionKind;
+  /** Markdown, at most 2000 characters. */
+  text: string;
+  /** At most 8, in the order Kiro gave them. A gate keeps Kiro's options, but the webview shows gate buttons. */
+  options: QuestionOption[];
+  /** Markdown: the last 4000 characters of the agent's text before the question. */
+  context: string;
+  /** Gates only. */
+  phase?: SpecFileKind;
+  /** True for a question found in the final text. "Not a question" is offered. */
+  plain: boolean;
+  /** Questions waiting behind this one. */
+  queued: number;
+  at: number;
+}
+
+export interface SpecFlow {
+  specType: SpecType;
+  /** The feature name from the latest phase checkpoint. */
+  spec?: string;
+  /** Unset until the first checkpoint. */
+  phase?: SpecPhase;
+}
 
 export type Ambience = 'off' | 'hearth' | 'rain';
 
@@ -89,6 +134,8 @@ export interface Note {
   handoffFrom?: string;
   /** Set on a note made from a reviewer's findings, when the builder was already gone: the two sessions it follows up. */
   fixOf?: { reviewer: string; builder: string };
+  /** For a spec-driven note: what to answer to Kiro's opening questions. Unset means 'ask'. */
+  specType?: SpecType;
   /** The spec task this note came from, so sign-off can tick it. Set by the Book or the Task Board. */
   specTask?: { spec: string; lineIndex: number; title: string };
   /** The to-do item this note came from, so a real, successful sign-off ticks it on the user's list. */
@@ -125,6 +172,10 @@ export interface Session {
   /** Context window used, 0 to 100. Set only by a real kiro-cli run. */
   contextPercent?: number;
   pendingApproval?: PendingApproval;
+  /** The question the agent waits on. Set while the state is waiting-answer. */
+  question?: SessionQuestion;
+  /** Set on a spec-driven run: its spec type, spec name and phase. */
+  specFlow?: SpecFlow;
   /** The files this session changed. Set when it finishes, and cleared when a new turn starts. */
   review?: ReviewInfo;
   /** True once a reviewer was called for this builder. A builder gets one. */
@@ -251,7 +302,7 @@ export interface Config {
   defaultModel: string;
 }
 
-export type NotificationKind = 'done' | 'error' | 'approval';
+export type NotificationKind = 'done' | 'error' | 'approval' | 'question';
 
 /** A calling card: an agent finished, hit a snag or needs an answer. */
 export interface Notification {
@@ -265,6 +316,8 @@ export interface Notification {
   task: string;
   /** For approval cards, the command the agent wants to run. */
   action?: string;
+  /** For question cards: a plain question, a spec gate, or a hooked chat waiting in Kiro. */
+  ask?: QuestionKind;
   /** On a reviewer's done card: what it decided, and the builder it reviewed. */
   review?: { builderSessionId: string; builder: string; verdict: 'approve' | 'changes'; findings: number };
   /** Milliseconds since the epoch. */
@@ -346,6 +399,10 @@ export interface Snapshot {
   hooksConnected: boolean;
   /** Chats that work in a folder with no room. */
   roomOffers: RoomOffer[];
+  /** True when the host can focus the Kiro IDE chat. The preview cannot. */
+  canFocusChat: boolean;
+  /** True when hooks are connected but were installed before the question hooks existed. */
+  hooksStale: boolean;
   /**
    * True once the host has loaded the saved rooms, crews and preferences, and read the hook status.
    * The first snapshot of a session can be false. The welcome card waits for true before it decides to open.

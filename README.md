@@ -56,6 +56,14 @@ A crew is a named team of one to four crows, each with a role. You send the crew
 
 If `kiro-cli` isn't available, a crew runs as a demo with simulated members and shows a warning. The browser demo always runs crews this way.
 
+## Questions and spec gates
+
+Every familiar can ask you something and wait. When Kiro asks a question, the familiar stands up holding a small violet lantern with a "?", its room reads HAS A QUESTION, any open game freezes behind the curtain, the bell rings and a calling card shows the question with Kiro's options as buttons and a box for your own answer. Your answer goes straight to the agent, which sits back down and carries on. Stop always works, and an unanswered question keeps its seat and never times out.
+
+A spec-driven note goes phase by phase. Pick **Spec-driven** on the task board, then a **Spec type** (Ask me, Feature, Bugfix, Quick spec). With a type chosen, Kiro's two opening questions are answered for you. After the requirements, the design and the tasks the familiar stops at a gate: proceed, revise (a box for what to change), open the file, or open the spec in the Grimoire. At the tasks gate, **Run the required tasks** builds them one by one and ticks `tasks.md`; the dossier shows the phase strip (requirements, design, tasks, building).
+
+Launched agents talk to `kiro-cli acp` over stdio, because a one-shot `kiro-cli chat` run cannot be answered. Agents in default mode have no question tool and ask in plain text, so a final answer that ends in a clear question counts as one too. A chat of your own in Kiro IDE can only be answered in Kiro: Familiars shows "is waiting for you in Kiro chat" with a button that focuses it. Hooks installed before this feature need **Connect Kiro hooks** again to see those.
+
 ## Focus Ledger
 
 The Evening Focus Ledger, on the lectern in the atrium, counts the wait time you spent in the lounge and how fast you got back to code. It shows no streaks.

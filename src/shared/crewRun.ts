@@ -5,8 +5,9 @@
 
 import { buildCrewReport, handOffNote, memberPrompt, ROLE_INFO, runSummary, taskTitle } from './crew';
 import { demoDiffs } from './demoRunner';
+import { plainTextQuestion } from './questionText';
 import type { ToolKind } from './status';
-import type { Adapter, RunnerHandle, RunnerHooks } from './studioCore';
+import type { Adapter, RunnerHandle, RunnerHooks, RunnerQuestion } from './studioCore';
 import type { Crew, CrewMember, CrewStage, ModelInfo, Role, SessionState, StageStatus } from './types';
 
 export const STAGE_GAP_MS = 1600;
@@ -26,8 +27,10 @@ export interface MemberRunRequest {
   model: string;
   /** The effort level, or '' for the model's own default. */
   effort: string;
-  /** Set only for a follow-up. */
+  /** Set for a follow-up, and for the answer to a question: the Kiro session to load. */
   resumeId?: string;
+  /** True when the run goes on after a question: the baseline of the crew run is kept, not retaken. */
+  keepBaseline?: boolean;
   member: { name: string; role: Role; index: number; of: number };
   /** The demo launcher reads the risky words from it. */
   orders: string;
@@ -41,7 +44,9 @@ export interface MemberRunHooks {
   /** The stream's session config: the model in use and the models it lists. */
   model?(report: { current: string; models: ModelInfo[] }): void;
   /** Demo runs only; real runs use the hook bridge. */
-  askApproval(command: string): void;
+  askApproval(command: string, action?: string): void;
+  /** The member asks the user something and waits. */
+  ask?(question: RunnerQuestion): void;
   /** The Kiro session id the stream names, so the core can match a hook request to this run. */
   kiroSession?(kiroSessionId: string): void;
   finished(result: { finalText: string; kiroSessionId?: string }): void;
@@ -50,8 +55,13 @@ export interface MemberRunHooks {
 
 export interface MemberRunHandle {
   answer?(allow: boolean): void;
+  /** Delivers the user's answer to a question the member asked. */
+  answerQuestion?(id: string, text: string): void;
   cancel(): void;
 }
+
+/** How a member run was started: in turn, to carry on after an answer, or to follow up a finished crew. */
+type MemberMode = 'normal' | 'answer' | 'followup';
 
 export type MemberLauncher = (req: MemberRunRequest, hooks: MemberRunHooks) => MemberRunHandle;
 
@@ -105,6 +115,8 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
   let running = false;
   let lastKiroId: string | undefined;
   let member: MemberRunHandle | undefined;
+  /** Set while a member's final text asked something, so the hand-off waits for the answer. */
+  let paused: { index: number } | undefined;
   let generation = 0;
   const cancelTimers = new Set<() => void>();
 
@@ -127,7 +139,7 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
 
   const activityLine = (i: number): string => `${crew.members[i].name}: ${ROLE_INFO[crew.members[i].role].working}`;
 
-  const requestFor = (i: number, extra?: { resumeId: string; prompt: string }): MemberRunRequest => {
+  const requestFor = (i: number, extra?: { resumeId: string; prompt: string; keepBaseline?: boolean }): MemberRunRequest => {
     const m = crew.members[i];
     const { model, effort } = args.resolveMember(m);
     return {
@@ -140,6 +152,7 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
       model,
       effort,
       ...(extra ? { resumeId: extra.resumeId } : {}),
+      ...(extra?.keepBaseline === true ? { keepBaseline: true } : {}),
       member: { name: m.name, role: m.role, index: i, of: n },
       orders,
     };
@@ -165,7 +178,7 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
     hooks.finish(runSummary(stages(), crew.name));
   };
 
-  const memberHooks = (i: number, gen: number, followUp: boolean): MemberRunHooks => {
+  const memberHooks = (i: number, gen: number, mode: MemberMode): MemberRunHooks => {
     let settled = false;
     let lastLine = '';
     const live = (): boolean => gen === generation && !ended;
@@ -193,8 +206,11 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
         hooks.stageModel(i, report.current);
         hooks.model?.(report);
       },
-      askApproval(command) {
-        if (live()) hooks.askApproval(command);
+      askApproval(command, action) {
+        if (live()) hooks.askApproval(command, action);
+      },
+      ask(question) {
+        if (live()) hooks.ask?.(question);
       },
       kiroSession(kiroSessionId) {
         hooks.kiroSession?.(kiroSessionId);
@@ -205,16 +221,24 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
         running = false;
         member = undefined;
         if (result.kiroSessionId) lastKiroId = result.kiroSessionId;
+        // A member whose last words are a question waits for the answer. The hand-off comes after it.
+        const asked = args.demo ? undefined : plainTextQuestion(result.finalText);
+        if (asked !== undefined && lastKiroId !== undefined) {
+          paused = { index: i };
+          running = true;
+          hooks.ask?.({ id: 'plain', source: 'plain-text', text: asked.question, context: asked.before, options: [] });
+          return;
+        }
         const note = handOffNote(result.finalText);
         notes[i] = note;
         setStage(i, 'done', note);
-        if (i < n - 1 && !followUp) {
+        if (i < n - 1 && mode !== 'followup') {
           hooks.setState('thinking', `${crew.members[i].name} hands the note to ${crew.members[i + 1].name}`);
           after(STAGE_GAP_MS, () => {
             if (!ended) startMember(i + 1);
           });
         } else {
-          completeRun(followUp);
+          completeRun(mode === 'followup');
         }
       },
       failed(message) {
@@ -227,18 +251,18 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
     };
   };
 
-  function startMember(i: number, extra?: { resumeId: string; prompt: string }): void {
+  function startMember(i: number, extra?: { resumeId: string; prompt: string; keepBaseline?: boolean }, mode?: MemberMode): void {
     index = i;
     running = true;
     generation += 1;
     hooks.current(i);
     setStage(i, 'working');
     hooks.setState('thinking', activityLine(i));
-    hooks.log(`${crew.members[i].name} (${crew.members[i].role}) starts.`);
+    hooks.log(mode === 'answer' ? `${crew.members[i].name} carries on.` : `${crew.members[i].name} (${crew.members[i].role}) starts.`);
     try {
       const request = requestFor(i, extra);
       hooks.stageModel(i, args.demo ? '' : request.model);
-      member = launch(request, memberHooks(i, generation, extra !== undefined));
+      member = launch(request, memberHooks(i, generation, mode ?? (extra !== undefined ? 'followup' : 'normal')));
     } catch (error) {
       hooks.log(error instanceof Error ? error.message : String(error));
       snag(i);
@@ -276,10 +300,23 @@ export function startCrewRun(args: CrewRunArgs): RunnerHandle {
     answer(allow) {
       member?.answer?.(allow);
     },
+    answerQuestion(id, text) {
+      if (paused !== undefined && id === 'plain') {
+        if (lastKiroId === undefined) {
+          args.refuse('The crew has no session to resume yet.');
+        }
+        const at = paused.index;
+        paused = undefined;
+        startMember(at, { resumeId: lastKiroId as string, prompt: text, keepBaseline: true }, 'answer');
+        return;
+      }
+      member?.answerQuestion?.(id, text);
+    },
     cancel() {
       if (ended) return;
       ended = true;
       running = false;
+      paused = undefined;
       for (const cancel of cancelTimers) cancel();
       cancelTimers.clear();
       member?.cancel();

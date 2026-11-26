@@ -29,6 +29,9 @@ import { findRuntime, isFresh, isRecord, readJson } from '../shared/runtimeLooku
 const SAFETY_MS = 2500;
 const COMMAND_MAX = 200;
 const PROMPT_MAX = 240;
+const ASK_QUESTION_MAX = 400;
+const ASK_OPTIONS_MAX = 8;
+const ASK_OPTION_MAX = 80;
 /** Files over this size are indexed but not copied. */
 const BASELINE_MAX_BYTES = 1048576;
 const SID_MAX = 80;
@@ -94,6 +97,19 @@ function handle(text: string, safety: ReturnType<typeof setTimeout>): void {
   const toolInput: Record_ = isRecord(payload.tool_input) ? payload.tool_input : {};
   const cat = process.argv[2] ?? '';
   const paths = targetPaths(toolInput, cwd, root);
+  // The ask category: a user_input call. The question and its option titles tell the studio that
+  // this chat waits in Kiro's own chat. Nothing is printed, so Kiro asks as it always did.
+  const asked =
+    cat === 'ask'
+      ? {
+          q: clip(textOf(toolInput.question), ASK_QUESTION_MAX),
+          opts: (Array.isArray(toolInput.options) ? toolInput.options : [])
+            .map((option: unknown) => (typeof option === 'string' ? option : isRecord(option) ? textOf(option.title) : ''))
+            .filter((title: string) => title !== '')
+            .slice(0, ASK_OPTIONS_MAX)
+            .map((title: string) => clip(title, ASK_OPTION_MAX)),
+        }
+      : {};
   const line: HookLine = {
     v: 1,
     t: Date.now(),
@@ -107,6 +123,7 @@ function handle(text: string, safety: ReturnType<typeof setTimeout>): void {
     tool: textOf(payload.tool_name),
     cmd: clip(textOf(toolInput.command), COMMAND_MAX),
     prompt: clip(textOf(payload.prompt), PROMPT_MAX),
+    ...asked,
   };
 
   // Only a fresh heartbeat reaches this point, so the folder is created only for a running studio.

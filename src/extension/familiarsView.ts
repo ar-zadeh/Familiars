@@ -8,6 +8,7 @@ import type { RoomStatus, Snapshot } from '../shared/types';
 /** Theme colours that stand for the lantern colours. A tree icon can only use theme colours. */
 const STATUS_THEME_COLOUR: Record<RoomStatus, string> = {
   approval: 'charts.red',
+  question: 'charts.purple',
   ready: 'charts.green',
   error: 'errorForeground',
   working: 'charts.orange',

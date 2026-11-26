@@ -1224,10 +1224,14 @@ export class World {
       }
 
       const carry = actorCarry(actor);
-      if (carry === 'lantern-green' || carry === 'lantern-rose') {
+      if (carry === 'lantern-green' || carry === 'lantern-rose' || carry === 'lantern-violet') {
         const hand = actor.facing === 'south' ? 9 : actor.facing === 'north' ? -9 : actor.facing === 'east' ? 6.5 : -6.5;
         if (carry === 'lantern-green') {
           pool.add(x + hand, y - 6, 95, '#86e3b4', 0.95 * fade, 0.7);
+        } else if (carry === 'lantern-violet') {
+          // Smaller than the green and rose pools, and slower: a question can wait.
+          const pulse = still ? 0.85 : 0.8 + 0.2 * Math.sin(clock * 2.4);
+          pool.add(x + hand, y - 6, 78, '#b9aaff', pulse * fade, 0.7);
         } else {
           const pulse = still ? 0.85 : 0.75 + 0.25 * Math.sin(clock * 4);
           pool.add(x + hand, y - 6, 90, '#ff8da2', pulse * fade, 0.7);
@@ -1298,9 +1302,14 @@ export class World {
 
     const state = this.figureState(actor);
     const carry = state.carry;
-    if (carry === 'lantern-green' || carry === 'lantern-rose') {
-      const pulse = carry === 'lantern-rose' && !this.reduced ? 0.75 + 0.25 * Math.sin(actor.clock * 4) : 0.9;
-      drawGlow(ctx, 9, -9, 20, carry === 'lantern-green' ? '#86e3b4' : '#ff8da2', 0.5 * pulse);
+    if (carry === 'lantern-green' || carry === 'lantern-rose' || carry === 'lantern-violet') {
+      const pulse =
+        carry === 'lantern-rose' && !this.reduced
+          ? 0.75 + 0.25 * Math.sin(actor.clock * 4)
+          : carry === 'lantern-violet' && !this.reduced
+            ? 0.8 + 0.2 * Math.sin(actor.clock * 2.4)
+            : 0.9;
+      drawGlow(ctx, 9, -9, 20, carry === 'lantern-green' ? '#86e3b4' : carry === 'lantern-violet' ? '#b9aaff' : '#ff8da2', 0.5 * pulse);
     }
     if (state.pose === 'slump') {
       drawGlow(ctx, 0, -14, 22, '#e5533d', 0.3 + (this.reduced ? 0 : 0.1 * Math.sin(actor.clock * 5)));

@@ -127,6 +127,7 @@ export function RoomMenu({ snapshot, onNewRoomFolder, onCrews, onWelcome }: Room
                 }}
               >
                 Connect Kiro hooks
+                {snapshot.hooksStale ? <span className="menu-hint"> &middot; reconnect to see chat questions</span> : null}
               </button>
               <button
                 type="button"

@@ -17,6 +17,8 @@ import { effortOptions, sessionModelLine } from '../../shared/models';
 import type { ModelInfo } from '../../shared/types';
 import { CrowBadge } from './crowGlyph';
 import { Markdown } from './Markdown';
+import { PhaseStrip } from './PhaseStrip';
+import { QuestionPanel } from './QuestionPanel';
 import { clipAtWord } from '../../shared/markdown';
 import type { Finding } from '../../shared/verdict';
 import type { ChangedFile } from '../../shared/review';
@@ -38,9 +40,11 @@ interface DossierProps {
   snapshot: Snapshot;
   sessionId: string;
   onClose: () => void;
+  /** Opens the Grimoire, on the spec when one is named. */
+  onOpenSpec: (spec?: string) => void;
 }
 
-export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
+export function Dossier({ snapshot, sessionId, onClose, onOpenSpec }: DossierProps) {
   const session = snapshot.sessions.find((candidate) => candidate.id === sessionId);
   const [undoArmed, setUndoArmed] = useState(false);
   // The findings that are ticked, by index. null means all of them, which is the starting point of each report.
@@ -140,10 +144,42 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
       </header>
 
       <div className="dossier-body">
+        {session.question !== undefined ? (
+          <section className="dossier-section dossier-question">
+            <h3 className="section-label">
+              {session.question.kind === 'chat' ? 'Waiting in Kiro chat' : session.question.kind === 'gate' ? 'Your go-ahead' : 'A question'}
+            </h3>
+            <div className="question-text">
+              <Markdown text={session.question.text} />
+            </div>
+            <QuestionPanel session={session} snapshot={snapshot} variant="dossier" onOpenSpec={onOpenSpec} />
+            {session.question.context !== '' ? (
+              <>
+                <h3 className="section-label">The agent&rsquo;s words before it</h3>
+                <div className="report-box" tabIndex={0} aria-label="What the agent said before it asked">
+                  <Markdown text={session.question.context} />
+                </div>
+              </>
+            ) : null}
+          </section>
+        ) : null}
+
+        {session.specFlow !== undefined ? (
+          <section className="dossier-section">
+            <h3 className="section-label">The spec{session.specFlow.spec !== undefined ? ` \u00b7 ${session.specFlow.spec}` : ''}</h3>
+            <PhaseStrip session={session} />
+          </section>
+        ) : null}
+
         {crew ? (
           <section className="dossier-section">
             <h3 className="section-label">The crew</h3>
-            <StageLine stages={crew.stages} models={snapshot.models} demo={session.runner === 'demo'} />
+            <StageLine
+              stages={crew.stages}
+              models={snapshot.models}
+              demo={session.runner === 'demo'}
+              asking={session.state === 'waiting-answer' ? crew.current : undefined}
+            />
           </section>
         ) : null}
 
@@ -375,7 +411,7 @@ export function Dossier({ snapshot, sessionId, onClose }: DossierProps) {
           </div>
         ) : null}
 
-        <FollowUp session={session} models={snapshot.models} />
+        {session.question === undefined ? <FollowUp session={session} models={snapshot.models} /> : null}
         {!working ? (
           <div className="dossier-buttons dossier-buttons-wrap">
             {errored ? (

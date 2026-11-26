@@ -223,6 +223,17 @@ function createPreviewAdapter(target: Window): Adapter {
       // file lives in memory, so the Pages demo ticks too.
       sample.tasks = text;
     },
+    // A demo spec run writes its fake requirements, design and tasks here. They show in the Grimoire.
+    writeDemoSpecFile(folder: string, file: SpecFileKind, text: string): void {
+      let entry = specs.find((spec) => spec.folder === folder);
+      if (entry === undefined) {
+        entry = { folder, isBugfix: false, configText: '{ "specType": "feature", "workflowType": "requirements-first" }' };
+        specs.push(entry);
+      }
+      entry[file] = text;
+      // The Grimoire lists the specs by folder name.
+      specs.sort((a, b) => a.folder.localeCompare(b.folder));
+    },
     // The sample tasks.md is in memory, so a demo run may tick it and people can see the check-off.
     tickDemoRuns: true,
     // A first visit starts with a short sample to-do list, so people can see it work.

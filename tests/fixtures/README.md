@@ -47,3 +47,15 @@ All are `{trigger, category, userPromptEnv, payload}`, a wrapper written by `log
 Every payload has `session_id`, `hook_event_name` and `cwd` (the workspace root, absolute).
 
 PreTaskExec and PostTaskExec never fired, because a plain chat prompt isn't a spec task run. No payload for them was recorded.
+
+## Questions and spec gates (kiro-cli 3.6.1, 2026-11-25)
+
+Recorded with `claude-haiku-5.5` in a throwaway folder, prompt `create a spec named tiny-greet for a node script that prints hello <name>`, `--mode spec`. Scrubbed as above (`<workspace>`, `<home>`, `<owner>`, `<repo>`, `<provider>`); web-search lines are dropped.
+
+| File | What it is |
+|---|---|
+| `kiro-cli/stream-spec-questions.jsonl` | The non-interactive stream-json run. Two `user_input` questions are asked and cancelled (`pending_interaction`, then `interaction_resolved` with `outcome: "cancelled"`), and the run ends with the question in `finalText` and no spec file. |
+| `kiro-cli/acp-spec.jsonl` | The same prompt over `kiro-cli acp`, as `{"dir": "<<" or ">>", "msg": <JSON-RPC message>}` per line. Long strings are cut at 240 characters, `_kiro/*` housekeeping, thought chunks, context usage and the capability list are dropped. Holds the two opening questions, the three phase gates (`_kiro/userInput`, with the client's `answered` replies), `_kiro/spec/phaseCheckpoint`, tool approvals (`session/request_permission`) and the prompt result. |
+| `kiro-hooks/PreToolUse-user_input.json` | The hook payload of a question: `tool_name: "user_input"`, `tool_input: {question, options, reason}`. |
+
+The probe that recorded the ACP run is `.kiro/skills/capture-kiro-fixtures/scripts/acp-probe.mjs`. Details are in `kiro-platform.md`.

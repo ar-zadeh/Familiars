@@ -2,8 +2,10 @@
 // Plain TypeScript: no vscode, no DOM, no node: imports.
 
 import type { CrewDraft } from './crew';
+import type { GateAction } from './specFlow';
+import type { SpecFileKind } from './specModel';
 import type { TodoStatus } from './todo';
-import type { Ambience, Engine, NoteMode, Slot, Snapshot } from './types';
+import type { Ambience, Engine, NoteMode, Slot, Snapshot, SpecType } from './types';
 
 /** Messages the webview sends to the host. The only way the webview asks for a change. */
 export type WebviewToHost =
@@ -31,6 +33,8 @@ export type WebviewToHost =
       overdrive?: boolean;
       engine?: Engine;
       mode?: NoteMode;
+      /** For a spec-driven note: what to answer to Kiro's opening questions. Left out, it is 'ask'. */
+      specType?: SpecType;
       persona?: string;
       review?: boolean;
       reviewer?: string;
@@ -51,6 +55,16 @@ export type WebviewToHost =
   | { type: 'note:signoff'; noteId: string }
   | { type: 'demo:add'; roomId: string }
   | { type: 'approval:answer'; sessionId: string; allow: boolean }
+  /** Answers the question a session waits on: an option title, or the text the user typed. */
+  | { type: 'question:answer'; sessionId: string; text: string }
+  /** A gate button of a spec run. text is the revision for 'revise'. */
+  | { type: 'gate:choose'; sessionId: string; action: GateAction; text?: string }
+  /** "Not a question": the agent's last paragraph was not a question for the user. */
+  | { type: 'question:not-a-question'; sessionId: string }
+  /** Opens requirements.md, design.md or tasks.md of the spec a run is working on. */
+  | { type: 'spec:open-file'; sessionId: string; file: SpecFileKind }
+  /** Focuses the Kiro IDE chat input. */
+  | { type: 'chat:focus' }
   | { type: 'notification:dismiss'; id: string }
   | { type: 'session:stop'; sessionId: string }
   | { type: 'session:signoff'; sessionId: string }
@@ -141,6 +155,11 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   'note:signoff': true,
   'demo:add': true,
   'approval:answer': true,
+  'question:answer': true,
+  'gate:choose': true,
+  'question:not-a-question': true,
+  'spec:open-file': true,
+  'chat:focus': true,
   'notification:dismiss': true,
   'session:stop': true,
   'session:signoff': true,

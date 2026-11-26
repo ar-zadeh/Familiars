@@ -421,7 +421,7 @@ function drawArms(ctx: Ctx, look: Character, s: FigureState, view: View, behind:
         arm(shoulderX, shoulderY, view === 'side' ? 1 : side * 5.6, -7.6);
         break;
       default: {
-        const lantern = s.carry === 'lantern-green' || s.carry === 'lantern-rose';
+        const lantern = s.carry === 'lantern-green' || s.carry === 'lantern-rose' || s.carry === 'lantern-violet';
         if (lantern && (side > 0 || view === 'side')) {
           arm(shoulderX, shoulderY, view === 'side' ? 6.5 : 9, -11.5);
         } else if (s.carry === 'note' && (side > 0 || view === 'side')) {
@@ -453,11 +453,27 @@ function drawCarry(ctx: Ctx, look: Character, s: FigureState, view: View): void 
     line(ctx, hx - 1, -11.8, hx + 1.4, -11.8, 'rgba(43,29,20,0.5)', 0.7);
     return;
   }
-  const glass = s.carry === 'lantern-green' ? '#86e3b4' : '#ff8da2';
+  const glass = s.carry === 'lantern-green' ? '#86e3b4' : s.carry === 'lantern-violet' ? '#b9aaff' : '#ff8da2';
   const sway = s.walking ? Math.sin(s.time * 9) * 0.8 : 0;
   line(ctx, hx, -11.5, hx + sway, -9.5, INK, 1.2);
   rectInk(ctx, hx - 3 + sway, -9.5, 6, 8, glass, 1.4, 1.4);
   line(ctx, hx - 3 + sway, -9.5, hx + 3 + sway, -9.5, INK, 1.6);
+  if (s.carry === 'lantern-violet') {
+    // A "?" in ink inside the glass: a hook, a stem and a dot. No text, so no font.
+    const cx = hx + sway;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 0.9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(cx, -7.1, 1.25, Math.PI, Math.PI * 2.5);
+    ctx.stroke();
+    line(ctx, cx, -5.85, cx, -5, INK, 0.9);
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(cx, -3.4, 0.55, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
   ctx.fillStyle = 'rgba(255,255,255,0.65)';
   ctx.fillRect(hx - 1.6 + sway, -7.8, 1.2, 3);
 }

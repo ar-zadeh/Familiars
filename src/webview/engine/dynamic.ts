@@ -225,7 +225,7 @@ export function drawRoomPlaque(ctx: Ctx, slot: Slot, name: string, status: RoomS
   const glass = STATUS_COLOURS[status];
   const lit = status !== 'idle';
   if (lit) {
-    const pulse = status === 'approval' ? 0.7 + 0.3 * Math.sin(t * 4) : 0.85;
+    const pulse = status === 'approval' ? 0.7 + 0.3 * Math.sin(t * 4) : status === 'question' ? 0.75 + 0.25 * Math.sin(t * 2.4) : 0.85;
     drawGlow(ctx, lx, y + 8, 14, glass, 0.55 * pulse);
   }
   line(ctx, lx, y, lx, y + 2.5, INK, 1.2);
@@ -267,7 +267,7 @@ export function drawDoorLantern(ctx: Ctx, slot: Slot, status: RoomStatus, t: num
   const p = doorLantern(slot);
   const glass = STATUS_COLOURS[status];
   if (status !== 'idle') {
-    const pulse = status === 'approval' ? 0.65 + 0.35 * Math.sin(t * 4) : 0.9;
+    const pulse = status === 'approval' ? 0.65 + 0.35 * Math.sin(t * 4) : status === 'question' ? 0.75 + 0.25 * Math.sin(t * 2.4) : 0.9;
     drawGlow(ctx, p.x, p.y, 24, glass, 0.5 * pulse);
   }
   line(ctx, p.x, p.y - 8, p.x, p.y - 4, INK, 1.4);

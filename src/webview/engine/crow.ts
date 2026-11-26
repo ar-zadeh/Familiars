@@ -6,7 +6,7 @@ import { drawGlow } from './dynamic';
 import { BRASS, INK, PARCHMENT_BOTTOM, PARCHMENT_TOP, type Ctx } from './primitives';
 
 export type CrowPose = 'idle' | 'peck' | 'read' | 'pull' | 'write' | 'caw' | 'fly' | 'note' | 'lantern';
-export type CrowCarry = 'none' | 'note' | 'lantern-green' | 'lantern-rose' | 'lantern-ember';
+export type CrowCarry = 'none' | 'note' | 'lantern-green' | 'lantern-rose' | 'lantern-violet' | 'lantern-ember';
 
 export interface CrowLook {
   collar: string; // the Role colour
@@ -35,6 +35,7 @@ const TAU = Math.PI * 2;
 const LANTERN_GLASS: Record<Exclude<CrowCarry, 'none' | 'note'>, string> = {
   'lantern-green': '#86e3b4',
   'lantern-rose': '#ff8da2',
+  'lantern-violet': '#b9aaff',
   'lantern-ember': '#e5533d',
 };
 

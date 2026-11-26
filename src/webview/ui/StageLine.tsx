@@ -20,18 +20,35 @@ const STATUS_TEXT: Record<StageStatus, string> = {
   skipped: 'skipped',
 };
 
-export function StageLine({ stages, models, demo }: { stages: readonly CrewStage[]; models?: readonly ModelInfo[]; demo?: boolean }) {
+export function StageLine({
+  stages,
+  models,
+  demo,
+  asking,
+}: {
+  stages: readonly CrewStage[];
+  models?: readonly ModelInfo[];
+  demo?: boolean;
+  /** The index of the stage that waits for the user's answer. Its chip carries a violet "?". */
+  asking?: number;
+}) {
   return (
     <ol className="stage-line" aria-label="Crew stages">
       {stages.map((stage, i) => {
         const info = roleInfo(stage.role);
-        const base = `${stage.name}, ${info.label}: ${STATUS_TEXT[stage.status] ?? stage.status}`;
+        const isAsking = asking === i;
+        const base = `${stage.name}, ${info.label}: ${isAsking ? 'has a question' : (STATUS_TEXT[stage.status] ?? stage.status)}`;
         const text = models === undefined ? base : `${base}. Model: ${stageModelText(models, stage.model, demo === true)}`;
         return (
-          <li key={`${i}-${stage.name}`} className={`stage-chip stage-chip--${stage.status}`} title={text} aria-label={text}>
+          <li
+            key={`${i}-${stage.name}`}
+            className={`stage-chip stage-chip--${stage.status}${isAsking ? ' stage-chip--asking' : ''}`}
+            title={text}
+            aria-label={text}
+          >
             <span className="stage-chip__dot" style={{ background: info.colour }} aria-hidden="true" />
             <span className="stage-chip__mark" aria-hidden="true">
-              {MARKS[stage.status] ?? ''}
+              {isAsking ? '?' : (MARKS[stage.status] ?? '')}
             </span>
             <span className="stage-chip__name">{stage.name}</span>
           </li>

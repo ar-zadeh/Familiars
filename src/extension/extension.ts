@@ -58,7 +58,8 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       announced.add(card.id);
       // The calling card is already in front of the user when the panel is the active editor.
-      if (card.kind !== 'done' || isPanelActive()) {
+      // A finished agent and a question both wait for the user. An approval has its own toast.
+      if ((card.kind !== 'done' && card.kind !== 'question') || isPanelActive()) {
         continue;
       }
       const room = snapshot.rooms.find((candidate) => candidate.id === card.roomId);

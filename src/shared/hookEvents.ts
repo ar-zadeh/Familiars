@@ -24,6 +24,10 @@ export interface HookLine {
   cmd: string;
   /** payload.prompt, whitespace collapsed, cut to 240 characters */
   prompt: string;
+  /** For the ask category: the question text of a user_input call, cut to 400 characters. */
+  q?: string;
+  /** For the ask category: the option titles of a user_input call, at most 8, each cut to 80 characters. */
+  opts?: string[];
 }
 
 /** A PermissionRequest that the bridge recorded and is waiting to answer. */
@@ -88,7 +92,7 @@ export function parseEventLine(line: string): BridgeEvent | undefined {
   if (typeof t !== 'number' || typeof sid !== 'string' || sid === '') return undefined;
 
   if (ev === 'hook') {
-    const { trg, cat, own, paths, tool, cmd, prompt, root } = value;
+    const { trg, cat, own, paths, tool, cmd, prompt, root, q, opts } = value;
     if (
       typeof trg !== 'string' ||
       typeof cat !== 'string' ||
@@ -101,9 +105,14 @@ export function parseEventLine(line: string): BridgeEvent | undefined {
     ) {
       return undefined;
     }
-    return root === undefined
-      ? { v: 1, t, ev, trg, cat, sid, own, paths, tool, cmd, prompt }
-      : { v: 1, t, ev, trg, cat, sid, own, paths, root, tool, cmd, prompt };
+    const line: HookLine =
+      root === undefined
+        ? { v: 1, t, ev, trg, cat, sid, own, paths, tool, cmd, prompt }
+        : { v: 1, t, ev, trg, cat, sid, own, paths, root, tool, cmd, prompt };
+    // A question field of the wrong type is dropped, and the line still counts.
+    if (typeof q === 'string') line.q = q;
+    if (isStringArray(opts)) line.opts = opts;
+    return line;
   }
 
   if (ev === 'approval_needed') {

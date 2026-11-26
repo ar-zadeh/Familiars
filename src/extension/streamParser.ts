@@ -5,7 +5,8 @@
 import { clipAtWord, stripMarkdown } from '../shared/markdown';
 import { classifyTool } from '../shared/status';
 import type { ToolKind } from '../shared/status';
-import type { ModelInfo } from '../shared/types';
+import type { SpecFileKind } from '../shared/specModel';
+import type { ModelInfo, QuestionOption } from '../shared/types';
 
 // The status line moved to shared/status.ts. Re-exported so existing imports keep working.
 export { toolStatusLine } from '../shared/status';
@@ -29,8 +30,38 @@ export type StreamEvent =
       files: string[];
       command?: string;
     }
-  /** A piece of the agent's answer. */
-  | { type: 'text'; text: string }
+  /** A piece of the agent's answer. messageId is the id Kiro gives all chunks of one message. */
+  | { type: 'text'; text: string; messageId?: string }
+  /**
+   * The agent asks the user something and waits (ACP only). `id` is the JSON-RPC request id, as a
+   * string. A 'permission-fallback' question came as a permission request, so each option has an id.
+   */
+  | {
+      type: 'question';
+      id: string;
+      toolCallId: string;
+      askId?: string;
+      text: string;
+      options: Array<QuestionOption & { optionId?: string }>;
+      source: 'user-input' | 'permission-fallback';
+    }
+  /** The agent asks to use a tool (ACP only). */
+  | { type: 'permission'; id: string; toolCallId: string; toolId: string; capability: string; resource: string; title: string }
+  /** A spec phase document was written or revised. `path` is absolute, as Kiro sent it. */
+  | { type: 'spec-checkpoint'; spec: string; phase: SpecFileKind; path: string }
+  /**
+   * What stream-json shows of a question: it opens and is cancelled at once. Informational: the
+   * ACP request is the source of truth, so a runner ignores it.
+   */
+  | {
+      type: 'interaction';
+      stage: 'pending' | 'resolved';
+      interactionType: string;
+      toolCallId: string;
+      question?: string;
+      options?: string[];
+      outcome?: string;
+    }
   /** The agent is reasoning. The text is not kept. */
   | { type: 'thought' }
   /** Context window use, 0 to 100. */
@@ -43,6 +74,8 @@ export type StreamEvent =
 export interface StreamParser {
   /** Parses one line of stdout. A line that is not a JSON object, or is not understood, gives []. */
   parse(line: string): StreamEvent[];
+  /** Parses one JSON-RPC message from `kiro-cli acp`. Anything else, and any unknown method, gives []. */
+  parseRpc(message: unknown): StreamEvent[];
 }
 
 type Json = Record<string, unknown>;
@@ -144,6 +177,8 @@ interface KnownTool {
  */
 export function createStreamParser(): StreamParser {
   const tools = new Map<string, KnownTool>();
+  /** Tool calls that are questions. The question arrives as a request, so these give no tool event. */
+  const questionTools = new Set<string>();
   let sessionSeen = false;
 
   const sessionEvent = (id: unknown): StreamEvent[] => {
@@ -158,6 +193,13 @@ export function createStreamParser(): StreamParser {
   const toolEvent = (update: Json, isCall: boolean): StreamEvent[] => {
     const id = str(update.toolCallId);
     if (!id) {
+      return [];
+    }
+    const kiroMeta = isObject(update._meta) && isObject(update._meta.kiro) ? update._meta.kiro : undefined;
+    if (kiroMeta?.toolId === 'user_input') {
+      questionTools.add(id);
+    }
+    if (questionTools.has(id)) {
       return [];
     }
     const known = tools.get(id);
@@ -206,7 +248,12 @@ export function createStreamParser(): StreamParser {
       case 'agent_message_chunk': {
         const content = update.content;
         const text = isObject(content) ? str(content.text) : undefined;
-        return text ? [...events, { type: 'text', text }] : events;
+        if (!text) {
+          return events;
+        }
+        const meta = isObject(update._meta) && isObject(update._meta.kiro) ? update._meta.kiro : undefined;
+        const messageId = str(meta?.replayId);
+        return [...events, messageId === undefined ? { type: 'text', text } : { type: 'text', text, messageId }];
       }
       case 'agent_thought_chunk':
         return [...events, { type: 'thought' }];
@@ -220,6 +267,34 @@ export function createStreamParser(): StreamParser {
         if (kiro?.kind === 'context_usage' && typeof kiro.usagePercentage === 'number' && Number.isFinite(kiro.usagePercentage)) {
           return [...events, { type: 'context', percent: Math.min(100, Math.max(0, kiro.usagePercentage)) }];
         }
+        if (kiro?.kind === 'pending_interaction' && isObject(kiro.pendingInteraction)) {
+          const pending = kiro.pendingInteraction;
+          const names = Array.isArray(pending.options)
+            ? pending.options.flatMap((option) => (isObject(option) && str(option.name) ? [str(option.name) as string] : []))
+            : [];
+          const event: StreamEvent = {
+            type: 'interaction',
+            stage: 'pending',
+            interactionType: str(pending.interactionType) ?? '',
+            toolCallId: str(pending.toolCallId) ?? '',
+            question: str(pending.question),
+            options: names,
+          };
+          return [...events, event];
+        }
+        if (kiro?.kind === 'interaction_resolved' && isObject(kiro.interactionResolved)) {
+          const resolved = kiro.interactionResolved;
+          return [
+            ...events,
+            {
+              type: 'interaction',
+              stage: 'resolved',
+              interactionType: '',
+              toolCallId: str(resolved.toolCallId) ?? '',
+              outcome: str(resolved.outcome),
+            },
+          ];
+        }
         return events;
       }
       default:
@@ -227,7 +302,106 @@ export function createStreamParser(): StreamParser {
     }
   };
 
+  /** A request or notification of `kiro-cli acp`. Responses and unknown methods give nothing. */
+  const rpc = (message: unknown): StreamEvent[] => {
+    if (!isObject(message) || typeof message.method !== 'string' || !isObject(message.params)) {
+      return [];
+    }
+    const params = message.params;
+    const requestId = typeof message.id === 'number' || typeof message.id === 'string' ? String(message.id) : undefined;
+    switch (message.method) {
+      case 'session/update':
+        return sessionUpdate(params);
+      case '_kiro/userInput': {
+        const question = str(params.question);
+        if (requestId === undefined || question === undefined) {
+          return [];
+        }
+        const meta = isObject(params._meta) && isObject(params._meta.kiro) ? params._meta.kiro : undefined;
+        const options: QuestionOption[] = [];
+        for (const raw of Array.isArray(params.options) ? params.options : []) {
+          const title = isObject(raw) ? str(raw.title) : undefined;
+          if (!isObject(raw) || !title) {
+            continue;
+          }
+          const option: QuestionOption = { title };
+          const description = str(raw.description);
+          if (description) {
+            option.description = description;
+          }
+          if (raw.recommended === true) {
+            option.recommended = true;
+          }
+          options.push(option);
+        }
+        const event: StreamEvent = {
+          type: 'question',
+          id: requestId,
+          toolCallId: str(params.toolCallId) ?? '',
+          text: question,
+          options,
+          source: 'user-input',
+        };
+        const askId = str(meta?.askId);
+        if (askId) {
+          event.askId = askId;
+        }
+        return [...sessionEvent(params.sessionId), event];
+      }
+      case 'session/request_permission': {
+        if (requestId === undefined) {
+          return [];
+        }
+        const meta = isObject(params._meta) && isObject(params._meta.kiro) ? params._meta.kiro : {};
+        const call = isObject(params.toolCall) ? params.toolCall : {};
+        const toolCallId = str(call.toolCallId) ?? '';
+        const title = str(call.title) ?? '';
+        const askKind = str(meta.askKind);
+        if (askKind === 'question' || askKind === 'requirements_question' || meta.toolId === 'user_input') {
+          const options: Array<QuestionOption & { optionId?: string }> = [];
+          for (const raw of Array.isArray(params.options) ? params.options : []) {
+            const name = isObject(raw) ? str(raw.name) : undefined;
+            if (isObject(raw) && name) {
+              options.push({ title: name, ...(str(raw.optionId) ? { optionId: str(raw.optionId) as string } : {}) });
+            }
+          }
+          const event: StreamEvent = { type: 'question', id: requestId, toolCallId, text: title, options, source: 'permission-fallback' };
+          const askId = str(meta.askId);
+          if (askId) {
+            event.askId = askId;
+          }
+          return [...sessionEvent(params.sessionId), event];
+        }
+        const consent = isObject(meta.consent) ? meta.consent : {};
+        return [
+          ...sessionEvent(params.sessionId),
+          {
+            type: 'permission',
+            id: requestId,
+            toolCallId,
+            toolId: str(meta.toolId) ?? '',
+            capability: str(consent.capability) ?? '',
+            resource: str(consent.resource) ?? '',
+            title,
+          },
+        ];
+      }
+      case '_kiro/spec/phaseCheckpoint': {
+        const phase = params.phase;
+        const spec = str(params.featureName);
+        const path = str(params.artifactPath);
+        if ((phase !== 'requirements' && phase !== 'design' && phase !== 'tasks') || !spec || !path) {
+          return [];
+        }
+        return [{ type: 'spec-checkpoint', spec, phase, path }];
+      }
+      default:
+        return [];
+    }
+  };
+
   return {
+    parseRpc: rpc,
     parse(line: string): StreamEvent[] {
       const text = line.trim();
       if (!text.startsWith('{')) {

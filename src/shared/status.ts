@@ -15,7 +15,11 @@ const NOT_STILL_WORKING: ReadonlySet<SessionState> = new Set<SessionState>([
   'error-recovery',
 ]);
 
-/** True while an agent session is still doing work. A run that failed has stopped, so it is not working. */
+/**
+ * True while an agent session is still doing work. 'waiting-answer' is not in the list above, so a
+ * familiar that waits for an answer still counts as working: it keeps its slot. Stop frees it.
+ * A run that failed has stopped, so it is not working.
+ */
 export function isStillWorking(state: SessionState): boolean {
   return !NOT_STILL_WORKING.has(state);
 }
@@ -23,6 +27,8 @@ export function isStillWorking(state: SessionState): boolean {
 /** Highest priority first. */
 export const ROOM_STATUS_PRIORITY: readonly RoomStatus[] = [
   'approval',
+  // A question needs the user as much as an approval does. A room with both shows the approval.
+  'question',
   'ready',
   'error',
   'working',
@@ -33,6 +39,7 @@ export const ROOM_STATUS_PRIORITY: readonly RoomStatus[] = [
 /** States with a fixed room status. Other still-working states map to working. */
 const FIXED_ROOM_STATUS: Partial<Record<SessionState, RoomStatus>> = {
   'waiting-approval': 'approval',
+  'waiting-answer': 'question',
   done: 'ready',
   'error-recovery': 'error',
   spawning: 'summoning',
@@ -59,6 +66,7 @@ export function roomStatus(sessions: readonly Session[]): RoomStatus {
 /** Lantern glass colours from art-direction.md (Status = light). */
 export const STATUS_COLOURS: Record<RoomStatus, string> = {
   approval: '#ff8da2',
+  question: '#b9aaff',
   ready: '#86e3b4',
   error: '#e5533d',
   working: '#f2a541',
@@ -71,6 +79,8 @@ export function plaqueText(status: RoomStatus, workingCount: number): string {
   switch (status) {
     case 'approval':
       return 'NEEDS YOUR NOD';
+    case 'question':
+      return 'HAS A QUESTION';
     case 'ready':
       return 'READY FOR REVIEW';
     case 'error':

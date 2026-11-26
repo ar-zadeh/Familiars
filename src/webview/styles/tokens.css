@@ -28,6 +28,7 @@
   --seal-done: radial-gradient(circle at 35% 30%, #6fcf9c 0%, #2f7a55 55%, #1d5038 100%);
   --seal-error: radial-gradient(circle at 35% 30%, #f0866c 0%, #b8402b 55%, #6e2217 100%);
   --seal-approval: radial-gradient(circle at 35% 30%, #ffa7b8 0%, #d4566f 55%, #7d2a3d 100%);
+  --seal-question: radial-gradient(circle at 35% 30%, #dcd4ff 0%, #8f7fe0 55%, #4b3f8f 100%);
   --top-bar-height: 56px;
   --drawer-width: 392px;
 }

@@ -495,6 +495,9 @@ function paintLightMap(
       if (s.kind === 'door-lantern' && status === 'approval') {
         intensity *= animate ? 0.65 + 0.35 * Math.sin(t * 4) : 0.85;
       }
+      if (s.kind === 'door-lantern' && status === 'question') {
+        intensity *= animate ? 0.75 + 0.25 * Math.sin(t * 2.4) : 0.85;
+      }
     }
     const seed = i + s.pos.x * 0.013;
     let radius = s.radius;

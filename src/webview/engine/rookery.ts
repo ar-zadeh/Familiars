@@ -97,6 +97,7 @@ const ROLE_POSE: Record<Role, CrowPose> = {
 const LANTERN_COLOURS: Record<Exclude<CrowCarry, 'none' | 'note'>, string> = {
   'lantern-green': '#86e3b4',
   'lantern-rose': '#ff8da2',
+  'lantern-violet': '#b9aaff',
   'lantern-ember': '#e5533d',
 };
 
@@ -157,7 +158,7 @@ export function pickFeatured(sessions: readonly Session[]): Session | null {
   let bestRank = 0;
   for (const s of sessions) {
     if (!s.crew) continue;
-    const rank = s.state === 'waiting-approval' ? 3 : isStillWorking(s.state) ? 2 : 1;
+    const rank = s.state === 'waiting-approval' || s.state === 'waiting-answer' ? 3 : isStillWorking(s.state) ? 2 : 1;
     if (best === null || rank > bestRank || (rank === bestRank && isNewer(s, best))) {
       best = s;
       bestRank = rank;
@@ -670,6 +671,7 @@ export class RookeryScene {
           place = 'table';
           pose = ROLE_POSE[a.role];
           if (s.state === 'waiting-approval') carry = 'lantern-rose';
+          else if (s.state === 'waiting-answer') carry = 'lantern-violet';
         }
     }
     a.gPlace = place;

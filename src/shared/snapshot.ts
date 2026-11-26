@@ -200,6 +200,8 @@ export function normaliseSnapshot(input: unknown): Snapshot {
     onboarding: { dismissed: flag(onboarding.dismissed, false), demoTried: flag(onboarding.demoTried, false) },
     hooksConnected: flag(r.hooksConnected, false),
     roomOffers: list(r.roomOffers),
+    canFocusChat: flag(r.canFocusChat, false),
+    hooksStale: flag(r.hooksStale, false),
     loaded: flag(r.loaded, false),
   };
   if (typeof r.version === 'string') snapshot.version = r.version;

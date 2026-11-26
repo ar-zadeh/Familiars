@@ -34,4 +34,5 @@ media/         activity.svg (the Activity Bar icon) and README.md; the extension
 - The Abyssal Garden dive (`src/webview/games/abyssal/`, `components/AbyssalGardenGame.tsx`, `shared/abyssal.ts`, `styles/abyssal.css`, `tests/abyssal-port.test.ts`) was imported from the author's earlier project, Kiro Manor. Don't refactor it. Credits are in THIRD_PARTY_NOTICES.md.
 - A new game is one entry in the game registry, which supplies its tab, shelf icon, atrium station and defaults.
 - A new message is added to protocol.ts and handled in studioCore.ts, so both hosts get it.
+- Questions and spec gates: `questionText.ts` (finding a question in a final answer) and `specFlow.ts` (gate recognition, gate answers, the phase strip) in `src/shared/`; `acpClient.ts` (JSON-RPC over `kiro-cli acp`) and `acpRun.ts` (one run: handshake, turns, questions, permissions) in `src/extension/`; `QuestionPanel.tsx` and `PhaseStrip.tsx` with `questions.css` in the webview.
 - A new agent state needs a review of status.ts, a place in the state → position mapping, and drawing in the character renderer.

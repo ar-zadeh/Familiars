@@ -1,0 +1,33 @@
+{
+  "trigger": "PreToolUse",
+  "category": "ask",
+  "userPromptEnv": null,
+  "payload": {
+    "session_id": "sess_<uuid>",
+    "hook_event_name": "PreToolUse",
+    "cwd": "<workspace>",
+    "tool_name": "user_input",
+    "tool_input": {
+      "question": "**Based on your description, this sounds like a new feature. Is this a new feature or a bugfix?**",
+      "options": [
+        {
+          "title": "Build a Feature",
+          "description": "Implement new functionality or capabilities that don't exist yet",
+          "recommended": true
+        },
+        {
+          "title": "Fix a Bug",
+          "description": "Fix something that's broken, crashing, or not working correctly"
+        },
+        {
+          "title": "Quick Spec",
+          "description": "Auto-generate requirements and design without review"
+        }
+      ],
+      "reason": "general-question",
+      "metadata": {
+        "featureName": null
+      }
+    }
+  }
+}

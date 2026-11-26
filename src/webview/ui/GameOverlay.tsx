@@ -27,6 +27,8 @@ export interface CurtainInfo {
   name: string;
   sessionId: string;
   cardId: string;
+  /** True for a hooked chat that waits in Kiro chat. */
+  chat?: boolean;
 }
 
 /** Reads the saved curtain: frozen only while the flag is on and the saved reason is well formed. */
@@ -36,13 +38,18 @@ export function readCurtain(snapshot: Snapshot | null): { frozen: boolean; game:
   const raw = slice?.paused as Partial<CurtainInfo> | null | undefined;
   const kind = raw?.kind;
   const info: CurtainInfo | null =
-    raw && (kind === 'done' || kind === 'error' || kind === 'approval') && typeof raw.sessionId === 'string'
-      ? { kind, name: String(raw.name ?? 'An agent'), sessionId: raw.sessionId, cardId: String(raw.cardId ?? '') }
+    raw && (kind === 'done' || kind === 'error' || kind === 'approval' || kind === 'question') && typeof raw.sessionId === 'string'
+      ? { kind, name: String(raw.name ?? 'An agent'), sessionId: raw.sessionId, cardId: String(raw.cardId ?? ''), chat: raw.chat === true }
       : null;
   return { frozen, game: typeof slice?.open === 'string' ? slice.open : '', info };
 }
 
-const CURTAIN_STATUS: Record<NotificationKind, RoomStatus> = { done: 'ready', error: 'error', approval: 'approval' };
+const CURTAIN_STATUS: Record<NotificationKind, RoomStatus> = {
+  done: 'ready',
+  error: 'error',
+  approval: 'approval',
+  question: 'question',
+};
 
 function curtainTitle(info: CurtainInfo | null): string {
   if (!info) return 'An agent needs you';
@@ -53,6 +60,8 @@ function curtainTitle(info: CurtainInfo | null): string {
       return `${info.name} hit a snag`;
     case 'approval':
       return `${info.name} needs your nod`;
+    case 'question':
+      return info.chat === true ? `${info.name} is waiting for you in Kiro chat` : `${info.name} has a question`;
   }
 }
 

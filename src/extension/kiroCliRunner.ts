@@ -1,18 +1,19 @@
-// Runs real kiro-cli sessions for notes and tells the studio core what the agent does. No vscode
-// import: the extension host passes in everything it knows (paths, settings, a toast function).
-// Launch flags and stream shapes are in .kiro/steering/kiro-platform.md and tests/fixtures/.
+// Runs real kiro-cli sessions for notes and crew members over ACP (kiro-cli acp, see acpRun.ts)
+// and tells the studio core what the agent does, asks and waits for. No vscode import: the
+// extension host passes in everything it knows (paths, settings, a toast function). Message
+// shapes are in .kiro/steering/kiro-platform.md and tests/fixtures/.
 
-import { execFile, spawn } from 'node:child_process';
-import type { ChildProcess } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as path from 'node:path';
 import type { MemberRunHandle, MemberRunHooks, MemberRunRequest } from '../shared/crewRun';
 import { UserError } from '../shared/studioCore';
 import type { RunnerHandle, RunnerHooks } from '../shared/studioCore';
-import { isEffort, isModelId } from '../shared/models';
 import type { EngineInfo, ModelInfo, Note, Room, Session, SessionState } from '../shared/types';
-import { createStreamParser, summaryOf, toolStatusLine } from './streamParser';
-import type { StreamEvent } from './streamParser';
+import { stopAllKiroProcesses } from './acpClient';
+import { AcpRun } from './acpRun';
+import type { AcpRunSink, TurnOptions } from './acpRun';
+import { summaryOf, toolStatusLine } from './streamParser';
 
 // ---- Detection -------------------------------------------------------------------------------
 
@@ -112,60 +113,7 @@ export function listPersonas(root: string): string[] {
   return [...names].sort();
 }
 
-/** True when a hook file in .kiro/hooks answers PermissionRequest with the Kiro Familiars bridge. */
-export function isApprovalGateInstalled(root: string): boolean {
-  const dir = path.join(root, '.kiro', 'hooks');
-  try {
-    return readdirSync(dir)
-      .filter((file) => file.toLowerCase().endsWith('.json'))
-      .some((file) => {
-        const text = readFileSync(path.join(dir, file), 'utf8');
-        return text.includes('PermissionRequest') && text.includes('hook-bridge');
-      });
-  } catch {
-    return false;
-  }
-}
-
 // ---- Launch ----------------------------------------------------------------------------------
-
-export interface LaunchOptions {
-  trustAllTools: boolean;
-  mode: 'default' | 'spec';
-  persona: string;
-  /** Passed as --model when it is a model id. */
-  model?: string;
-  /** Passed as --effort when it is one of the effort levels. */
-  effort?: string;
-  resumeId?: string;
-  prompt: string;
-}
-
-/** The arguments of one `kiro-cli chat` run, in the order kiro-platform.md gives them. */
-export function buildArgs(options: LaunchOptions): string[] {
-  const args = ['chat', '--v3', '--output-format', 'stream-json', '--trust-workspace'];
-  if (options.trustAllTools) {
-    args.push('--trust-all-tools');
-  }
-  if (options.mode === 'spec') {
-    args.push('--mode', 'spec');
-  }
-  if (options.persona !== '') {
-    args.push('--agent', options.persona);
-  }
-  if (options.model !== undefined && isModelId(options.model)) {
-    args.push('--model', options.model);
-  }
-  if (options.effort !== undefined && isEffort(options.effort)) {
-    args.push('--effort', options.effort);
-  }
-  if (options.resumeId !== undefined) {
-    args.push('--resume-id', options.resumeId);
-  }
-  // After "--" so a prompt that starts with "-" is never read as a flag.
-  args.push('--', options.prompt);
-  return args;
-}
 
 /**
  * The first prompt of a note: where the agent works, then the note's instructions. A room outside
@@ -179,43 +127,9 @@ export function buildPrompt(room: Room, instructions: string): string {
   return `You are working in ${where} of this workspace. Keep your changes inside it unless the task needs otherwise.\n\n${instructions}`;
 }
 
-// ---- Processes -------------------------------------------------------------------------------
-
-const running = new Set<ChildProcess>();
-
-/** Ends a process and everything it started. On Windows `taskkill /T` walks the whole tree. */
-function killTree(child: ChildProcess): void {
-  const pid = child.pid;
-  if (pid === undefined) {
-    return;
-  }
-  if (process.platform === 'win32') {
-    const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-    killer.on('error', () => child.kill());
-    return;
-  }
-  try {
-    process.kill(-pid, 'SIGTERM');
-  } catch {
-    child.kill('SIGTERM');
-  }
-  setTimeout(() => {
-    if (child.exitCode === null && child.signalCode === null) {
-      try {
-        process.kill(-pid, 'SIGKILL');
-      } catch {
-        child.kill('SIGKILL');
-      }
-    }
-  }, 3000).unref();
-}
-
 /** Stops every kiro-cli process this extension started. Called when the extension shuts down. */
 export function stopAllKiroRunners(): void {
-  for (const child of running) {
-    killTree(child);
-  }
-  running.clear();
+  stopAllKiroProcesses();
 }
 
 // ---- The runner ------------------------------------------------------------------------------
@@ -230,8 +144,6 @@ const INTRO: ReadonlyArray<readonly [number, SessionState, string]> = [
 ];
 const INTRO_LOCK_MS = 2400;
 
-const EXIT_NO_MODE = 4;
-
 export interface KiroRunnerOptions {
   cliPath: string;
   /**
@@ -241,26 +153,22 @@ export interface KiroRunnerOptions {
   root: string;
   room: Room;
   trustAllTools: boolean;
+  /** The approvalGate setting: with trustAllTools off, off means a tool that needs permission is denied. */
+  approvalGate: boolean;
   /** Shows a warning toast. */
   notify(text: string): void;
   /**
    * Runs before each launch and each follow-up, so the core can take its baselines. The run
-   * starts when it resolves, also when the baselines could not be taken.
+   * starts when it resolves, also when the baselines could not be taken. Not run for a turn that
+   * goes on after an answer or a gate, which keeps the baseline of the run.
    */
   prepare?: () => Promise<void>;
 }
 
-/** A workspace-relative path with forward slashes, or the absolute path when it is outside the root. */
-function displayPath(root: string, file: string): string {
-  const absolute = path.resolve(root, file);
-  const relative = path.relative(root, absolute);
-  const inside = relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
-  return (inside ? relative : absolute).split(path.sep).join('/');
-}
-
 /**
- * Starts kiro-cli for a note and reports its progress through `hooks`. The returned handle
- * stops the process, and `followUp` resumes the same kiro session with new text.
+ * Starts kiro-cli for a note over ACP and reports its progress through `hooks`. The returned
+ * handle answers approvals and questions, stops the process, and `followUp` loads the same Kiro
+ * session in a new process with new text.
  */
 export function startKiroCliRunner(
   session: Session,
@@ -268,18 +176,12 @@ export function startKiroCliRunner(
   hooks: RunnerHooks,
   options: KiroRunnerOptions,
 ): RunnerHandle {
-  let child: ChildProcess | undefined;
-  let kiroSessionId: string | undefined;
-  // The model and effort the next launch asks for. A follow-up may change them.
+  // The model and effort the next turn asks for. A follow-up may change them.
   let model = note.model ?? 'auto';
   let effort = note.effort ?? '';
   let stopped = false;
-  /** True from the moment a run reports its end until the next run starts. The process may still be closing. */
-  let runEnded = false;
   /** True while the baselines are taken, between a request to run and the launch. */
   let preparing = false;
-  /** Bumped for each process, so late events of an older process are ignored. */
-  let generation = 0;
   let timers: Array<ReturnType<typeof setTimeout>> = [];
 
   // The state the agent shows. Stream states wait while `locked`, and only the last one is kept.
@@ -340,281 +242,131 @@ export function startKiroCliRunner(
     held = undefined;
   };
 
-  const launch = (args: string[], intro: boolean): void => {
-    generation += 1;
-    const mine = generation;
-    const live = (): boolean => mine === generation && !stopped;
-    runEnded = false;
-    let ended = false;
-    let sawFinish = false;
-    let buffer = '';
-    let answer = '';
-    let deniedLogged = false;
-    const parser = createStreamParser();
-    const seenTools = new Set<string>();
-    const touched = new Set<string>();
-
-    // A new run always shows its first state, even when the last run ended on the same one.
-    shown = undefined;
-    if (intro) {
-      playIntro();
-    } else {
-      locked = false;
-      show('thinking', toolStatusLine('thinking'));
-    }
-
-    /** The run is over. A process that lingers is ended after a grace period, so none is left behind. */
-    const over = (): void => {
-      ended = true;
-      runEnded = true;
+  const sink: AcpRunSink = {
+    activity(kind, line) {
+      if (stopped) return;
+      if (kind === 'thinking' && shown === 'thinking') return;
+      show(kind, line);
+    },
+    log: (line) => hooks.log(line),
+    touch: (file) => hooks.touch(file),
+    context: (percent) => hooks.context(percent),
+    models: (report) => hooks.model?.(report),
+    kiroSession: (id) => hooks.kiroSession?.(id),
+    question(question) {
       endIntro();
-      const lingering = child;
-      if (lingering) {
-        setTimeout(() => {
-          if (lingering.exitCode === null && lingering.signalCode === null) {
-            killTree(lingering);
-          }
-        }, 10000).unref();
-      }
-    };
-    const succeed = (text: string): void => {
-      if (ended) return;
-      over();
-      const summary = summaryOf(text) || 'Finished. Ready for review.';
-      // The summary is the first line. The whole answer goes along for the dossier.
-      hooks.finish(summary, text);
-    };
-    const fail = (message: string): void => {
-      if (ended) return;
-      over();
+      // The first state after the answer must not be swallowed by the "same state" check.
+      shown = undefined;
+      hooks.ask?.(question);
+    },
+    approval(command, action) {
+      endIntro();
+      shown = undefined;
+      hooks.askApproval(command, action);
+    },
+    checkpoint: (checkpoint) => hooks.specCheckpoint?.(checkpoint),
+    finished({ text }) {
+      endIntro();
+      hooks.finish(summaryOf(text) || 'Finished. Ready for review.', text);
+    },
+    failed(message) {
+      endIntro();
       hooks.fail(message);
-    };
-
-    const handle = (event: StreamEvent): void => {
-      switch (event.type) {
-        case 'session':
-          kiroSessionId = event.sessionId;
-          hooks.kiroSession?.(event.sessionId);
-          return;
-        case 'text':
-          answer += event.text;
-          if (shown !== 'thinking') {
-            show('thinking', 'Writing it up');
-          }
-          return;
-        case 'thought':
-          if (shown !== 'thinking') {
-            show('thinking', toolStatusLine('thinking'));
-          }
-          return;
-        case 'context':
-          hooks.context(event.percent);
-          return;
-        case 'models':
-          hooks.model?.({ current: event.current, models: event.models });
-          return;
-        case 'error':
-          hooks.log(`Kiro CLI: ${event.message}`);
-          return;
-        case 'tool': {
-          const files = event.files.map((file) => displayPath(options.root, file));
-          const line = toolStatusLine(event.kind, { file: files[0], command: event.command });
-          if (event.status === 'failed') {
-            hooks.log(`Failed: ${line}`);
-            return;
-          }
-          if (event.status === 'completed') {
-            if (event.kind === 'editing') {
-              for (const file of files) {
-                if (!touched.has(file)) {
-                  touched.add(file);
-                  hooks.touch(file);
-                }
-              }
-            }
-            return;
-          }
-          if (!seenTools.has(event.id)) {
-            seenTools.add(event.id);
-            hooks.log(line);
-          }
-          show(event.kind, line);
-          return;
-        }
-        case 'finished':
-          sawFinish = true;
-          if (event.sessionId) {
-            kiroSessionId = event.sessionId;
-          }
-          if (event.success) {
-            succeed(event.finalText || answer);
-          } else {
-            fail(event.error ?? (event.finalText ? summaryOf(event.finalText) : `Kiro CLI run ${event.status || 'failed'}`));
-          }
-          return;
-        default:
-          return;
-      }
-    };
-
-    const onLine = (line: string): void => {
-      if (!live()) return;
-      for (const event of parser.parse(line)) {
-        handle(event);
-      }
-    };
-
-    let proc: ChildProcess;
-    try {
-      proc = spawn(options.cliPath, args, {
-        cwd: options.root,
-        env: {
-          ...process.env,
-          KIRO_FAMILIARS_SESSION: session.id,
-          KIRO_FAMILIARS_TRUST_ALL: options.trustAllTools ? '1' : '0',
-        },
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-        detached: process.platform !== 'win32',
-      });
-    } catch (error) {
-      fail(`Could not start kiro-cli: ${error instanceof Error ? error.message : String(error)}`);
-      return;
-    }
-    child = proc;
-    running.add(proc);
-
-    proc.stdout?.setEncoding('utf8');
-    proc.stdout?.on('data', (chunk: string) => {
-      buffer += chunk;
-      let newline = buffer.indexOf('\n');
-      while (newline >= 0) {
-        onLine(buffer.slice(0, newline));
-        buffer = buffer.slice(newline + 1);
-        newline = buffer.indexOf('\n');
-      }
-    });
-    // stderr must be read, or a full pipe would stop the process. Denied tools are reported there.
-    proc.stderr?.setEncoding('utf8');
-    proc.stderr?.on('data', (chunk: string) => {
-      if (live() && !deniedLogged && /\[denied\]/.test(chunk)) {
-        deniedLogged = true;
-        hooks.log('A tool needed permission and was denied.');
-      }
-    });
-    proc.on('error', (error) => {
-      running.delete(proc);
-      if (live()) {
-        fail(`Could not start kiro-cli: ${error.message}`);
-      }
-    });
-    proc.on('close', (code, signal) => {
-      running.delete(proc);
-      if (child === proc) {
-        child = undefined;
-      }
-      if (!live()) return;
-      if (buffer.trim() !== '') {
-        onLine(buffer);
-        buffer = '';
-      }
-      if (sawFinish || ended) return;
-      if (code === 0) {
-        succeed(answer);
-      } else if (code === EXIT_NO_MODE) {
-        fail("This agent doesn't offer that mode.");
-      } else {
-        fail(`Kiro CLI exited with code ${code ?? signal ?? 'unknown'}`);
-      }
-    });
+    },
   };
 
-  /** Takes the baselines, then launches. A run that was stopped meanwhile never starts. */
-  const prepareAndLaunch = (args: string[], intro: boolean): void => {
+  const run = new AcpRun(
+    {
+      cliPath: options.cliPath,
+      cwd: options.root,
+      sessionId: session.id,
+      trustAllTools: options.trustAllTools,
+      approvalGate: options.approvalGate,
+    },
+    sink,
+  );
+
+  /**
+   * Waits for the last process to be gone, takes the baselines unless the run keeps its own, then
+   * starts a turn. A run that was stopped meanwhile never starts.
+   */
+  const startTurn = (turn: TurnOptions, keepBaseline: boolean, intro: boolean): void => {
     preparing = true;
-    const ready = options.prepare ? options.prepare().catch(() => undefined) : Promise.resolve();
+    const ready = run.whenClosed().then(() => (keepBaseline || !options.prepare ? undefined : options.prepare().catch(() => undefined)));
     void ready.then(() => {
       preparing = false;
-      if (!stopped) {
-        launch(args, intro);
+      if (stopped) return;
+      // A new turn always shows its first state, even when the last turn ended on the same one.
+      shown = undefined;
+      if (intro) {
+        playIntro();
+      } else {
+        locked = false;
+        show('thinking', toolStatusLine('thinking'));
+      }
+      try {
+        run.start(turn);
+      } catch (error) {
+        endIntro();
+        hooks.fail(error instanceof UserError ? error.message : `Could not start kiro-cli: ${error instanceof Error ? error.message : String(error)}`);
       }
     });
   };
 
   // ---- Start ----
-  const gateMissing = !options.trustAllTools && !isApprovalGateInstalled(options.root);
-  if (gateMissing) {
-    const warning = 'Trust all tools is off and the approval gate is not installed, so tools that need permission will be denied.';
-    options.notify(warning);
-    hooks.log(warning);
-  }
   const firstPrompt = buildPrompt(options.room, note.prompt);
   // The dossier's first timeline entry shows exactly this text.
   hooks.prompt?.(firstPrompt);
-  prepareAndLaunch(
-    buildArgs({
-      trustAllTools: options.trustAllTools,
-      mode: note.mode,
-      persona: note.persona,
-      model,
-      effort,
-      prompt: firstPrompt,
-    }),
+  startTurn(
+    { prompt: firstPrompt, mode: note.mode === 'spec' ? 'spec' : note.persona !== '' ? note.persona : undefined, model, effort },
+    false,
     true,
   );
 
   return {
-    answer(): void {
-      // Approvals come from the PermissionRequest hook, which a later feature connects.
+    answer(allow: boolean): void {
+      run.answerApproval(allow);
+      shown = undefined;
+      show('thinking', toolStatusLine('thinking'));
+    },
+    answerQuestion(id: string, text: string): void {
+      if (stopped) {
+        throw new UserError('That agent was stopped.');
+      }
+      if (run.hasQuestion(id)) {
+        run.answerQuestion(id, text);
+        shown = undefined;
+        return;
+      }
+      // A plain-text question ended the turn. The answer is the next prompt of the same session.
+      if (preparing || run.busy) {
+        throw new UserError('The agent is still working. Send the answer when it is done.');
+      }
+      if (run.kiroSessionId === undefined) {
+        throw new UserError('The agent has no session to resume yet.');
+      }
+      startTurn({ prompt: text, model, effort }, true, false);
     },
     cancel(): void {
       stopped = true;
       endIntro();
-      if (child) {
-        running.delete(child);
-        killTree(child);
-        child = undefined;
-      }
+      run.cancel();
     },
-    followUp(text: string, change?: { model?: string; effort?: string }): void {
+    followUp(text: string, change?: { model?: string; effort?: string; keepBaseline?: boolean }): void {
       if (stopped) {
         throw new UserError('That agent was stopped.');
       }
-      if (preparing || (child && !runEnded)) {
+      if (preparing || run.busy) {
         throw new UserError('The agent is still working. Send the follow-up when it is done.');
       }
-      if (kiroSessionId === undefined) {
+      if (run.kiroSessionId === undefined) {
         throw new UserError('The agent has no session to resume yet.');
       }
       if (change?.model !== undefined) {
         model = change.model;
         effort = change.effort ?? '';
       }
-      const args = buildArgs({
-        trustAllTools: options.trustAllTools,
-        mode: note.mode,
-        persona: note.persona,
-        model,
-        effort,
-        resumeId: kiroSessionId,
-        prompt: text,
-      });
-      const closing = child;
-      if (closing === undefined) {
-        prepareAndLaunch(args, false);
-        return;
-      }
-      // The last run has reported its end but its process is still closing. Wait for it, so two
-      // processes never hold one session.
-      shown = undefined;
-      show('thinking', toolStatusLine('thinking'));
-      preparing = true;
-      closing.once('close', () => {
-        preparing = false;
-        if (!stopped) {
-          prepareAndLaunch(args, false);
-        }
-      });
+      startTurn({ prompt: text, model, effort }, change?.keepBaseline === true, false);
     },
   };
 }
@@ -626,213 +378,60 @@ export interface MemberRunOptions {
   /** The folder kiro-cli runs in: the workspace root, or the room folder when it is outside the workspace. */
   cwd: string;
   trustAllTools: boolean;
+  /** The approvalGate setting. */
+  approvalGate: boolean;
   /** Shows a warning toast. */
   notify(text: string): void;
 }
 
 /**
- * Starts one kiro-cli run for a crew member. Exactly one of `hooks.finished` and `hooks.failed`
- * is called, unless the run is cancelled, which reports nothing more.
+ * Starts one kiro-cli run over ACP for a crew member. Exactly one of `hooks.finished` and
+ * `hooks.failed` is called, unless the run is cancelled, which reports nothing more. A request
+ * with a `resumeId` loads that Kiro session first, which is how a follow-up and an answer go on.
  */
 export function startKiroMemberRun(
   req: MemberRunRequest,
   hooks: MemberRunHooks,
   options: MemberRunOptions,
 ): MemberRunHandle {
-  let stopped = false;
-  let ended = false;
-  let sawFinish = false;
-  let kiroSessionId: string | undefined;
-  let answer = '';
-  let buffer = '';
-  let deniedLogged = false;
-  let proc: ChildProcess | undefined;
-  const seenTools = new Set<string>();
-  const touched = new Set<string>();
-  const live = (): boolean => !stopped && !ended;
-
-  /** The run is over. A process that lingers is ended after a grace period. */
-  const over = (): void => {
-    ended = true;
-    const lingering = proc;
-    if (lingering) {
-      setTimeout(() => {
-        if (lingering.exitCode === null && lingering.signalCode === null) {
-          killTree(lingering);
-        }
-      }, 10000).unref();
-    }
+  const sink: AcpRunSink = {
+    activity: (kind, line) => hooks.activity(kind, line),
+    log: (line) => hooks.log(line),
+    touch: (file) => hooks.touch(file),
+    context: (percent) => hooks.context(percent),
+    models: (report) => hooks.model?.(report),
+    kiroSession: (id) => hooks.kiroSession?.(id),
+    question: (question) => hooks.ask?.(question),
+    approval: (command, action) => hooks.askApproval(command, action),
+    checkpoint: () => undefined,
+    finished: ({ text, kiroSessionId }) => hooks.finished({ finalText: text, ...(kiroSessionId !== undefined ? { kiroSessionId } : {}) }),
+    failed: (message) => hooks.failed(message),
   };
-  const succeed = (text: string): void => {
-    if (!live()) return;
-    over();
-    hooks.finished({ finalText: text, ...(kiroSessionId !== undefined ? { kiroSessionId } : {}) });
-  };
-  const fail = (message: string): void => {
-    if (!live()) return;
-    over();
-    hooks.failed(message);
-  };
-
-  const parser = createStreamParser();
-  const handle = (event: StreamEvent): void => {
-    if (!live()) return;
-    switch (event.type) {
-      case 'session':
-        kiroSessionId = event.sessionId;
-        hooks.kiroSession?.(event.sessionId);
-        return;
-      case 'text':
-        answer += event.text;
-        hooks.activity('thinking', 'Writing it up');
-        return;
-      case 'thought':
-        hooks.activity('thinking', toolStatusLine('thinking'));
-        return;
-      case 'context':
-        hooks.context(event.percent);
-        return;
-      case 'models':
-        hooks.model?.({ current: event.current, models: event.models });
-        return;
-      case 'error':
-        hooks.log(`Kiro CLI: ${event.message}`);
-        return;
-      case 'tool': {
-        const files = event.files.map((file) => displayPath(options.cwd, file));
-        const line = toolStatusLine(event.kind, { file: files[0], command: event.command });
-        if (event.status === 'failed') {
-          hooks.log(`Failed: ${line}`);
-          return;
-        }
-        if (event.status === 'completed') {
-          if (event.kind === 'editing') {
-            for (const file of files) {
-              if (!touched.has(file)) {
-                touched.add(file);
-                hooks.touch(file);
-              }
-            }
-          }
-          return;
-        }
-        if (!seenTools.has(event.id)) {
-          seenTools.add(event.id);
-          hooks.log(line);
-        }
-        hooks.activity(event.kind, line);
-        return;
-      }
-      case 'finished':
-        sawFinish = true;
-        if (event.sessionId) {
-          kiroSessionId = event.sessionId;
-        }
-        if (event.success) {
-          succeed(event.finalText || answer);
-        } else {
-          fail(event.error ?? (event.finalText ? summaryOf(event.finalText) : `Kiro CLI run ${event.status || 'failed'}`));
-        }
-        return;
-      default:
-        return;
-    }
-  };
-
-  const onLine = (line: string): void => {
-    for (const event of parser.parse(line)) {
-      handle(event);
-    }
-  };
-
-  if (req.member.index === 0 && !options.trustAllTools && !isApprovalGateInstalled(options.cwd)) {
-    options.notify(
-      'Trust all tools is off and the approval gate is not installed, so tools that need permission will be denied.',
-    );
-  }
-
-  const args = buildArgs({
-    trustAllTools: options.trustAllTools,
-    mode: 'default',
-    persona: req.persona,
-    model: req.model,
-    effort: req.effort,
-    resumeId: req.resumeId,
-    prompt: req.prompt,
-  });
-
-  let child: ChildProcess;
-  try {
-    child = spawn(options.cliPath, args, {
+  const run = new AcpRun(
+    {
+      cliPath: options.cliPath,
       cwd: options.cwd,
-      env: {
-        ...process.env,
-        KIRO_FAMILIARS_SESSION: req.sessionId,
-        KIRO_FAMILIARS_TRUST_ALL: options.trustAllTools ? '1' : '0',
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-      detached: process.platform !== 'win32',
-    });
+      sessionId: req.sessionId,
+      trustAllTools: options.trustAllTools,
+      approvalGate: options.approvalGate,
+    },
+    sink,
+    req.resumeId,
+  );
+  try {
+    run.start({ prompt: req.prompt, mode: req.persona !== '' ? req.persona : undefined, model: req.model, effort: req.effort });
   } catch (error) {
-    fail(`Could not start kiro-cli: ${error instanceof Error ? error.message : String(error)}`);
-    return { cancel(): void { stopped = true; } };
+    hooks.failed(error instanceof Error ? error.message : String(error));
   }
-  proc = child;
-  running.add(child);
-
-  child.stdout?.setEncoding('utf8');
-  child.stdout?.on('data', (chunk: string) => {
-    buffer += chunk;
-    let newline = buffer.indexOf('\n');
-    while (newline >= 0) {
-      onLine(buffer.slice(0, newline));
-      buffer = buffer.slice(newline + 1);
-      newline = buffer.indexOf('\n');
-    }
-  });
-  // stderr must be read, or a full pipe would stop the process. Denied tools are reported there.
-  child.stderr?.setEncoding('utf8');
-  child.stderr?.on('data', (chunk: string) => {
-    if (live() && !deniedLogged && /\[denied\]/.test(chunk)) {
-      deniedLogged = true;
-      hooks.log('A tool needed permission and was denied.');
-    }
-  });
-  child.on('error', (error) => {
-    running.delete(child);
-    fail(`Could not start kiro-cli: ${error.message}`);
-  });
-  child.on('close', (code, signal) => {
-    running.delete(child);
-    if (proc === child) {
-      proc = undefined;
-    }
-    if (stopped) return;
-    if (buffer.trim() !== '') {
-      const rest = buffer;
-      buffer = '';
-      onLine(rest);
-    }
-    if (sawFinish || ended) return;
-    if (code === 0) {
-      succeed(answer);
-    } else if (code === EXIT_NO_MODE) {
-      fail("This agent doesn't offer that mode.");
-    } else {
-      fail(`Kiro CLI exited with code ${code ?? signal ?? 'unknown'}`);
-    }
-  });
-
   return {
+    answer(allow: boolean): void {
+      run.answerApproval(allow);
+    },
+    answerQuestion(id: string, text: string): void {
+      run.answerQuestion(id, text);
+    },
     cancel(): void {
-      if (stopped) return;
-      stopped = true;
-      if (proc) {
-        running.delete(proc);
-        killTree(proc);
-        proc = undefined;
-      }
+      run.cancel();
     },
   };
 }

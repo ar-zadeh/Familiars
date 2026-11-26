@@ -5,7 +5,7 @@
 //   seat          walking-to-desk, thinking, editing, error-recovery, in-review
 //   shelf         reading
 //   apparatus     running-command
-//   behind seat   waiting-approval, done, celebrating
+//   behind seat   waiting-approval, waiting-answer, done, celebrating
 
 import type { Session, SessionState } from '../../shared/types';
 import type { Facing, RoomLayout, SeatSpec, Vec } from './geometry';
@@ -24,7 +24,7 @@ export interface Place {
 }
 
 export type Pose = 'idle' | 'type' | 'think' | 'read' | 'run' | 'pickup' | 'hop' | 'slump' | 'hooded';
-export type Carry = 'none' | 'note' | 'lantern-green' | 'lantern-rose';
+export type Carry = 'none' | 'note' | 'lantern-green' | 'lantern-rose' | 'lantern-violet';
 
 /** The seat for a session's place in its room's session order, or null when the table is full. */
 export function seatFor(layout: RoomLayout, orderInRoom: number): SeatSpec | null {
@@ -54,6 +54,7 @@ export function placeFor(state: SessionState, layout: RoomLayout, orderInRoom: n
     case 'running-command':
       return { kind: 'apparatus', at: layout.apparatusStand, facing: layout.apparatusFacing, key: key('apparatus') };
     case 'waiting-approval':
+    case 'waiting-answer':
     case 'done':
     case 'celebrating':
       return seat
@@ -103,6 +104,9 @@ export function carryFor(state: SessionState): Carry {
       return 'lantern-green';
     case 'waiting-approval':
       return 'lantern-rose';
+    case 'waiting-answer':
+      // A small violet lantern with a "?": the agent asked, and waits for the user.
+      return 'lantern-violet';
     case 'picking-up-note':
     case 'walking-to-desk':
       return 'note';

@@ -4,7 +4,7 @@ name: kiro-platform
 description: Kiro hook files and payloads, the PermissionRequest answer format, kiro-cli launch flags and stream-json events, and Kiro spec file conventions. Use when building or changing anything that talks to Kiro - the hook bridge or installer, the kiro-cli runner, the approval gate, spec parsing or check-off.
 ---
 
-# Kiro platform facts (Kiro IDE 1.5, kiro-cli 3.6)
+# Kiro platform facts (Kiro IDE 1.5, kiro-cli 3.6.1)
 
 Real payloads and streams are in `tests/fixtures/` (see its README). They override anything below that disagrees.
 
@@ -69,3 +69,33 @@ Real payloads and streams are in `tests/fixtures/` (see its README). They overri
   - `_Requirements: 1.1, 2.3_` references, which can also be ranges or whole requirements.
 - Kiro publishes no grammar, so parse forgivingly and skip code fences.
 - "Run all Tasks" runs only required tasks.
+
+## Questions, spec gates and live answers (kiro-cli 3.6.1)
+Recorded in `tests/fixtures/kiro-cli/`: `stream-spec-questions.jsonl` (non-interactive `--mode spec` run) and `acp-spec.jsonl` (the same prompt over ACP, `{dir, msg}` per line, `<<` from the agent and `>>` from the client, trimmed). `tests/fixtures/kiro-hooks/PreToolUse-user_input.json` is the hook payload of a question.
+
+### Non-interactive runs cannot be answered
+- `chat --output-format stream-json` implies `--no-interactive`. A question appears as `tool_call` (`_meta.kiro.toolId: "user_input"`, `title` = the question, markdown), then `session_info_update` with `_meta.kiro.kind: "pending_interaction"` (`interactionType: "user_input"`, `toolCallId`, `question`, `options[]` of `{optionId, name, kind: "allow_once"}`, `_meta.kiro.askId`), then `focus_update` `waiting_on_user`, then `interaction_resolved` with `outcome: "cancelled"` and a `tool_call_update` with `status: "failed"`.
+- stderr says `[question] the agent asked: … [options: A | B] — questions cannot be answered in non-interactive mode, so it continues without an answer.` The agent carries on. In the recorded spec run it ended its turn with the question in `finalText`, having written no files. `runFinished.status` is `success`.
+- The stream says nothing of a spec phase. Requirements, design and tasks have no gate there.
+
+### Live answers: `kiro-cli acp` (JSON-RPC 2.0 over stdio, one JSON object per line)
+- `kiro-cli serve` is gone ("Run `kiro-cli acp`"). `acp --agent-engine v3` is the v3 engine. Its `--agent`, `--model`, `--effort` and `--trust-all-tools` flags are v2 only: set model, effort and mode with `session/set_config_option` instead, and answer tool approvals yourself.
+- Handshake: `initialize` `{protocolVersion: 1, clientInfo, clientCapabilities: {fs: {readTextFile: false, writeTextFile: false}, terminal: false, _meta: {kiro: {userInput: true, specPhaseCheckpoints: true}}}}`, then `session/new` `{cwd, mcpServers: []}` (result `sessionId`), then `session/set_config_option` `{sessionId, configId, value}`, then `session/prompt` `{sessionId, prompt: [{type: "text", text}]}`. The prompt result is `{stopReason: "end_turn"}` when the turn ends. `session/cancel` (a notification) stops a turn.
+- Config ids: `mode` (`vibe`, `spec`, `quick-spec`, `bug-fix`, `plan`, `autonomous`, and each agent of the cwd's `.kiro/agents/` under its name, such as `semantic_reviewer`, with `_meta.kiro.source: "workspace"`; checked in this repo). So --agent <name> becomes `mode` = that name, and --mode spec becomes `mode` = `spec`. A new session starts in `vibe`, `model`, `effortLevel` (`low` … `max`), `thinking`. The reply lists every option with its values, and the models' `_meta.kiro` carries `rateMultiplier`, `hasEffort` and `effortLevels`.
+- `session/update` notifications carry `{sessionId, update}`, the same object as `data` of a stream-json `sessionUpdate` line, so the stream parser reads both. The prompt result stands in for `runFinished`; the final text is the joined `agent_message_chunk` text.
+- `session/load` `{sessionId, cwd, mcpServers: []}` in a new process resumes a finished session. The mode is kept. The history is replayed as `session/update` (`user_message_chunk`, `agent_message_chunk`, …), so ignore updates until the next `session/prompt` is sent. `agentCapabilities.loadSession` is true.
+- Tool approvals arrive as `session/request_permission` requests: `options` are `accept`, `always-accept`, `reject`, `always-reject`; `_meta.kiro.consent` holds `{capability, resource}` and `_meta.kiro.toolId` the tool. Answer `{outcome: {outcome: "selected", optionId: "accept"}}`, or `{outcome: {outcome: "cancelled"}}`. A run with trustAllTools on answers `accept` itself. No hook fired in the recorded ACP runs, so approval, baselines and touched files all come from the connection.
+- A question arrives, with the `userInput` capability, as the request `_kiro/userInput` `{sessionId, toolCallId, question, options: [{title, description, recommended, subOptionsLabel?, subOptions?: [{title}]}], _meta.kiro.askId}`. The reply is `{action: "answered", answer: "<an option title, or any text the user typed>"}` or `{action: "cancelled"}`. A cancelled gate makes the agent go on to the next phase, so "stop here" is a `session/cancel`. Without the capability the engine asks with `session/request_permission` and option ids only, with no free text.
+- The agent waits on the request for as long as it takes. No timeout was seen.
+- `_kiro/*` notifications (`sessions/changed`, `memory/syncStatus`, `tools/didChange`, …) can be ignored, except `_kiro/spec/phaseCheckpoint` and `_kiro/spec/taskStatusChanged`.
+
+### Spec mode
+- Only `--mode spec` has the `user_input` tool. In default mode, over stream-json or ACP, the agent says it has no such tool and asks in plain text: the question is the last paragraph of the final answer, and the turn ends. The answer is the next prompt of the same session (`--resume-id`, or the next `session/prompt`).
+- Opening questions: "Is this a new feature or a bugfix?" with `Build a Feature`, `Fix a Bug`, `Quick Spec`; then "What do you want to start with?" with `Requirements` and `Technical Design` (sub-options `High-Level Design`, `Low-Level Design`). Answering with an option's title works.
+- With `specPhaseCheckpoints: true` the agent asks after each phase document, with these option titles: `Continue to design phase` after the requirements; `Continue to tasks phase` after the design; `Run required tasks`, `Run required and optional tasks` and `Not now` after the tasks. The option titles are fixed by Kiro's prompt. The question line is not: it was `Review the requirements, then:`, `Review the design, then:` and `Review the tasks, then:` in the recording, and `Review the task list, then:` in a later run. Recognise a gate by its option titles. Free text is feedback: the agent edits the document and asks the same question again (verified). On `Run …` or `Not now` it says the spec is ready and ends the turn, and the client starts the work with a new prompt (checked: a new `session/prompt` on the loaded session, "Run the required tasks of the tiny-greet spec …", implemented a task and ticked it).
+- `_kiro/spec/phaseCheckpoint` `{sessionId, featureName, phase: "requirements" | "design" | "tasks", artifactPath}` fires while a phase document is written and revised, several times per phase. `_kiro/spec/taskStatusChanged` fires while tasks run. `artifactPath` is absolute.
+- Quick Spec and Verify First have no per-phase gates.
+
+### Hooks and the Kiro IDE chat
+- A `user_input` question fires `PreToolUse` (match it with the regex `user_input`) with `tool_name: "user_input"` and `tool_input: {question, options[], reason}`, and `PostToolUse` with a `tool_response` text when it is answered. That is the only hook sign of a chat waiting for an answer. The `Stop` payload is just `session_id`, `hook_event_name` and `cwd`, plus optional `user_decision` and `running_jobs`. It holds no text, so a plain-text question in a hooked chat cannot be seen.
+- The command that focuses the Kiro IDE chat input is `kiroAgent.focusChatInput` (from the kiro-agent extension's package.json). `kiroAgent.openChatSession` also exists.

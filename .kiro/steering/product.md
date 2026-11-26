@@ -36,6 +36,7 @@ Coding agents run tasks that take minutes. Waiting sends people to their phones.
 - Bell: done.
 - Curtain: an agent needs you.
 - Rose lantern: permission needed.
+- Violet lantern with a "?": the agent asked a question and waits for your answer (a spec phase gate is one too).
 
 ## Audience
 Vibe coders who run more than one coding agent at a time in Kiro IDE.

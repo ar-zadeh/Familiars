@@ -2,7 +2,7 @@
 // blocks, bold, italic and inline code. Built from React elements, never from HTML strings.
 
 import { Fragment, useMemo, type ReactNode } from 'react';
-import { parseMarkdown } from '../../shared/markdown';
+import { parseInline, parseMarkdown } from '../../shared/markdown';
 import type { Inline } from '../../shared/markdown';
 
 function inline(parts: readonly Inline[]): ReactNode {
@@ -18,6 +18,11 @@ function inline(parts: readonly Inline[]): ReactNode {
         return <em key={index}>{inline(part.children)}</em>;
     }
   });
+}
+
+/** One line of markdown as inline marks only: bold, italic and code. */
+export function InlineMarkdown({ text }: { text: string }) {
+  return <>{inline(parseInline(text))}</>;
 }
 
 export function Markdown({ text }: { text: string }) {

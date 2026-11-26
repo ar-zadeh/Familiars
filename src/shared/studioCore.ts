@@ -2,10 +2,13 @@
 // browser preview. Hosts pass an Adapter for every effect: posting, storage, folders, runners,
 // config and time. Plain TypeScript: no vscode, no DOM, no node: imports.
 
-import { startDemo, startDemoMember } from './demoRunner';
+import { demoSpecName, startDemo, startDemoMember } from './demoRunner';
 import { startCrewRun } from './crewRun';
 import type { CrewHooks, CrewRunScope, MemberLauncher, MemberRunHandle, MemberRunHooks, MemberRunRequest } from './crewRun';
 import { approvalAction } from './hookEvents';
+import { QUESTION_CONTEXT_MAX, cleanOptions, cleanQuestionText, plainTextQuestion, tail } from './questionText';
+import { autoAnswer, buildPrompt as specBuildPrompt, gateAnswer, gateOf, phaseAfterAnswer } from './specFlow';
+import type { GateAction } from './specFlow';
 import type { ApprovalNeededLine, BridgeEvent, HookLine } from './hookEvents';
 import { isWebviewMessage } from './protocol';
 import type { HostToWebview, WebviewToHost } from './protocol';
@@ -37,7 +40,7 @@ import {
   folderLabel,
 } from './rooms';
 import { agentName, nameOf, plainText } from './roomText';
-import { clipAtWord } from './markdown';
+import { clipAtWord, stripMarkdown } from './markdown';
 import { parseVerdict } from './verdict';
 import type { Finding, Verdict } from './verdict';
 import { AUTO_MODEL, EFFORT_SEED, cleanEffort, cleanModelId, cleanModels, effortFor, mergeModels } from './models';
@@ -79,14 +82,49 @@ import type {
   NotificationKind,
   PendingApproval,
   Preferences,
+  QuestionOption,
   Room,
   RoomOffer,
   Runner,
   Session,
+  SessionQuestion,
   SessionState,
   Slot,
   Snapshot,
+  SpecType,
 } from './types';
+
+/** A question a runner hands to the core. */
+export interface RunnerQuestion {
+  /** The runner's handle for the answer: the JSON-RPC request id, or 'plain' for a plain-text question. */
+  id: string;
+  toolCallId?: string;
+  text: string;
+  options: QuestionOption[];
+  /** The agent's text of the turn so far. The core keeps the last 4000 characters. */
+  context: string;
+  source: 'user-input' | 'permission-fallback' | 'plain-text';
+}
+
+/** One question in a session's queue, head first. */
+interface AskEntry {
+  question: SessionQuestion;
+  /** RunnerQuestion.id, or '' for a question of a hooked chat. */
+  runnerId: string;
+  toolCallId?: string;
+  /** For a plain-text question: the summary the run would have shown as done. */
+  summary?: string;
+}
+
+/** The most characters of an answer the core accepts. */
+const ANSWER_MAX = 8000;
+
+/** Phases in the order a spec run goes through them. */
+const PHASE_ORDER: readonly string[] = ['requirements', 'design', 'tasks', 'building', 'done'];
+
+function isSpecType(value: unknown): value is SpecType {
+  return value === 'ask' || value === 'feature' || value === 'bugfix' || value === 'quick';
+}
 
 /** One approval request that waits for an answer. A session's queue holds them earliest first. */
 interface PendingRequest {
@@ -105,7 +143,12 @@ export interface RunnerHooks {
   log(line: string): void;
   touch(file: string): void;
   diff(file: string, added: number, removed: number): void;
-  askApproval(command: string): void;
+  /** The agent asks to use a tool. action, such as "edit src/a.ts", is shown on the card. */
+  askApproval(command: string, action?: string): void;
+  /** The agent asks the user something. The runner registers the request before calling, because the core may answer at once. */
+  ask?(question: RunnerQuestion): void;
+  /** A spec phase document was written or revised. */
+  specCheckpoint?(checkpoint: { spec: string; phase: SpecFileKind; path: string }): void;
   /** Reports the Kiro session id the stream names. Lets the core match a hook request to a run it launched. */
   kiroSession?(kiroSessionId: string): void;
   /** Reports context window use, 0 to 100. */
@@ -128,7 +171,12 @@ export interface RunnerHandle {
   answer(allow: boolean): void;
   cancel(): void;
   /** Sends more text to the same agent. Throws a UserError when the agent cannot take it now. Demo runs have none. */
-  followUp?(text: string, options?: { model?: string; effort?: string }): void;
+  followUp?(text: string, options?: { model?: string; effort?: string; keepBaseline?: boolean }): void;
+  /**
+   * Delivers the answer to a question made by `ask`. A live request is replied to. A plain-text
+   * question becomes the next prompt of the session. Throws a UserError when it cannot be delivered.
+   */
+  answerQuestion?(id: string, text: string): void;
 }
 
 /** Everything the core needs from its host. */
@@ -245,6 +293,12 @@ export interface Adapter {
   connectHooks?(): Promise<void>;
   /** Removes the Kiro hooks that Kiro Familiars installed. Hosts without hooks leave it out. */
   removeHooks?(): Promise<void>;
+  /** Focuses the Kiro chat input. Rejects with a UserError when the command fails. Hosts without Kiro leave it out. */
+  focusKiroChat?(): Promise<void>;
+  /** True while hooks are connected but the installed hook file lacks the question hooks. */
+  hooksOutdated?(): boolean;
+  /** Writes one fake spec file into the host's in-memory specs. Only the browser preview has it. */
+  writeDemoSpecFile?(spec: string, file: SpecFileKind, text: string): void;
 }
 
 /**
@@ -586,6 +640,17 @@ export class StudioCore {
   private readonly trustedKiroSessions = new Set<string>();
   /** Core session id -> approval requests waiting for an answer, earliest first. */
   private readonly approvals = new Map<string, PendingRequest[]>();
+  /** Core session id -> questions waiting for an answer, head first. */
+  private readonly asks = new Map<string, AskEntry[]>();
+  /** `${session id}:${tool call id}` of the opening questions the core answered itself, once each. */
+  private readonly autoAnswered = new Set<string>();
+  /** Session id -> the absolute path of each phase document Kiro wrote. Never in the snapshot. */
+  private readonly checkpoints = new Map<string, Partial<Record<SpecFileKind, string>>>();
+  /** Sessions to prompt for the build when the turn ends ("Run required tasks" was answered). */
+  private readonly buildPending = new Set<string>();
+  private questionCount = 0;
+  /** Spec folders that demo runs made, so a second demo with the same words writes to the same one. */
+  private readonly demoSpecNames = new Set<string>();
   /** What the last Kiro CLI check found. A host with no check stays unavailable. */
   private kiroCli: EngineInfo;
   private personas: string[] = [];
@@ -670,6 +735,8 @@ export class StudioCore {
       onboarding: this.onboarding,
       hooksConnected: this.adapter.hooksConnected?.() === true,
       roomOffers: this.offers,
+      canFocusChat: this.adapter.focusKiroChat !== undefined,
+      hooksStale: this.adapter.hooksOutdated?.() === true,
       loaded: this.loaded,
     };
     const copy = structuredClone(state);
@@ -745,6 +812,9 @@ export class StudioCore {
       }
       switch (hook.trg) {
         case 'UserPromptSubmit':
+          if (external) {
+            this.clearChatQuestion(session);
+          }
           if (external && (session.state === 'done' || session.state === 'in-review')) {
             this.dropNotifications(session.id, ['done', 'error']);
             this.setState(session, 'thinking', toolStatusLine('thinking'));
@@ -760,7 +830,23 @@ export class StudioCore {
             this.pushLog(session, `You: ${hook.prompt}`);
           }
           return;
+        case 'PostToolUse':
+          // The user answered in Kiro chat.
+          if (external && (hook.cat === 'ask' || hook.tool === 'user_input')) {
+            this.clearChatQuestion(session);
+          }
+          return;
         case 'PreToolUse': {
+          if (hook.cat === 'ask') {
+            // A hooked chat asks. Only a chat that Kiro Familiars did not launch can wait in Kiro chat.
+            if (external) {
+              this.askInChat(session, hook);
+            }
+            return;
+          }
+          if (external) {
+            this.clearChatQuestion(session);
+          }
           const kind = hookToolKind(hook.cat);
           const file = hook.paths[0];
           const line = toolStatusLine(kind, { file, command: hook.cmd });
@@ -790,6 +876,9 @@ export class StudioCore {
           return;
         case 'Stop':
           this.denyAll(session.id);
+          if (external) {
+            this.clearChatQuestion(session);
+          }
           if (external && session.roomId === null) {
             // The turn ended with no room, so there is nothing to show. The next prompt starts afresh.
             this.removeSession(session.id);
@@ -1135,6 +1224,21 @@ export class StudioCore {
         return;
       case 'approval:answer':
         this.answerApproval(message.sessionId, message.allow);
+        return;
+      case 'question:answer':
+        this.answerQuestionMessage(message.sessionId, message.text);
+        return;
+      case 'gate:choose':
+        this.chooseGate(message.sessionId, message.action, message.text);
+        return;
+      case 'question:not-a-question':
+        this.notAQuestion(message.sessionId);
+        return;
+      case 'spec:open-file':
+        this.openSpecFile(message.sessionId, message.file);
+        return;
+      case 'chat:focus':
+        this.focusChat();
         return;
 
       // ---- Panels: calling cards, the dossier and the menu.
@@ -1784,6 +1888,7 @@ export class StudioCore {
       overdrive: message.overdrive === true,
       engine: message.engine === 'demo' ? 'demo' : 'kiro-cli',
       mode: message.mode === 'spec' ? 'spec' : 'default',
+      ...(message.mode === 'spec' && isSpecType(message.specType) ? { specType: message.specType } : {}),
       persona: typeof message.persona === 'string' ? message.persona.trim() : '',
       review: message.review === true,
       reviewer: reviewer !== '' ? reviewer : DEFAULT_REVIEWER,
@@ -1998,6 +2103,12 @@ export class StudioCore {
     }
     const demo = note.engine === 'demo';
     const session = this.createSession(note.roomId, note.prompt, demo ? 'demo' : 'kiro-cli');
+    if (note.mode === 'spec') {
+      session.specFlow = { specType: note.specType ?? 'ask' };
+      if (note.persona !== '') {
+        this.pushLog(session, `Persona ${note.persona} is not used in spec mode.`);
+      }
+    }
     if (demo) {
       session.sentPrompt = note.prompt;
     } else {
@@ -2097,6 +2208,14 @@ export class StudioCore {
     this.leaving.delete(sessionId);
     this.trustedRuns.delete(sessionId);
     this.pendingHandoff.delete(sessionId);
+    this.asks.delete(sessionId);
+    this.buildPending.delete(sessionId);
+    this.checkpoints.delete(sessionId);
+    for (const key of [...this.autoAnswered]) {
+      if (key.startsWith(`${sessionId}:`)) {
+        this.autoAnswered.delete(key);
+      }
+    }
     this.crewScopes.delete(sessionId);
     this.adapter.review?.release(sessionId);
   }
@@ -2776,11 +2895,30 @@ export class StudioCore {
   /** Starts the demo runner for a session. The demo count is 1-based and includes this demo. */
   private launchDemo(session: Session, reviewer = false): RunnerHandle {
     const demoIndex = this.demoCount + 1;
+    const flow = session.specFlow;
+    let spec: Parameters<typeof startDemo>[2]['spec'];
+    if (flow !== undefined && !reviewer) {
+      // A fake spec folder for the Grimoire. A name that a real spec has gets "-demo" after it.
+      let name = demoSpecName(session.task);
+      if (!this.demoSpecNames.has(name) && this.specs.some((candidate) => candidate.folder === name)) {
+        name = `${name}-demo`;
+      }
+      this.demoSpecNames.add(name);
+      spec = {
+        type: flow.specType,
+        name,
+        write: (file, text) => {
+          this.adapter.writeDemoSpecFile?.(name, file, text);
+          this.scheduleRescan();
+        },
+      };
+    }
     const handle = startDemo(session, this.hooksFor(session.id), {
       demoIndex,
       asksPermission: this.config().demoAsksPermission,
       setTimer: (fn, ms) => this.adapter.setTimer(fn, ms),
       reviewer,
+      ...(spec !== undefined ? { spec } : {}),
     });
     this.demoCount = demoIndex;
     return handle;
@@ -2840,11 +2978,16 @@ export class StudioCore {
     if (before === 'waiting-approval') {
       this.dropNotifications(session.id, ['approval']);
     }
+    if (before === 'waiting-answer') {
+      this.dropNotifications(session.id, ['question']);
+    }
     if (session.roomId === null) {
       return;
     }
     if (after === 'waiting-approval') {
       this.addNotification(session, 'approval', session.pendingApproval);
+    } else if (after === 'waiting-answer') {
+      this.addNotification(session, 'question');
     } else if (after === 'done') {
       this.addNotification(session, 'done');
     } else if (after === 'error-recovery') {
@@ -2870,7 +3013,9 @@ export class StudioCore {
       approval === undefined ? undefined : plainText(approval.action ?? `run ${approval.command}`);
     let text: string;
     let review: Notification['review'];
-    if (crew === undefined && kind === 'done' && note?.handoffFrom !== undefined && session.verdict !== undefined) {
+    if (kind === 'question') {
+      text = this.questionCardText(session, name);
+    } else if (crew === undefined && kind === 'done' && note?.handoffFrom !== undefined && session.verdict !== undefined) {
       // A reviewer's card says what it decided, and about whose work.
       const builder = nameOf(note.handoffFrom);
       const count = session.verdict.findings.length;
@@ -2911,6 +3056,9 @@ export class StudioCore {
     if (review !== undefined) {
       card.review = review;
     }
+    if (kind === 'question' && session.question !== undefined) {
+      card.ask = session.question.kind;
+    }
     this.notifications = [...this.notifications, card].slice(-MAX_NOTIFICATIONS);
     this.adapter.post({ type: 'effect:bell', roomId: session.roomId });
   }
@@ -2922,12 +3070,14 @@ export class StudioCore {
       throw new UserError('That agent has already finished.');
     }
     this.denyAll(session.id);
+    this.clearQuestions(session);
+    this.buildPending.delete(session.id);
     this.handles.get(session.id)?.cancel();
     this.handles.delete(session.id);
     this.outcomes.set(session.id, 'stopped');
     this.pushLog(session, 'Stopped by you.');
     this.setState(session, 'done', 'Stopped by you');
-    this.dropNotifications(session.id, ['approval', 'error']);
+    this.dropNotifications(session.id, ['approval', 'error', 'question']);
   }
 
   /** Signs off a finished agent. When a note started it, the note is signed off too. */
@@ -3086,6 +3236,14 @@ export class StudioCore {
       this.applyCollected(session, this.demoReview(session));
       return;
     }
+    this.collectReview(session, true);
+  }
+
+  /**
+   * Reads what a session changed. A finished run shows "collecting" until the result comes. A run
+   * that waits for an answer keeps showing the last result, so the counts stay on the card.
+   */
+  private collectReview(session: Session, final: boolean): void {
     const host = this.adapter.review;
     if (host === undefined) {
       return;
@@ -3093,7 +3251,9 @@ export class StudioCore {
     const id = session.id;
     const run = (this.reviewRuns.get(id) ?? 0) + 1;
     this.reviewRuns.set(id, run);
-    session.review = { collecting: true, files: [], undoable: false, undoNote: '', undone: false };
+    if (final) {
+      session.review = { collecting: true, files: [], undoable: false, undoNote: '', undone: false };
+    }
     const touched = [...session.touched];
     const scope = this.scopeOf(session);
     this.runAsync(async () => {
@@ -3704,7 +3864,14 @@ export class StudioCore {
     return {
       setState: (state, statusLine) => change((session) => this.setState(session, state, statusLine)),
       log: (line) => change((session) => this.pushLog(session, line)),
-      touch: (file) => change((session) => this.touchFile(session, file)),
+      touch: (file) => change((session) => {
+        this.touchFile(session, file);
+        // An ACP run fires no hook for a spec file, so the quill comes from the tool event.
+        const spec = session.runner === 'kiro-cli' ? specWriteOf(file) : undefined;
+        if (spec !== undefined) {
+          this.showQuill(spec.spec, spec.file);
+        }
+      }),
       diff: (file, added, removed) => change((session) => {
         session.diff[file] = { added, removed };
       }),
@@ -3713,13 +3880,15 @@ export class StudioCore {
           this.trustedKiroSessions.add(kiroSessionId);
         }
       },
-      askApproval: (command) => change((session) => {
+      askApproval: (command, action) => change((session) => {
         if (this.trustedRuns.has(sessionId)) {
           return;
         }
-        session.pendingApproval = { command };
+        session.pendingApproval = action !== undefined ? { command, action } : { command };
         session.state = 'waiting-approval';
       }),
+      ask: (question) => change((session) => this.onAsk(session, question)),
+      specCheckpoint: (checkpoint) => change((session) => this.onCheckpoint(session, checkpoint)),
       context: (percent) => change((session) => {
         session.contextPercent = Math.min(100, Math.max(0, percent));
       }),
@@ -3734,6 +3903,7 @@ export class StudioCore {
         session.sentPrompt = text;
       }),
       finish: (summary, report) => change((session) => {
+        this.clearQuestions(session);
         const found = this.applyReport(session, report);
         const line = found !== undefined ? verdictLine(found) : summary;
         if (line !== undefined && line !== '') {
@@ -3744,7 +3914,33 @@ export class StudioCore {
         if (this.outcomes.get(session.id) !== 'stopped') {
           this.outcomes.set(session.id, 'ok');
         }
+        // A final answer that ends in a question for the user is a question, not a finished run.
+        if (
+          found === undefined &&
+          report !== undefined &&
+          session.runner === 'kiro-cli' &&
+          session.crew === undefined &&
+          this.outcomes.get(session.id) === 'ok' &&
+          !this.buildPending.has(session.id) &&
+          this.handles.get(session.id)?.answerQuestion !== undefined
+        ) {
+          const plain = plainTextQuestion(report);
+          if (plain !== undefined) {
+            this.addQuestion(session, {
+              question: this.makeQuestion('question', plain.question, [], plain.before, true),
+              runnerId: 'plain',
+              summary,
+            });
+            return;
+          }
+        }
+        if (this.buildPending.delete(session.id) && this.beginBuild(session)) {
+          return;
+        }
         this.setState(session, 'done', summary);
+        if (session.specFlow?.phase === 'building') {
+          session.specFlow.phase = 'done';
+        }
         // A builder whose note asked for Build to Review calls its reviewer shortly after it succeeds.
         const note = this.notes.find((candidate) => candidate.sessionId === session.id);
         if (note?.review === true && note.handoffFrom === undefined) {
@@ -3752,7 +3948,13 @@ export class StudioCore {
         }
       }),
       fail: (message) => change((session) => {
+        const hadQuestion = this.asks.has(session.id);
+        this.clearQuestions(session);
+        this.buildPending.delete(session.id);
         this.pushLog(session, message);
+        if (hadQuestion) {
+          message = `${agentName(session)} stopped before you answered`;
+        }
         this.denyAll(session.id);
         this.outcomes.set(session.id, 'failed');
         this.setState(session, 'error-recovery', message);
@@ -3766,6 +3968,11 @@ export class StudioCore {
    * so the rose lantern stays on.
    */
   private setState(session: Session, state: SessionState, statusLine?: string): void {
+    const asking = this.asks.get(session.id);
+    if (asking !== undefined && asking.length > 0 && state !== 'waiting-answer' && isStillWorking(state)) {
+      // A late tool or thought event must not lower the lantern while a question is open.
+      return;
+    }
     const queue = this.approvals.get(session.id);
     if (queue !== undefined && queue.length > 0 && state !== 'waiting-approval' && isStillWorking(state)) {
       queue[0].priorState = state;
@@ -3786,6 +3993,300 @@ export class StudioCore {
       // A seat is free, so the oldest queued note may start.
       this.startQueuedNotes();
     }
+  }
+
+  // ---- Questions: a familiar asks, waits for the answer, and carries on.
+
+  private makeQuestion(
+    kind: SessionQuestion['kind'],
+    text: string,
+    options: QuestionOption[],
+    context: string,
+    plain: boolean,
+    phase?: SpecFileKind,
+  ): SessionQuestion {
+    this.questionCount += 1;
+    const question: SessionQuestion = {
+      id: `q-${this.questionCount}`,
+      kind,
+      text: cleanQuestionText(text),
+      options: cleanOptions(options),
+      context: tail(context, QUESTION_CONTEXT_MAX),
+      plain,
+      queued: 0,
+      at: this.adapter.now(),
+    };
+    if (phase !== undefined) {
+      question.phase = phase;
+    }
+    return question;
+  }
+
+  /**
+   * The agent asks the user (RunnerHooks.ask). A spec run answers its two opening questions itself
+   * when the note says what to answer. A spec gate is a question the core recognises by its words.
+   */
+  private onAsk(session: Session, q: RunnerQuestion): void {
+    const queue = this.asks.get(session.id);
+    if (q.toolCallId !== undefined && q.toolCallId !== '' && queue?.some((entry) => entry.toolCallId === q.toolCallId)) {
+      return;
+    }
+    const options = cleanOptions(q.options);
+    const flow = session.specFlow;
+    if (flow !== undefined && q.source !== 'plain-text') {
+      const answer = autoAnswer(flow.specType, q.text, options);
+      const key = `${session.id}:${q.toolCallId !== undefined && q.toolCallId !== '' ? q.toolCallId : q.id}`;
+      if (answer !== undefined && !this.autoAnswered.has(key)) {
+        this.autoAnswered.add(key);
+        this.pushLog(session, `Answered for you: ${clipAtWord(answer, 240)}`);
+        this.handles.get(session.id)?.answerQuestion?.(q.id, answer);
+        return;
+      }
+    }
+    const gate = flow !== undefined && q.source !== 'plain-text' ? gateOf(q.text, options) : undefined;
+    if (gate !== undefined && flow !== undefined && PHASE_ORDER.indexOf(gate) > PHASE_ORDER.indexOf(flow.phase ?? '')) {
+      flow.phase = gate;
+    }
+    const entry: AskEntry = {
+      question: this.makeQuestion(gate !== undefined ? 'gate' : 'question', q.text, options, q.context, q.source === 'plain-text', gate),
+      runnerId: q.id,
+    };
+    if (q.toolCallId !== undefined) {
+      entry.toolCallId = q.toolCallId;
+    }
+    this.addQuestion(session, entry);
+  }
+
+  /** Adds a question to the session's queue. Only the head shows. */
+  private addQuestion(session: Session, entry: AskEntry): void {
+    const queue = this.asks.get(session.id) ?? [];
+    queue.push(entry);
+    this.asks.set(session.id, queue);
+    if (queue.length > 1) {
+      if (session.question !== undefined) {
+        session.question = { ...session.question, queued: queue.length - 1 };
+      }
+      return;
+    }
+    this.showHead(session);
+  }
+
+  /** Shows the first question of the queue: the lantern, the card and the bell. */
+  private showHead(session: Session): void {
+    const queue = this.asks.get(session.id);
+    if (queue === undefined || queue.length === 0) {
+      return;
+    }
+    const was = session.state;
+    session.question = { ...queue[0].question, queued: queue.length - 1 };
+    this.setState(session, 'waiting-answer', 'Has a question');
+    if (was === 'waiting-answer') {
+      // The next question took over: its card replaces the last one.
+      this.dropNotifications(session.id, ['question']);
+      this.addNotification(session, 'question');
+    }
+    if (session.runner === 'kiro-cli' && session.crew === undefined) {
+      this.collectReview(session, false);
+    }
+  }
+
+  /** Forgets every question of a session and takes its card away. */
+  private clearQuestions(session: Session): void {
+    this.asks.delete(session.id);
+    delete session.question;
+    this.dropNotifications(session.id, ['question']);
+  }
+
+  /** A chat that waits in Kiro chat is no longer asked, because the user answered, or went on. */
+  private clearChatQuestion(session: Session): void {
+    if (this.asks.get(session.id)?.[0]?.question.kind !== 'chat') {
+      return;
+    }
+    this.clearQuestions(session);
+    if (session.state === 'waiting-answer') {
+      this.setState(session, 'thinking', toolStatusLine('thinking'));
+    }
+  }
+
+  /** A hooked chat called the user_input tool: it waits in Kiro chat. Familiars cannot answer there. */
+  private askInChat(session: Session, hook: HookLine): void {
+    const text = hook.q !== undefined && hook.q.trim() !== '' ? hook.q : 'The chat is waiting for your answer.';
+    const options = (hook.opts ?? []).map((title) => ({ title }));
+    const question = this.makeQuestion('chat', text, options, '', false);
+    this.asks.set(session.id, [{ question, runnerId: '' }]);
+    session.question = question;
+    this.setState(session, 'waiting-answer', 'Is waiting for you in Kiro chat');
+  }
+
+  /** The words of a question card. */
+  private questionCardText(session: Session, name: string): string {
+    const question = session.question;
+    if (question === undefined) {
+      return `${name} has a question`;
+    }
+    if (question.kind === 'chat') {
+      return `${name} is waiting for you in Kiro chat`;
+    }
+    if (question.kind === 'gate') {
+      const spec = session.specFlow?.spec;
+      return `${name} finished the ${question.phase ?? 'phase'}${spec !== undefined ? ` for ${spec}` : ''}`;
+    }
+    const plain = question.text
+      .split('\n')
+      .map((line) => stripMarkdown(line))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return `${name} asks: ${clipAtWord(plain, 240)}`;
+  }
+
+  /** The user typed an answer, or picked an option. */
+  private answerQuestionMessage(sessionId: unknown, text: unknown): void {
+    const session = this.sessions.find((candidate) => candidate.id === sessionId);
+    const entry = session !== undefined ? this.asks.get(session.id)?.[0] : undefined;
+    if (session === undefined || entry === undefined) {
+      // The question is gone (answered somewhere else, or the agent was stopped). handle() posts the state.
+      return;
+    }
+    const answer = typeof text === 'string' ? text.trim() : '';
+    if (answer === '') {
+      return;
+    }
+    if (answer.length > ANSWER_MAX) {
+      throw new UserError('That answer is too long.');
+    }
+    this.deliverAnswer(session, entry, answer);
+  }
+
+  /** A gate button. */
+  private chooseGate(sessionId: unknown, action: unknown, text: unknown): void {
+    const session = this.sessions.find((candidate) => candidate.id === sessionId);
+    const entry = session !== undefined ? this.asks.get(session.id)?.[0] : undefined;
+    if (session === undefined || entry === undefined || entry.question.kind !== 'gate' || entry.question.phase === undefined) {
+      return;
+    }
+    if (action === 'revise' && (typeof text !== 'string' || text.trim() === '')) {
+      throw new UserError('Write what to change first.');
+    }
+    const answer = gateAnswer(entry.question.phase, action as GateAction, typeof text === 'string' ? text : undefined);
+    if (answer === undefined) {
+      throw new UserError('That button does not belong to this gate.');
+    }
+    this.deliverAnswer(session, entry, answer);
+  }
+
+  /** Sends an answer to the runner, then moves the session on. A failure leaves the question open. */
+  private deliverAnswer(session: Session, entry: AskEntry, answer: string): void {
+    if (entry.question.kind === 'chat') {
+      throw new UserError('Answer this one in Kiro chat.');
+    }
+    const handle = this.handles.get(session.id);
+    if (handle?.answerQuestion === undefined) {
+      throw new UserError('That agent cannot take an answer now.');
+    }
+    handle.answerQuestion(entry.runnerId, answer);
+    this.changeSession(session.id, (live) => {
+      const queue = this.asks.get(live.id) ?? [];
+      queue.shift();
+      this.pushLog(live, `You answered: ${clipAtWord(answer, 240)}`);
+      const flow = live.specFlow;
+      if (entry.question.kind === 'gate' && entry.question.phase !== undefined && flow !== undefined) {
+        flow.phase = phaseAfterAnswer(entry.question.phase, answer);
+        if (flow.phase === 'building') {
+          this.buildPending.add(live.id);
+        }
+      }
+      if (entry.question.plain) {
+        this.beginTurn(live);
+      }
+      if (queue.length > 0) {
+        this.showHead(live);
+        return;
+      }
+      this.asks.delete(live.id);
+      delete live.question;
+      this.setState(live, 'thinking', toolStatusLine('thinking'));
+    });
+  }
+
+  /** "Not a question": the agent's last paragraph was not for the user, so the run is finished. */
+  private notAQuestion(sessionId: unknown): void {
+    const session = this.requireSession(sessionId);
+    const entry = this.asks.get(session.id)?.[0];
+    if (entry === undefined || !entry.question.plain) {
+      return;
+    }
+    this.changeSession(session.id, (live) => {
+      this.clearQuestions(live);
+      this.setState(live, 'done', entry.summary);
+    });
+  }
+
+  /** Starts the build turn of a spec run after "Run required tasks". True when it started. */
+  private beginBuild(session: Session): boolean {
+    const flow = session.specFlow;
+    const handle = this.handles.get(session.id);
+    if (flow === undefined || handle?.followUp === undefined) {
+      return false;
+    }
+    this.pushLog(session, 'Building the required tasks.');
+    try {
+      handle.followUp(specBuildPrompt(flow.spec), { keepBaseline: true });
+    } catch (error) {
+      this.pushLog(session, reasonFor(error));
+      return false;
+    }
+    flow.phase = 'building';
+    this.beginTurn(session);
+    this.setState(session, 'thinking', 'Building the required tasks');
+    return true;
+  }
+
+  /** Kiro wrote or revised a phase document. */
+  private onCheckpoint(session: Session, c: { spec: string; phase: SpecFileKind; path: string }): void {
+    const flow = session.specFlow;
+    if (flow === undefined) {
+      return;
+    }
+    flow.spec = c.spec;
+    const at = flow.phase === undefined ? -1 : PHASE_ORDER.indexOf(flow.phase);
+    if (PHASE_ORDER.indexOf(c.phase) > at) {
+      flow.phase = c.phase;
+    }
+    const known = this.checkpoints.get(session.id) ?? {};
+    if (known[c.phase] === undefined) {
+      this.pushLog(session, `Kiro wrote the ${c.phase} for ${c.spec}.`);
+    }
+    known[c.phase] = c.path;
+    this.checkpoints.set(session.id, known);
+    this.showQuill(c.spec, c.phase);
+  }
+
+  /** Opens requirements.md, design.md or tasks.md of the spec a run works on. */
+  private openSpecFile(sessionId: unknown, file: unknown): void {
+    const session = this.requireSession(sessionId);
+    if (session.runner === 'demo') {
+      throw new UserError('A demo agent has no files to open.');
+    }
+    if (file !== 'requirements' && file !== 'design' && file !== 'tasks') {
+      throw new UserError('That file is not valid.');
+    }
+    const path = this.checkpoints.get(session.id)?.[file];
+    if (path === undefined) {
+      throw new UserError('Kiro has not written that file yet.');
+    }
+    const target = this.openPathOf(normalizePath(path), session.id);
+    this.runAsync(() => this.adapter.openFile(target));
+  }
+
+  /** Focuses the Kiro chat, where a hooked chat waits. */
+  private focusChat(): void {
+    const focus = this.adapter.focusKiroChat;
+    if (focus === undefined) {
+      this.toast('Open the Kiro chat panel to answer.');
+      return;
+    }
+    this.runAsync(() => focus.call(this.adapter));
   }
 
   /** Adds a log line and keeps only the last 60 entries. */

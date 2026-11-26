@@ -80,6 +80,9 @@ function bridgeHookFile(): HookFile {
       commandHook('Kiro Familiars: shell', 'PreToolUse', 'shell', 'shell'),
       commandHook('Kiro Familiars: web', 'PreToolUse', 'web', 'web'),
       commandHook('Kiro Familiars: mcp', 'PreToolUse', 'mcp', '@mcp'),
+      // A chat that calls the user_input tool waits for an answer in Kiro's own chat.
+      commandHook('Kiro Familiars: question', 'PreToolUse', 'ask', 'user_input'),
+      commandHook('Kiro Familiars: answered', 'PostToolUse', 'ask', 'user_input'),
     ],
   };
 }
@@ -96,6 +99,23 @@ function approvalHookFile(): HookFile {
       },
     ],
   };
+}
+
+/**
+ * True when the installed bridge hook file has the question hooks. A file installed before they
+ * existed lacks them, and only Connect rewrites it, so the studio asks for a reconnect.
+ */
+export function isQuestionHookInstalled(): boolean {
+  const root = workspaceRoot();
+  if (root === undefined) {
+    return true;
+  }
+  try {
+    return readFileSync(absolute(root, BRIDGE_HOOK_REL), 'utf8').includes('user_input');
+  } catch {
+    // No file: the hooks are not connected, so there is nothing outdated.
+    return true;
+  }
 }
 
 /** Writes the approval hook file when `on`, and deletes it when not. Returns true when it wrote the file. */

@@ -46,7 +46,7 @@ const DEBUG_DRAWER_WIDTH = 440;
 type Layer =
   | { kind: 'new-room' }
   | { kind: 'board'; roomId: string; prefill?: BoardPrefill }
-  | { kind: 'book' }
+  | { kind: 'book'; /** The spec folder the Grimoire opens on. */ spec?: string }
   | { kind: 'ledger' }
   | { kind: 'todo' }
   | { kind: 'crews' }
@@ -124,7 +124,13 @@ export function App() {
   const openWing = useCallback((slot: Slot) => send({ type: 'room:assign', slot }), []);
   // The book and the ledger cover the house, so they put the board and the dossier away first.
   const openBook = useCallback(
-    () => setLayers((stack) => pushLayer(stack.filter((item) => item.kind !== 'board' && item.kind !== 'dossier'), { kind: 'book' })),
+    (spec?: unknown) =>
+      setLayers((stack) =>
+        pushLayer(stack.filter((item) => item.kind !== 'board' && item.kind !== 'dossier'), {
+          kind: 'book',
+          ...(typeof spec === 'string' ? { spec } : {}),
+        }),
+      ),
     [],
   );
   const openLedger = useCallback(
@@ -349,7 +355,7 @@ export function App() {
         patch: {
           autoPause: true,
           open: game.gameId,
-          paused: { kind: card.kind, name: card.name, sessionId: card.sessionId, cardId: card.id },
+          paused: { kind: card.kind, name: card.name, sessionId: card.sessionId, cardId: card.id, chat: card.ask === 'chat' },
         },
       });
     }
@@ -468,11 +474,11 @@ export function App() {
         </p>
       ) : null}
 
-      {snapshot ? <CallingCards snapshot={snapshot} onVisit={visitCard} /> : null}
+      {snapshot ? <CallingCards snapshot={snapshot} onVisit={visitCard} onOpenSpec={openBook} /> : null}
 
       {snapshot && dossier && dossier.kind === 'dossier' ? (
         <div className="dossier-slot" style={{ right: debugWidth }}>
-          <Dossier snapshot={snapshot} sessionId={dossier.sessionId} onClose={closeDossier} />
+          <Dossier snapshot={snapshot} sessionId={dossier.sessionId} onClose={closeDossier} onOpenSpec={openBook} />
         </div>
       ) : null}
 
@@ -486,7 +492,9 @@ export function App() {
         />
       ) : null}
 
-      {snapshot && topLayer?.kind === 'book' ? <Book snapshot={snapshot} onClose={() => closeKind('book')} toast={toast} /> : null}
+      {snapshot && topLayer?.kind === 'book' ? (
+        <Book key={topLayer.spec ?? ''} snapshot={snapshot} initialSpec={topLayer.spec} onClose={() => closeKind('book')} toast={toast} />
+      ) : null}
 
       {snapshot && topLayer?.kind === 'ledger' ? <Ledger snapshot={snapshot} onClose={() => closeKind('ledger')} /> : null}
 

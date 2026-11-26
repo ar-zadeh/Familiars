@@ -64,6 +64,8 @@ interface BookProps {
   snapshot: Snapshot;
   onClose: () => void;
   toast: (text: string) => void;
+  /** The spec folder to open on. A folder that is not there falls back to the featured spec. */
+  initialSpec?: string;
 }
 
 /** One station of the phase strip. `file` is undefined for a station with no file to open. */
@@ -670,12 +672,12 @@ function revealCriteria(root: HTMLElement, task: SpecTask): void {
   page.scrollTo({ top: page.scrollTop + delta, behavior: still ? 'auto' : 'smooth' });
 }
 
-export function Book({ snapshot, onClose, toast }: BookProps) {
+export function Book({ snapshot, onClose, toast, initialSpec }: BookProps) {
   const box = useRef<HTMLDivElement>(null);
   /** Pins sent but not yet in a snapshot, so a quick second click cannot queue the same task twice. */
   const pinning = useRef(new Set<string>());
   useFocusTrap(box);
-  const [pickedFolder, setPickedFolder] = useState<string | undefined>(undefined);
+  const [pickedFolder, setPickedFolder] = useState<string | undefined>(initialSpec);
   const [selection, setSelection] = useState<Selection | undefined>(undefined);
   const [scroll, setScroll] = useState<PageScroll>(NO_SCROLL);
   const [overlay, setOverlay] = useState<ThreadOverlay>(NO_THREADS);

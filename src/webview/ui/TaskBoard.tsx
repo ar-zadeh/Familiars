@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { send } from '../bridge';
 import { playSound } from '../audio/sounds';
 import { isStillWorking } from '../../shared/status';
-import type { Engine, Note, NoteMode, Room, Session, Snapshot } from '../../shared/types';
+import type { Engine, Note, NoteMode, Room, Session, Snapshot, SpecType } from '../../shared/types';
 import { taskPrompt, type SpecModel, type SpecTask } from '../../shared/specModel';
 import { CloseIcon } from './glyphs';
 import { useFocusTrap } from './hooks';
@@ -237,7 +237,7 @@ function Slip({ note, faded, children }: { note: Note; faded?: boolean; children
       <span className="pin" aria-hidden="true" />
       <p className="slip-title">{note.title}</p>
       <p className="slip-meta">
-        {note.engine === 'demo' ? 'Demo' : 'Kiro CLI'} &middot; {note.mode === 'spec' ? 'spec-driven' : 'default'}
+        {note.engine === 'demo' ? 'Demo' : 'Kiro CLI'} &middot; {note.mode === 'spec' ? `spec-driven${note.specType !== undefined && note.specType !== 'ask' ? ` \u00b7 ${note.specType}` : ''}` : 'default'}
         {note.engine === 'kiro-cli' && note.model ? ` \u00b7 ${note.model}` : ''}
         {note.review ? ' \u00b7 then review' : ''}
         {note.overdrive ? ' \u00b7 overdrive' : ''}
@@ -317,6 +317,7 @@ function NoteForm({
   const [picked, setPicked] = useState<Engine | null>(null);
   const engine: Engine = snapshot.engines.some((info) => info.engine === picked && info.available) ? (picked as Engine) : firstEngine;
   const [mode, setMode] = useState<NoteMode>(snapshot.config.defaultMode);
+  const [specType, setSpecType] = useState<SpecType>('ask');
   const [persona, setPersona] = useState('');
   const [review, setReview] = useState(false);
   const [reviewer, setReviewer] = useState(DEFAULT_REVIEWER);
@@ -369,6 +370,7 @@ function NoteForm({
       overdrive,
       engine,
       mode,
+      specType: mode === 'spec' ? specType : undefined,
       persona,
       review,
       reviewer,
@@ -465,6 +467,37 @@ function NoteForm({
           </div>
         </fieldset>
       </div>
+
+      {mode === 'spec' ? (
+        <fieldset className="field field-set">
+          <legend className="field-label">Spec type</legend>
+          <div className="segments">
+            {(
+              [
+                ['ask', 'Ask me'],
+                ['feature', 'Feature'],
+                ['bugfix', 'Bugfix'],
+                ['quick', 'Quick spec'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={`segment${specType === value ? ' segment-on' : ''}`}
+                aria-pressed={specType === value}
+                onClick={() => setSpecType(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="field-hint">
+            {specType === 'ask'
+              ? 'Kiro asks whether it is a feature or a bugfix, and you answer on a card.'
+              : 'Kiro\u2019s opening questions are answered for you. You still approve each phase.'}
+          </p>
+        </fieldset>
+      ) : null}
 
       <label className="field">
         <span className="field-label">Persona</span>

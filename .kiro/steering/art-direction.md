@@ -59,6 +59,7 @@ All three families are under the SIL Open Font License; bundle them as woff2.
 | Status | Lantern glass | Room label |
 |---|---|---|
 | approval | `#ff8da2` | NEEDS YOUR NOD |
+| question | `#b9aaff` | HAS A QUESTION |
 | ready | `#86e3b4` | READY FOR REVIEW |
 | error | `#e5533d` | HIT A SNAG |
 | working | `#f2a541` | N AT WORK |

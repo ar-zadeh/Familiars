@@ -148,6 +148,7 @@ export function Welcome({ snapshot, onClose }: WelcomeProps) {
           <Tick done={done.hooks} />
           <div className="welcome-step-body">
             <h3 className="welcome-step-title">See your own Kiro chats{done.hooks ? <span className="welcome-done-word">done</span> : null}</h3>
+            {snapshot.hooksStale ? <p className="welcome-hint">Reconnect hooks to see chat questions</p> : null}
             <div className="welcome-actions">
               <button type="button" className="button-outline" onClick={() => send({ type: 'hooks:connect' })}>
                 Connect Kiro hooks

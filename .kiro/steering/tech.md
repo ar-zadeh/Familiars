@@ -23,7 +23,7 @@ inclusion: always
 - **The host owns the state.** One core, `src/shared/studioCore.ts`, owns all state. It runs unchanged in the extension host and in the browser preview, through adapters.
 - Every change ends by posting a full `state:snapshot`. The webview renders from snapshots and never changes state itself: it sends typed messages, whose unions live in `src/shared/protocol.ts`.
 - `src/shared/` is plain TypeScript, with no `vscode` and no DOM.
-- "Is this agent still working?" and room status priority are defined once, in `src/shared/status.ts`. The priority is approval > ready > error > working > summoning > idle.
+- "Is this agent still working?" and room status priority are defined once, in `src/shared/status.ts`. The priority is approval > question > ready > error > working > summoning > idle.
 - Games are controlled components. Each sends only its own slice of state (`minigame:patch`), so a late save can't overwrite another field.
 - Persist only game state, stats and preferences (`workspaceState`, versioned keys). Merge saved data over the defaults field by field.
 - The browser preview (`npm run preview`, http://127.0.0.1:4173) runs the same core with a demo runner. It's for screenshots and a try-it link.

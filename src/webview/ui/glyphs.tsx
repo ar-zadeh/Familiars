@@ -75,6 +75,7 @@ const SEAL_MARK: Record<NotificationKind, string> = {
   done: 'M12 21.5l5.5 5.5L28 15',
   error: 'M20 12v10M20 27.5v.5',
   approval: 'M15 15.5a5 5 0 1 1 7 4.6c-1.5.8-2 1.6-2 3.4M20 28v.5',
+  question: 'M15 15.5a5 5 0 1 1 7 4.6c-1.5.8-2 1.6-2 3.4M20 28v.5',
 };
 
 /** A wax seal on a calling card. Colour and mark both say what happened. */

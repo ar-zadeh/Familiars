@@ -28,6 +28,8 @@ export function rookeryLine(snapshot: Snapshot): { status: RoomStatus; line: str
   switch (status) {
     case 'approval':
       return { status, line: 'needs your nod' };
+    case 'question':
+      return { status, line: 'has a question' };
     case 'ready': {
       const ready = sessions.filter((session) => roomStatus([session]) === 'ready');
       return { status, line: ready.length === 1 ? `${crewName(ready[0])} is ready` : `${ready.length} are ready` };
@@ -64,6 +66,8 @@ export function roomLine(snapshot: Snapshot, room: Room): { status: RoomStatus; 
       const ready = sessions.filter((session) => roomStatus([session]) === 'ready');
       return { status, line: ready.length === 1 ? `${nameOf(ready[0].id)} is ready` : `${ready.length} are ready` };
     }
+    case 'question':
+      return { status, line: 'has a question' };
     case 'error':
       return { status, line: 'hit a snag' };
     case 'working':
@@ -80,6 +84,8 @@ export function sessionLabel(status: RoomStatus): string {
   switch (status) {
     case 'approval':
       return 'Needs your nod';
+    case 'question':
+      return 'Has a question';
     case 'ready':
       return 'Ready for review';
     case 'error':

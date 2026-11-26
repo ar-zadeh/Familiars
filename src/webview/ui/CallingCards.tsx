@@ -8,6 +8,7 @@ import { plainText } from '../../shared/roomText';
 import type { Notification, PendingApproval, RoomOffer, Slot, Snapshot } from '../../shared/types';
 import { Seal } from './glyphs';
 import { formatAgo, useNow } from './hooks';
+import { QuestionPanel } from './QuestionPanel';
 
 const MAX_VISIBLE = 2;
 
@@ -20,9 +21,11 @@ function approvalText(pending: PendingApproval | undefined, card: Notification):
 interface CallingCardsProps {
   snapshot: Snapshot;
   onVisit: (card: Notification) => void;
+  /** Opens the Grimoire, on the spec when one is named. */
+  onOpenSpec: (spec?: string) => void;
 }
 
-export function CallingCards({ snapshot, onVisit }: CallingCardsProps) {
+export function CallingCards({ snapshot, onVisit, onOpenSpec }: CallingCardsProps) {
   const now = useNow();
   const cards = snapshot.notifications.slice(-MAX_VISIBLE).reverse();
   // A chat in a folder with no room asks once. The oldest ask comes first.
@@ -47,6 +50,9 @@ export function CallingCards({ snapshot, onVisit }: CallingCardsProps) {
                   ? `${card.name} asks to ${approvalText(session?.pendingApproval, card)}`
                   : card.text}
               </p>
+              {card.kind === 'question' && session?.question !== undefined ? (
+                <QuestionPanel session={session} snapshot={snapshot} variant="card" onOpenSpec={onOpenSpec} />
+              ) : null}
               <div className="card-actions">
                 {card.kind === 'approval' ? (
                   <>
@@ -85,9 +91,22 @@ export function CallingCards({ snapshot, onVisit }: CallingCardsProps) {
                         Approve both
                       </button>
                     ) : null}
-                    <button type="button" className={card.review ? 'button-paper' : 'button-candle'} onClick={() => onVisit(card)}>
+                    <button
+                      type="button"
+                      className={card.review || card.kind === 'question' ? 'button-paper' : 'button-candle'}
+                      onClick={() => onVisit(card)}
+                    >
                       Visit the table
                     </button>
+                    {card.kind === 'question' && card.ask !== 'chat' ? (
+                      <button
+                        type="button"
+                        className="button-paper button-paper-deny"
+                        onClick={() => send({ type: 'session:stop', sessionId: card.sessionId })}
+                      >
+                        Stop
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="button-paper"

@@ -457,6 +457,7 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
         root: room.external ? path.resolve(room.path) : firstWorkspaceFolder().uri.fsPath,
         room,
         trustAllTools: config.trustAllTools ?? true,
+        approvalGate: config.approvalGate ?? true,
         notify: (text) => panelPost?.({ type: 'effect:toast', text }),
         prepare,
       });
@@ -474,8 +475,22 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
             ? path.resolve(req.scope.path)
             : firstWorkspaceFolder().uri.fsPath,
         trustAllTools: config.trustAllTools ?? true,
+        approvalGate: config.approvalGate ?? true,
         notify: (text) => panelPost?.({ type: 'effect:toast', text }),
       });
+    },
+
+    async focusKiroChat(): Promise<void> {
+      try {
+        // The command of the Kiro agent extension that puts the cursor in the chat input.
+        await vscode.commands.executeCommand('kiroAgent.focusChatInput');
+      } catch {
+        throw new UserError('Open the Kiro chat panel to answer.');
+      }
+    },
+
+    hooksOutdated(): boolean {
+      return hookRuntime?.running === true && !installer.isQuestionHookInstalled();
     },
 
     probeKiroCli(): Promise<EngineInfo> {
