@@ -46,6 +46,8 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
   const box = useRef<HTMLFormElement>(null);
   useFocusTrap(box);
   const isNew = crew === undefined;
+  // The Night Workshop keeps its roles, order, persona, scope and models: only names and standing orders change.
+  const locked = crew?.night === true;
   const [name, setName] = useState(crew?.name ?? '');
   const [scope, setScope] = useState<string>(crew ? scopeValue(crew.scope) : WORKSPACE);
   const [members, setMembers] = useState<DraftMember[]>(() => startMembers(crew));
@@ -112,6 +114,11 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
           <CloseIcon />
         </button>
         <h2 className="crews-panel__title">{title}</h2>
+        {locked ? (
+          <p className="crews-empty">
+            The Night Workshop keeps its roles, order and scope. Its models, hour and credit cap are set on the game shelf. You can rename the crows and give them standing orders.
+          </p>
+        ) : null}
 
         <label className="crew-editor__field">
           <span className="field-label">Crew name</span>
@@ -120,6 +127,7 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
             type="text"
             maxLength={CREW_NAME_MAX}
             autoFocus
+            disabled={locked}
             placeholder="The Night Shift"
             value={name}
             onChange={(event) => {
@@ -131,7 +139,7 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
 
         <label className="crew-editor__field">
           <span className="field-label">Scope</span>
-          <select className="input" value={scope} onChange={(event) => setScope(event.target.value)}>
+          <select className="input" value={scope} disabled={locked} onChange={(event) => setScope(event.target.value)}>
             <option value={WORKSPACE}>The whole workspace</option>
             {rooms.map((room) => (
               <option key={room.id} value={room.path}>
@@ -151,13 +159,14 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
             value={crewModel}
             label="Crew default model"
             blankLabel={`Setting: ${snapshot.config.defaultModel}`}
+            disabled={locked}
             onChange={setCrewModel}
           />
         </label>
 
         <div className="crew-presets" role="group" aria-label="Presets">
           {PRESETS.map((preset) => (
-            <button key={preset.id} type="button" className="crew-preset" onClick={() => choosePreset(preset.id)}>
+            <button key={preset.id} type="button" className="crew-preset" disabled={locked} onClick={() => choosePreset(preset.id)}>
               {preset.label}
             </button>
           ))}
@@ -188,6 +197,7 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
                   <select
                     className="input"
                     aria-label={`Crow ${i + 1} role`}
+                    disabled={locked}
                     value={member.role}
                     onChange={(event) => patch(i, { role: event.target.value as Role })}
                   >
@@ -203,13 +213,14 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
                   className="icon-close"
                   style={{ position: 'static' }}
                   aria-label={`Remove crow ${i + 1}`}
+                  disabled={locked}
                   onClick={() => removeCrow(i)}
                 >
                   <CloseIcon />
                 </button>
                 <label className="crew-editor__field">
                   <span className="field-label">Persona</span>
-                  <select className="input" value={member.persona} onChange={(event) => patch(i, { persona: event.target.value })}>
+                  <select className="input" value={member.persona} disabled={locked} onChange={(event) => patch(i, { persona: event.target.value })}>
                     <option value="">(default agent)</option>
                     {savedPersona ? <option value={member.persona}>{member.persona}</option> : null}
                     {personas.map((persona) => (
@@ -227,6 +238,7 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
                       value={member.model ?? ''}
                       label={`Crow ${i + 1} model`}
                       blankLabel="Crew default"
+                      disabled={locked}
                       onChange={(value) => patch(i, { model: value, effort: '' })}
                     />
                   </label>
@@ -236,6 +248,7 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
                       <select
                         className="input"
                         aria-label={`Crow ${i + 1} effort`}
+                        disabled={locked}
                         value={efforts.includes(member.effort ?? '') ? (member.effort ?? '') : ''}
                         onChange={(event) => patch(i, { effort: event.target.value })}
                       >
@@ -265,7 +278,7 @@ export function CrewEditor({ snapshot, crew, onDone }: CrewEditorProps) {
           })}
         </ol>
 
-        {members.length < MAX_MEMBERS ? (
+        {members.length < MAX_MEMBERS && !locked ? (
           <p>
             <button type="button" className="button-outline" onClick={addCrow}>
               + Add a crow

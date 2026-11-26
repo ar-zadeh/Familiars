@@ -99,3 +99,32 @@ Recorded in `tests/fixtures/kiro-cli/`: `stream-spec-questions.jsonl` (non-inter
 ### Hooks and the Kiro IDE chat
 - A `user_input` question fires `PreToolUse` (match it with the regex `user_input`) with `tool_name: "user_input"` and `tool_input: {question, options[], reason}`, and `PostToolUse` with a `tool_response` text when it is answered. That is the only hook sign of a chat waiting for an answer. The `Stop` payload is just `session_id`, `hook_event_name` and `cwd`, plus optional `user_decision` and `running_jobs`. It holds no text, so a plain-text question in a hooked chat cannot be seen.
 - The command that focuses the Kiro IDE chat input is `kiroAgent.focusChatInput` (from the kiro-agent extension's package.json). `kiroAgent.openChatSession` also exists.
+
+## Unattended runs: what can be trusted (kiro-cli 3.6.1, checked on Windows)
+An unattended run (the Night Workshop) must be able to read and write files in its own folder and nothing else. Two ways were tried.
+
+### `chat --trust-tools=<list>`: narrow by tool, not by path
+- `--trust-tools` exists on `chat` ("trust no tools" is `--trust-tools=`). Entries are tool names, `@server`, `@server/tool`, `@builtin` or `*`/`?` patterns. On v3 a V2 name such as `fs_write` trusts every tool of that permission capability, deletes included. The help says it trusts a tool "on any path it would ask about, outside the workspace too".
+- Run with `--v3 --output-format stream-json --trust-workspace --trust-tools=fs_write,fs_read`: the file write ran and `run_command` ended as `tool_call_update` `failed`, with stderr `[denied] tool permission approval is not supported in non-interactive mode. Use --trust-tools=run_command …`. The run carried on, and `runFinished.status` was `success`.
+- The write did not stay in the run's folder. The agent wrote `/workspace/hello.txt` and it landed at `C:\workspace\hello.txt`, outside the cwd. So `--trust-tools` blocks the shell but does not confine writes. Do not use it for the Night Workshop.
+- `kiro-cli acp --trust-tools` and `--trust-all-tools` are "v2 engine only", so they do not apply to the v3 ACP run we use.
+
+### `kiro-cli acp --agent-engine v3`: the client decides every permission, by path (use this)
+- Without `--trust-*`, every tool that needs permission arrives as a `session/request_permission` request, and the client answers `accept` or `reject` (see above). `_meta.kiro.consent` is `{capability, resource}`:
+  - `fs_write`: `resource` is the path as the agent wrote it. It was relative (`inside.txt`) for a file in the cwd and absolute with forward slashes (`C:/Users/…/outside.txt`) elsewhere. Resolve it against the cwd yourself;
+  - `fs_read`: reading a file inside the cwd asked for nothing. Reading a file outside the cwd asked, `resource` absolute;
+  - `shell` (`run_command`): `resource` is the command. Listing a folder outside the cwd also went through `run_command`.
+- Recorded policy test (cwd = a throwaway scope folder; accept `fs_write` inside it, reject the rest): the inside write was accepted and the file exists; the outside write, the shell command, the read outside and the shell listing were rejected and nothing was created or read. Each denial ended that tool call as failed; the agent carried on and explained. `session/prompt` still ended `end_turn`.
+- So the safest unattended setup is: v3 ACP, cwd = the scope folder, a client policy that accepts only `fs_write` whose resolved real path is inside the scope folder, and rejects everything else (shell, reads outside, MCP, web, deletes outside). The agent has no shell, so it cannot run the validator: the extension runs it between turns and gives the agent the report as text.
+- Any `_kiro/userInput` question and any approval that policy would not accept stops an unattended run as "needed you". It is never auto-answered.
+
+### Credits
+- `session_info_update` with `_meta.kiro.kind: "session_usage"` carries `credits: [{usage, unit: "credit", unitPlural: "credits"}]`. `usage` is the running total of the session (a short haiku turn: 0.03 to 0.13). `kind: "turn_completion"` has `promptTurnSummaries[].usage` for the turn. It arrives over ACP as a `session/update` like any other. A crew's total is the sum of its members' sessions.
+- Model ids as in `models.ts` (`claude-haiku-5.5`, `claude-sonnet-5.5`). An id that is not in the model list of the session falls back to `auto`.
+
+## Running agent-written code in the webview
+- Our CSP is `default-src 'none'; img-src ${cspSource} data:; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-…'; font-src ${cspSource};`. It has no `connect-src`, no `frame-src` and no `worker-src`, so with `default-src 'none'` the page cannot fetch, open a socket or nest a frame.
+- A `srcdoc` (or `blob:`/`data:`) frame inherits the CSP of the page that made it, and a `<meta>` CSP inside it can only add restrictions. So an inherited `script-src 'nonce-…'` applies: the game's script runs only as an inline `<script nonce="…">` that carries the page's nonce, and the frame can still make no network request.
+- `<iframe sandbox="allow-scripts">` without `allow-same-origin` gives the frame an opaque origin: no access to the parent DOM, `acquireVsCodeApi`, storage or cookies, no popups, no top navigation, no forms. Messages go through `postMessage`: the page posts with target `'*'` (an opaque origin has no other) and accepts only events whose `source` is that frame's `contentWindow`.
+- Not chosen: a frame whose `src` is a games folder through `asWebviewUri` needs `frame-src` and a wider `localResourceRoots` (the webview could then read that folder), and a module script in an opaque-origin frame is fetched with CORS, which the webview resource server does not answer. It would also serve the files at play time, after they were checked. A `blob:` URL inherits the same CSP, so it gains nothing over `srcdoc`.
+- Not verified in a real Kiro webview (the preview runs in Chromium): that a nested `srcdoc` sandboxed frame with a nonce script runs there, and what Kiro's outer host page does with a message posted to `window.top` from a frame of opaque origin.

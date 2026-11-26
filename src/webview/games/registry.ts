@@ -2,16 +2,23 @@
 // from this list, so adding a game is one entry here: id, tab label, shelf icon, station, opening
 // sound, component and defaults.
 
+import { createElement } from 'react';
+import type { ComponentType } from 'react';
 import { setStations } from '../engine/geometry';
+import { NIGHT_TAB_ID } from '../../shared/night/types';
+import type { NightGameInfo } from '../../shared/night/types';
+import { NightSection } from '../ui/NightSection';
 import { Abyssal, ABYSSAL_DEFAULTS, ABYSSAL_ID } from './Abyssal';
 import { ArcaneMatch, MATCH_DEFAULTS } from './ArcaneMatch';
 import { Greenhouse, GREENHOUSE_DEFAULTS } from './Greenhouse';
 import { CIRCUIT_DEFAULTS, LanternCircuit } from './LanternCircuit';
 import { LanternNonogram, NONOGRAM_DEFAULTS } from './LanternNonogram';
-import { CircuitIcon, MatchIcon, NonogramIcon, SandIcon, ScallopIcon, SproutIcon, SweeperIcon } from './icons';
+import { NightGameHost } from './NightGameHost';
+import { CircuitIcon, MatchIcon, NightIcon, NonogramIcon, SandIcon, ScallopIcon, SproutIcon, SweeperIcon } from './icons';
 import { SandTray, SAND_TRAY_DEFAULTS } from './SandTray';
 import { SpiritSweeper, SWEEPER_DEFAULTS } from './SpiritSweeper';
-import type { GameDef } from './types';
+import type { Snapshot } from '../../shared/types';
+import type { GameDef, GameProps } from './types';
 
 export const GAMES: readonly GameDef[] = [
   {
@@ -79,13 +86,57 @@ export const GAMES: readonly GameDef[] = [
     component: Abyssal,
     defaults: ABYSSAL_DEFAULTS,
   },
+  // The Night Workshop: the on/off switch, the settings and the list of night games. It has no table.
+  {
+    id: NIGHT_TAB_ID,
+    tab: 'Night Workshop',
+    icon: NightIcon,
+    sound: 'night-open',
+    component: NightSection,
+    defaults: {},
+  },
 ];
 
 // The engine draws and wires a station for each game. It reads this list when it builds.
-setStations(GAMES.map((game) => ({ id: game.id, label: game.stationLabel ?? game.tab, slot: game.station })));
+setStations(
+  GAMES.flatMap((game) =>
+    game.station === undefined ? [] : [{ id: game.id, label: game.stationLabel ?? game.tab, slot: game.station }],
+  ),
+);
 
 export function gameById(id: string | undefined): GameDef | undefined {
   return GAMES.find((game) => game.id === id);
+}
+
+const nightWrappers = new Map<string, ComponentType<GameProps>>();
+
+/** One cached component per night game, so a game keeps its identity between renders. */
+function nightComponent(id: string): ComponentType<GameProps> {
+  let component = nightWrappers.get(id);
+  if (component === undefined) {
+    component = (props: GameProps) => createElement(NightGameHost, { gameId: id, ...props });
+    nightWrappers.set(id, component);
+  }
+  return component;
+}
+
+/** The night games as game definitions: a tab each, with one saved string, and no table in the atrium. */
+export function nightGameDefs(entries: readonly NightGameInfo[]): GameDef[] {
+  return entries
+    .filter((entry) => entry.status !== 'failed')
+    .map((entry) => ({
+      id: entry.id,
+      tab: entry.title,
+      icon: NightIcon,
+      sound: 'night-open' as const,
+      component: nightComponent(entry.id),
+      defaults: { saved: '' },
+    }));
+}
+
+/** A built-in game, or one of the night games of the snapshot. */
+export function resolveGame(snapshot: Snapshot, id: string | undefined): GameDef | undefined {
+  return gameById(id) ?? nightGameDefs(snapshot.night.games).find((game) => game.id === id);
 }
 
 /** Saved state over the defaults, field by field. A saved field of another kind than its default is dropped. */

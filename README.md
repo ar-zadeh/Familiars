@@ -46,6 +46,18 @@ When an agent finishes, a parchment calling card appears. Open the dossier to se
 
 The atrium has seven calm games: Greenhouse, Sand Tray, Lantern Nonogram, Lantern Circuit, Arcane Match, Spirit Sweeper and the Abyssal Garden dive (a 3D underwater world). Progress saves on every action and the game freezes the moment an agent needs you.
 
+## Night Workshop
+
+The Night Workshop is a Kiro crew (Scout, Builder, Tester, Reviewer) that makes one new calm lounge game a night while Kiro is open, so there is a new little game on the shelf in the morning. **It is off by default.** You turn it on from the *Night Workshop* tab of the game shelf, and a consent card names the models and the credit cap (3 credits a night by default) before anything is scheduled. A night is one run, at the hour you choose (02:00 by default), and only while Kiro is open: nothing catches up after a closed night, but **Run one now** runs the crew on demand.
+
+Safety has three walls, none of them the crew's word:
+
+- **The crew can write one folder.** It runs `kiro-cli acp` with the workshop folder in the extension's global storage as its working folder, with no `--trust-all-tools`. Every permission request is answered by the extension: only a write inside that folder is accepted. A shell command, a read outside it, or a question ends the run as "needed you", and the morning note says what it asked. It never sees your project.
+- **The extension checks the game, not the crew.** A validator (the same one as `npm run validate-game <folder>`) scans the game for network and escape APIs and drives it with hundreds of random inputs in a separate process. It runs before a game reaches the shelf and again every time you play it. A game that fails goes to a "didn't make it" list with the crew's report.
+- **The game plays sealed.** It runs in a sandboxed frame with no network, no storage and no parent page, and talks to Familiars only through messages.
+
+New games are on trial until you keep them (at most 12 kept). Played games open in the same overlay as the others, freeze behind the curtain when an agent needs you, and save on every action. Games live in the extension's global storage, not in your workspace, and are per user. The game API is in `.kiro/steering/night-game-api.md`; `src/shared/night/sample/moth-meadow` is the reference game. In the browser demo, **Run one now** flies the crew as a scripted demo and ships Moth Meadow so the whole flow can be seen.
+
 ## Spec Grimoire
 
 The Grimoire (press G) is your workspace's `.kiro/specs` as a book on a lectern. It lists each spec with a coverage lamp for every acceptance criterion. You can pin an unchecked task as a note. Signing off a task that came from a spec ticks it in `tasks.md`.
@@ -80,6 +92,10 @@ The Evening Focus Ledger, on the lectern in the atrium, counts the wait time you
 | `kiroFamiliars.soundEnabled` | Plays the house's sounds. The sound button in the top bar overrides it for the workspace. |
 | `kiroFamiliars.reducedMotion` | Turns down most animation. The top bar menu overrides it for the workspace. |
 | `kiroFamiliars.approvalGate` | Holds agent actions until you approve them. |
+| `kiroFamiliars.nightWorkshop.enabled` | The Night Workshop. Off by default. Only the consent card on the game shelf turns it on for real. |
+| `kiroFamiliars.nightWorkshop.hour` | Local hour the Night Workshop runs, at most once a night (default 2). |
+| `kiroFamiliars.nightWorkshop.creditCap` | Credits the Night Workshop may use in a night (default 3). The run stops when the cap is reached. |
+| `kiroFamiliars.nightWorkshop.models.*` | The model of the scout, builder, tester and reviewer (defaults: Haiku, Sonnet, Haiku, Haiku). |
 
 ## Try it in a browser
 

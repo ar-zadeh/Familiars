@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { runCheck } from '../src/extension/night/runCheck';
+import { staticCheck } from '../src/shared/night/staticCheck';
 import { runtimeFolder, runtimeKey } from '../src/shared/runtimeKey';
 
 const bridgePath = path.join(process.cwd(), 'dist', 'hook-bridge.cjs');
@@ -157,4 +159,35 @@ test('a PermissionRequest with the panel closed exits 0 at once with no output',
 
 test('on Windows, runtimeKey gives the same key for C:\\Repo and c:/repo/', { skip: process.platform !== 'win32' }, () => {
   assert.equal(runtimeKey('C:\\Repo'), runtimeKey('c:/repo/'));
+});
+
+// ---- The night game validator (the row for it in .kiro/steering/testing.md) ----
+
+const runCheckPath = path.join(process.cwd(), 'dist', 'night-runcheck.cjs');
+const sampleDir = path.join(process.cwd(), 'src', 'shared', 'night', 'sample', 'moth-meadow');
+const testManifest = '{"id":"test-game","title":"Test","blurb":"A test.","created":"2026-11-25","apiVersion":1,"designNote":"A test."}';
+
+test('night validator: the sample game passes the static check and the run check', { timeout: TEST_TIMEOUT_MS }, async () => {
+  const manifest = readFileSync(path.join(sampleDir, 'manifest.json'), 'utf8');
+  const source = readFileSync(path.join(sampleDir, 'game.js'), 'utf8');
+  assert.deepEqual(staticCheck(manifest, source).failures, []);
+  const report = await runCheck(source, { childPath: runCheckPath });
+  assert.deepEqual(report.failures, []);
+  assert.equal(report.ok, true);
+});
+
+test('night validator: a game that uses fetch fails', () => {
+  const report = staticCheck(testManifest, 'export function create(api) { fetch("http://example.invalid"); return {}; }');
+  assert.equal(report.ok, false);
+  assert.ok(report.failures.some((f) => f.code === 'BANNED_WORD' && f.message.includes('fetch')));
+});
+
+test('night validator: a game that throws when clicked fails', { timeout: TEST_TIMEOUT_MS }, async () => {
+  const source =
+    'export function create(api) { api.canvas.getContext("2d").fillRect(0, 0, 1, 1); ' +
+    'api.on("pointerdown", () => { throw new Error("boom"); }); return {}; }';
+  assert.equal(staticCheck(testManifest, source).ok, true);
+  const report = await runCheck(source, { childPath: runCheckPath });
+  assert.equal(report.ok, false);
+  assert.ok(report.failures.some((f) => f.message.includes('boom')));
 });

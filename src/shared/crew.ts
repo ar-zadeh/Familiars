@@ -279,6 +279,7 @@ function hydrateCrew(raw: unknown): Crew | undefined {
     lastOrders: typeof r.lastOrders === 'string' ? r.lastOrders.slice(0, ORDERS_MAX) : '',
     runs,
     model: cleanModelId(r.model),
+    ...(r.night === true ? { night: true as const } : {}),
   };
 }
 

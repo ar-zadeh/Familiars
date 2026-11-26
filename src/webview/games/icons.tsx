@@ -83,3 +83,15 @@ export function ScallopIcon({ size = 22 }: IconProps) {
     </svg>
   );
 }
+
+/** A small wrapped parcel with a wax seal, for the Night Workshop and the games it makes. */
+export function NightIcon({ size = 22 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4" y="9" width="16" height="11" rx="1.4" fill="currentColor" opacity="0.8" stroke="#150f13" strokeWidth="1.2" />
+      <path d="M12 9v11M4 14.5h16" fill="none" stroke="#150f13" strokeWidth="1" opacity="0.7" />
+      <path d="M12 9c-1-3-4-4-5-2.4S9.5 9 12 9zM12 9c1-3 4-4 5-2.4S14.5 9 12 9z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      <circle cx="12" cy="14.5" r="2.2" fill="#8c2f45" stroke="#150f13" strokeWidth="1" />
+    </svg>
+  );
+}

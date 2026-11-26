@@ -11,7 +11,7 @@ import { STATUS_COLOURS } from '../../shared/status';
 import type { NotificationKind, RoomStatus, Snapshot } from '../../shared/types';
 import { playSound } from '../audio/sounds';
 import { send } from '../bridge';
-import { gameById, gameState, GAMES } from '../games/registry';
+import { gameState, GAMES, nightGameDefs, resolveGame } from '../games/registry';
 import { Lamp } from './glyphs';
 import { useFocusTrap } from './hooks';
 
@@ -98,7 +98,8 @@ function RoomStrip({ snapshot }: { snapshot: Snapshot }) {
 export function GameOverlay({ snapshot, gameId, onSelect, onClose, onVisit, onDeliver }: GameOverlayProps) {
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box);
-  const game = gameById(gameId) ?? GAMES[0];
+  const game = resolveGame(snapshot, gameId) ?? GAMES[0];
+  const tabs = [...GAMES, ...nightGameDefs(snapshot.night.games)];
   const curtain = readCurtain(snapshot);
   const frozen = curtain.frozen;
 
@@ -106,6 +107,11 @@ export function GameOverlay({ snapshot, gameId, onSelect, onClose, onVisit, onDe
   useEffect(() => {
     playSound(game.sound);
   }, [game.sound]);
+
+  // With many tabs the strip scrolls: keep the picked one in view.
+  useEffect(() => {
+    box.current?.querySelector('.game-tab-picked')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [game.id]);
 
   // Protected wait time: every 5 seconds the game is open, not frozen, and an agent works.
   const working = useRef(0);
@@ -134,7 +140,7 @@ export function GameOverlay({ snapshot, gameId, onSelect, onClose, onVisit, onDe
         <RoomStrip snapshot={snapshot} />
         <header className="game-head">
           <div className="game-tabs" role="tablist" aria-label="Games">
-            {GAMES.map((entry) => (
+            {tabs.map((entry) => (
               <button
                 key={entry.id}
                 type="button"
@@ -163,6 +169,7 @@ export function GameOverlay({ snapshot, gameId, onSelect, onClose, onVisit, onDe
               frozen={frozen}
               patch={(fields) => send({ type: 'minigame:patch', game: game.id, patch: fields })}
               onDeliver={onDeliver}
+              onOpen={onSelect}
             />
           </div>
 

@@ -8,6 +8,7 @@ import { plainText } from '../../shared/roomText';
 import type { Notification, PendingApproval, RoomOffer, Slot, Snapshot } from '../../shared/types';
 import { Seal } from './glyphs';
 import { formatAgo, useNow } from './hooks';
+import { ParcelCard } from './ParcelCard';
 import { QuestionPanel } from './QuestionPanel';
 
 const MAX_VISIBLE = 2;
@@ -23,17 +24,21 @@ interface CallingCardsProps {
   onVisit: (card: Notification) => void;
   /** Opens the Grimoire, on the spec when one is named. */
   onOpenSpec: (spec?: string) => void;
+  /** Opens a night game: Play on the morning card. */
+  onPlayNight: (gameId: string) => void;
 }
 
-export function CallingCards({ snapshot, onVisit, onOpenSpec }: CallingCardsProps) {
+export function CallingCards({ snapshot, onVisit, onOpenSpec, onPlayNight }: CallingCardsProps) {
   const now = useNow();
   const cards = snapshot.notifications.slice(-MAX_VISIBLE).reverse();
   // A chat in a folder with no room asks once. The oldest ask comes first.
   const offer = snapshot.roomOffers[0];
-  if (cards.length === 0 && offer === undefined) return null;
+  const parcel = snapshot.night.parcelCard;
+  if (cards.length === 0 && offer === undefined && parcel === null) return null;
 
   return (
     <div className="cards ui-layer" aria-live="polite">
+      {parcel !== null ? <ParcelCard key={parcel.id} card={parcel} onPlay={onPlayNight} /> : null}
       {offer !== undefined ? <OfferCard key={offer.id} offer={offer} snapshot={snapshot} /> : null}
       {cards.map((card) => {
         const room = snapshot.rooms.find((candidate) => candidate.id === card.roomId);

@@ -25,7 +25,9 @@ export type Interaction =
   | { kind: 'ledger' }
   | { kind: 'todo' }
   | { kind: 'roster-board' }
-  | { kind: 'game'; gameId: string; label: string };
+  | { kind: 'game'; gameId: string; label: string }
+  /** A parcel from the night crew: opens the Night Workshop on the game shelf. */
+  | { kind: 'parcel' };
 
 export interface Interactable {
   target: Interaction;
@@ -45,7 +47,7 @@ export interface Interactable {
 export const INTERACT_RANGE = 52;
 
 /** Boards, the doors of closed wings, the grimoire and the stations. They do not move. */
-export function staticInteractables(rooms: readonly Room[]): Interactable[] {
+export function staticInteractables(rooms: readonly Room[], parcelSpots: readonly Vec[] = []): Interactable[] {
   const list: Interactable[] = [];
   for (const room of rooms) {
     // A room whose folder is gone has no working board. Its wing offers a new folder instead.
@@ -100,6 +102,16 @@ export function staticInteractables(rooms: readonly Room[]): Interactable[] {
     anchor: { x: 440, y: 634 },
     hit: { x: 418, y: 638, w: 44, h: 40 },
   });
+  for (const spot of parcelSpots) {
+    list.push({
+      target: { kind: 'parcel' },
+      label: 'Parcel from the night crew',
+      at: { x: spot.x, y: spot.y - 6 },
+      stand: { x: spot.x + 14, y: spot.y + 6 },
+      anchor: { x: spot.x, y: spot.y - 22 },
+      hit: { x: spot.x - 12, y: spot.y - 16, w: 24, h: 20 },
+    });
+  }
   for (const station of STATIONS) {
     const slot = STATION_SLOTS[station.slot];
     list.push({

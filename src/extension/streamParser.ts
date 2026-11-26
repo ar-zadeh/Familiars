@@ -66,6 +66,8 @@ export type StreamEvent =
   | { type: 'thought' }
   /** Context window use, 0 to 100. */
   | { type: 'context'; percent: number }
+  /** The running credit total of the session, from a session_usage update. */
+  | { type: 'credits'; usage: number }
   /** The session config: the model in use, and the models it lists with rates and effort levels. */
   | { type: 'models'; current: string; models: ModelInfo[] }
   | { type: 'error'; message: string }
@@ -264,7 +266,16 @@ export function createStreamParser(): StreamParser {
       case 'session_info_update': {
         const meta = isObject(update._meta) ? update._meta : undefined;
         const kiro = meta && isObject(meta.kiro) ? meta.kiro : undefined;
-        if (kiro?.kind === 'context_usage' && typeof kiro.usagePercentage === 'number' && Number.isFinite(kiro.usagePercentage)) {
+        if (kiro?.kind === 'session_usage' && Array.isArray(kiro.credits)) {
+      let total = 0;
+      for (const entry of kiro.credits) {
+        if (isObject(entry) && typeof entry.usage === 'number' && Number.isFinite(entry.usage) && entry.usage >= 0) {
+          total += entry.usage;
+        }
+      }
+      return [...events, { type: 'credits', usage: total }];
+    }
+    if (kiro?.kind === 'context_usage' && typeof kiro.usagePercentage === 'number' && Number.isFinite(kiro.usagePercentage)) {
           return [...events, { type: 'context', percent: Math.min(100, Math.max(0, kiro.usagePercentage)) }];
         }
         if (kiro?.kind === 'pending_interaction' && isObject(kiro.pendingInteraction)) {

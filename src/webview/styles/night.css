@@ -1,0 +1,406 @@
+/* The Night Workshop section of the game shelf, its consent card, the sealed game frame and the parcel card.
+   Candlelit Ink only: ink surfaces, brass hairlines, serif display, one candle-amber action colour. */
+
+.night-section {
+  height: 100%;
+  overflow-y: auto;
+  padding: 18px 22px 24px;
+  box-sizing: border-box;
+}
+
+.night-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.night-state-text {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 20px;
+  color: var(--bone);
+}
+
+.night-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  cursor: pointer;
+  font-family: var(--sans);
+  font-size: 15px;
+  color: var(--bone-2);
+}
+
+.night-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.night-switch-track {
+  position: relative;
+  width: 38px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--ink-3);
+  border: 1px solid var(--hair-strong);
+  transition: background 0.2s;
+}
+
+.night-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.2s, background 0.2s;
+}
+
+.night-switch input:checked + .night-switch-track {
+  background: rgba(242, 180, 90, 0.22);
+}
+
+.night-switch input:checked + .night-switch-track::after {
+  transform: translateX(18px);
+  background: var(--candle);
+}
+
+.night-switch input:focus-visible + .night-switch-track {
+  outline: 2px solid var(--candle);
+  outline-offset: 2px;
+}
+
+.night-switch input:disabled + .night-switch-track {
+  opacity: 0.5;
+}
+
+.night-consent {
+  margin: 4px 0 16px;
+  padding: 14px 16px 16px;
+  color: var(--parchment-text);
+  background: var(--parchment);
+  border: 1px solid var(--ink-line);
+  border-radius: 3px;
+  box-shadow: 0 6px 16px rgba(7, 6, 10, 0.5);
+}
+
+.night-consent-kicker {
+  margin: 0 0 6px;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--parchment-kicker);
+}
+
+.night-consent-text {
+  margin: 0 0 8px;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.night-consent-text code {
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 0 3px;
+  background: rgba(43, 29, 20, 0.1);
+  border-radius: 2px;
+}
+
+.night-consent-fine {
+  margin: 0 0 12px;
+  font-family: var(--sans);
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: #5a4331;
+}
+
+.night-consent-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.night-consent .button-outline {
+  color: var(--parchment-text);
+  border-color: rgba(43, 29, 20, 0.45);
+}
+
+.night-run {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  background: var(--ink-2);
+  border: 1px solid var(--hair);
+  border-radius: 3px;
+}
+
+.night-run-line {
+  margin: 0 0 8px;
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 15px;
+  color: var(--bone-2);
+}
+
+.night-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px 14px;
+  margin: 6px 0 14px;
+}
+
+.night-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.night-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.night-used {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.night-note {
+  margin: 8px 0 18px;
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--bone-2);
+}
+
+.night-note-date {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.night-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.night-game {
+  padding: 10px 12px 12px;
+  background: var(--ink-2);
+  border: 1px solid var(--hair);
+  border-left: 3px solid var(--spectral);
+  border-radius: 3px;
+}
+
+.night-game--kept {
+  border-left-color: var(--done);
+}
+
+.night-game--failed,
+.night-game--changed {
+  border-left-color: var(--rose);
+}
+
+.night-game-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.night-game-title {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 21px;
+  color: var(--bone);
+}
+
+.night-game-status {
+  margin-left: auto;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.night-game-blurb {
+  margin: 4px 0 0;
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--bone-2);
+}
+
+.night-game-date {
+  margin: 4px 0 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.night-game-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.night-notes {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: 3px;
+  max-height: 320px;
+  overflow-y: auto;
+  font-family: var(--sans);
+  color: var(--bone-2);
+}
+
+.night-notes-head {
+  margin: 8px 0 4px;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.night-notes-pre {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  color: var(--bone-2);
+}
+
+/* The sealed frame of a night game: 4:3, ink-dark, with a brass hairline. */
+.night-host {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  box-sizing: border-box;
+}
+
+.night-frame-slot {
+  width: min(100%, calc((100vh - 220px) * 4 / 3), 860px);
+}
+
+.night-frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--hair-strong);
+  border-radius: 2px;
+  background: var(--ink);
+  box-shadow: 0 6px 18px rgba(7, 6, 10, 0.55);
+}
+
+.night-host-line {
+  margin: 12px 0 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 20px;
+  color: var(--bone-2);
+}
+
+/* The morning card: the same parchment as the calling cards. */
+.parcel-card {
+  position: relative;
+  padding: 12px 14px 12px;
+  color: var(--parchment-text);
+  background: var(--parchment);
+  border: 1px solid var(--ink-line);
+  border-radius: 3px;
+  box-shadow: 0 6px 16px rgba(7, 6, 10, 0.5);
+}
+
+.parcel-card-kicker {
+  margin: 0 0 4px;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--parchment-kicker);
+}
+
+.parcel-card-text {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 1.25;
+}
+
+.parcel-card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.parcel-card .button-outline {
+  color: var(--parchment-text);
+  border-color: rgba(43, 29, 20, 0.45);
+}
+
+/* The shelf's Night Workshop button gets a small candle dot while a parcel waits. */
+.shelf-button-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--candle);
+  border: 1px solid var(--ink-line);
+  box-shadow: 0 0 6px rgba(242, 180, 90, 0.8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .night-switch-track,
+  .night-switch-track::after {
+    transition: none;
+  }
+}
+.shelf-button {
+  position: relative;
+}
+
+/* With the Night Workshop tab and the night games, the tabs can outgrow the panel: they scroll, and the close button stays. */
+.game-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.game-tab {
+  flex: none;
+  white-space: nowrap;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.game-head > .button-outline {
+  flex: none;
+  white-space: nowrap;
+}

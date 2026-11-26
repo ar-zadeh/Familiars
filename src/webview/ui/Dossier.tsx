@@ -59,6 +59,8 @@ export function Dossier({ snapshot, sessionId, onClose, onOpenSpec }: DossierPro
 
   const { persona, reviewer } = personaOf(snapshot.notes, session.id);
   const crew = session.crew;
+  // The Night Workshop has no diff, Undo, review, follow-up or sign-off: its scope is its own workbench.
+  const isNight = session.night === true;
   const name = crew ? crew.crewName : tagName(nameOf(session.id), reviewer);
   const askerName = agentName(session);
   const room = snapshot.rooms.find((candidate) => candidate.id === session.roomId);
@@ -237,7 +239,7 @@ export function Dossier({ snapshot, sessionId, onClose, onOpenSpec }: DossierPro
           </div>
         </section>
 
-        <section className="dossier-section">
+        <section className="dossier-section" style={isNight ? { display: 'none' } : undefined}>
           <h3 className="section-label">Changes</h3>
           {reviewer ? (
             <p className="dossier-small dossier-reviewed">{builder ? <>{nameOf(session.id)} reviewed {builderName}&rsquo;s changes:</> : <>{builderName} has left, so there are no changes to show.</>}</p>
@@ -411,14 +413,14 @@ export function Dossier({ snapshot, sessionId, onClose, onOpenSpec }: DossierPro
           </div>
         ) : null}
 
-        {session.question === undefined ? <FollowUp session={session} models={snapshot.models} /> : null}
+        {session.question === undefined && !isNight ? <FollowUp session={session} models={snapshot.models} /> : null}
         {!working ? (
           <div className="dossier-buttons dossier-buttons-wrap">
             {errored ? (
               <button type="button" className="button-outline button-rose" onClick={() => { send({ type: 'session:dismiss', sessionId: session.id }); onClose(); }}>
                 Dismiss
               </button>
-            ) : (
+            ) : isNight ? null : (
               <button type="button" className={verdict ? 'button-outline' : 'button-candle'} onClick={() => { send({ type: 'session:signoff', sessionId: session.id }); onClose(); }}>
                 {verdict ? `Sign off ${nameOf(session.id)} alone` : 'Approve & sign off'}
               </button>
@@ -433,7 +435,7 @@ export function Dossier({ snapshot, sessionId, onClose, onOpenSpec }: DossierPro
               {session.handedOff === true ? 'Handed to reviewer' : 'Hand to reviewer'}
             </button>
             )}
-            {session.state !== 'in-review' && !errored ? (
+            {session.state !== 'in-review' && !errored && !isNight ? (
               <button type="button" className="button-ghost" onClick={() => { send({ type: 'session:keep', sessionId: session.id }); onClose(); }}>
                 Keep {name} at the table
               </button>

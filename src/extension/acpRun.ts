@@ -115,7 +115,7 @@ function isObject(value: unknown): value is Json {
 }
 
 /** The values a session lists for mode, model and effort, from the `configOptions` of a result. */
-function listedFrom(result: unknown): Listed {
+export function listedFrom(result: unknown): Listed {
   const listed: Listed = {};
   const options = isObject(result) && Array.isArray(result.configOptions) ? result.configOptions : [];
   const valuesOf = (option: Json): string[] =>

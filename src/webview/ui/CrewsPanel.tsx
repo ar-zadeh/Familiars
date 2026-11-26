@@ -123,23 +123,29 @@ function CrewsHome({
                 ))}
               </ul>
               <div className="crews-card__actions">
-                <button
-                  type="button"
-                  className={crew.id === selectedId ? 'button-candle' : 'button-outline'}
-                  aria-pressed={crew.id === selectedId}
-                  onClick={() => onSelect(crew.id === selectedId ? null : crew.id)}
-                >
-                  Give orders
-                </button>
+                {crew.night === true ? (
+                  <span className="field-label">Runs from the game shelf</span>
+                ) : (
+                  <button
+                    type="button"
+                    className={crew.id === selectedId ? 'button-candle' : 'button-outline'}
+                    aria-pressed={crew.id === selectedId}
+                    onClick={() => onSelect(crew.id === selectedId ? null : crew.id)}
+                  >
+                    Give orders
+                  </button>
+                )}
                 <button type="button" className="button-outline" onClick={() => onEdit(crew.id)}>
                   Edit
                 </button>
-                <RetireButton
-                  onConfirm={() => {
-                    if (crew.id === selectedId) onSelect(null);
-                    send({ type: 'crew:retire', crewId: crew.id });
-                  }}
-                />
+                {crew.night === true && snapshot.night.settings.enabled ? null : (
+                  <RetireButton
+                    onConfirm={() => {
+                      if (crew.id === selectedId) onSelect(null);
+                      send({ type: 'crew:retire', crewId: crew.id });
+                    }}
+                  />
+                )}
                 <span className="field-label" style={{ marginLeft: 'auto' }}>
                   runs: {crew.runs}
                 </span>

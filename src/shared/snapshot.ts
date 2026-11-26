@@ -3,6 +3,8 @@
 // empty one and every record with its defaults, so no panel ever reads undefined.
 // Plain TypeScript: no vscode, no DOM, no node: imports.
 
+import { emptyNightSnapshot, resolveNightSettings } from './night/types';
+import type { NightGameInfo, NightSnapshot, NightState } from './night/types';
 import { TODO_ITEM_MAX, cleanNotes, cleanTitle, type TodoItem, type TodoTask } from './todo';
 import type {
   Config,
@@ -171,6 +173,46 @@ function todos(value: unknown): TodoTask[] {
   return out;
 }
 
+const NIGHT_STATES: readonly NightState[] = ['off', 'needs-consent', 'asleep', 'at-work', 'stopped'];
+
+/** Fills every Night field, so an older host (no `night`) gives state 'off' and empty lists. */
+export function normaliseNight(raw: unknown): NightSnapshot {
+  const base = emptyNightSnapshot();
+  if (!isObject(raw)) return base;
+  const games: NightGameInfo[] = [];
+  for (const g of list<unknown>(raw.games)) {
+    if (!isObject(g) || typeof g.id !== 'string') continue;
+    const status = g.status === 'kept' || g.status === 'failed' ? g.status : 'new';
+    games.push({
+      id: g.id,
+      title: text(g.title),
+      blurb: text(g.blurb),
+      created: text(g.created),
+      status,
+      changed: g.changed === true,
+    });
+  }
+  const note = isObject(raw.note) && typeof raw.note.text === 'string' ? { at: count(raw.note.at, 0), text: raw.note.text } : null;
+  const card = isObject(raw.parcelCard) && typeof raw.parcelCard.id === 'string'
+    ? { id: raw.parcelCard.id, title: text(raw.parcelCard.title) }
+    : null;
+  return {
+    settings: resolveNightSettings(isObject(raw.settings) ? (raw.settings as Parameters<typeof resolveNightSettings>[0]) : undefined),
+    consent: raw.consent === 'valid' || raw.consent === 'stale' ? raw.consent : 'missing',
+    consentOpen: flag(raw.consentOpen, false),
+    state: NIGHT_STATES.includes(raw.state as NightState) ? (raw.state as NightState) : 'off',
+    stoppedReason: text(raw.stoppedReason),
+    hourLabel: text(raw.hourLabel, base.hourLabel),
+    usedCredits: count(raw.usedCredits, 0),
+    note,
+    games,
+    checking: list<string>(raw.checking).filter((x) => typeof x === 'string'),
+    parcels: list<string>(raw.parcels).filter((x) => typeof x === 'string').slice(0, 3),
+    parcelCard: card,
+    demo: flag(raw.demo, false),
+  };
+}
+
 /**
  * Returns a snapshot with every field present. The only place that guards against an older host:
  * every consumer after it can rely on the Snapshot type.
@@ -195,6 +237,7 @@ export function normaliseSnapshot(input: unknown): Snapshot {
     specs: list(r.specs),
     crews: list<Crew>(r.crews).map(crew),
     todos: todos(r.todos),
+    night: normaliseNight(r.night),
     models: list(r.models),
     modelsDemo: flag(r.modelsDemo, false),
     onboarding: { dismissed: flag(onboarding.dismissed, false), demoTried: flag(onboarding.demoTried, false) },

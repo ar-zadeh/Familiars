@@ -21,6 +21,7 @@ const REQUIRED_PATHS = [
   'THIRD_PARTY_NOTICES.md',
   'dist/extension.js',
   'dist/hook-bridge.cjs',
+  'dist/night-runcheck.cjs',
   'dist/THIRD_PARTY_NOTICES.txt',
   'dist/webview/index.html',
   'dist/webview/bundle.js',

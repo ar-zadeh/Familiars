@@ -15,6 +15,7 @@ import { findRuntime } from '../shared/runtimeLookup';
 import { isInsidePath, normalizePath } from '../shared/rooms';
 import { MAX_FILE_BYTES } from './baseline';
 import type { MemberRunHandle, MemberRunHooks, MemberRunRequest } from '../shared/crewRun';
+import { createNightHost } from './night/nightHost';
 import { listModels, listPersonas, probeKiroCli, startKiroCliRunner, startKiroMemberRun } from './kiroCliRunner';
 import * as approvalGate from './approvalGate';
 import * as installer from './hooks/installer';
@@ -282,6 +283,18 @@ export function createHostAdapter(context: vscode.ExtensionContext): HostAdapter
     load(key: string): unknown {
       return context.workspaceState.get<unknown>(key);
     },
+
+    loadGlobal(key: string): unknown {
+      return context.globalState.get<unknown>(key);
+    },
+
+    saveGlobal(key: string, value: unknown): void {
+      context.globalState.update(key, value).then(undefined, (error: unknown) => {
+        console.error(`Kiro Familiars could not save ${key}:`, error);
+      });
+    },
+
+    night: createNightHost(context, { kiroCliPath: () => readConfig().kiroCliPath?.trim() || 'kiro-cli' }),
 
     save(key: string, value: unknown): void {
       // workspaceState keeps the value in memory at once. A failed disk write only logs.

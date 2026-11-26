@@ -19,6 +19,8 @@ const HOST_MESSAGE_TYPES: Record<HostToWebview['type'], true> = {
   'effect:open-dossier': true,
   'effect:toast': true,
   'folder:picked': true,
+  'night:game': true,
+  'night:notes': true,
 };
 
 function isHostMessage(x: unknown): x is HostToWebview {
@@ -27,6 +29,16 @@ function isHostMessage(x: unknown): x is HostToWebview {
   }
   const type = (x as { type?: unknown }).type;
   return typeof type === 'string' && Object.prototype.hasOwnProperty.call(HOST_MESSAGE_TYPES, type);
+}
+
+// The window of the open night game's frame. A message from it is never read as a host message: outside the
+// preview this listener does not check where a message came from, so a game could otherwise post a fake
+// state:snapshot to its parent.
+let sealedWindow: Window | null = null;
+
+/** Registers the Game_Frame's window (or null when it closes). */
+export function registerSealedWindow(win: Window | null): void {
+  sealedWindow = win;
 }
 
 // acquireVsCodeApi may be called only once per webview, so the result is cached.
@@ -58,6 +70,9 @@ export function send(message: WebviewToHost): void {
 export function onMessage(listener: (message: HostToWebview) => void): () => void {
   const inPreview = getVsCodeApi() === null;
   const handle = (event: MessageEvent): void => {
+    if (sealedWindow !== null && event.source === sealedWindow) {
+      return;
+    }
     if (inPreview && event.source !== window) {
       return;
     }

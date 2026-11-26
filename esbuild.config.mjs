@@ -3,7 +3,7 @@
 // which bundles tests/*.test.ts into dist-tests/ and the hook bridge into dist/hook-bridge.cjs.
 // --preview runs preview mode, which bundles the browser preview into dist/preview/ and leaves
 // the rest of dist/ alone. --pages runs pages mode, which builds the GitHub Pages demo into
-// dist/pages/ and leaves the rest of dist/ alone.
+// dist/pages/ and leaves the rest of dist/ alone. --validator builds only dist/night-runcheck.cjs, the\n// Run_Check child that scripts/validate-game.mjs and the extension use.
 // Every path resolves from the folder that holds this file.
 import {
   copyFileSync,
@@ -14,6 +14,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, context } from 'esbuild';
@@ -24,6 +25,27 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 // webview can tell when Kiro still runs an older host (see src/shared/snapshot.ts).
 const BUILD_ID = JSON.stringify(Date.now().toString(36));
 
+// The virtual module 'night-assets': the Sample_Game's two files and the Game_API_Doc (without its front matter)
+// as strings, so the extension, the preview and the pages demo carry them inside their bundles.
+const nightAssetsPlugin = {
+  name: 'night-assets',
+  setup(b) {
+    b.onResolve({ filter: /^night-assets$/ }, () => ({ path: 'night-assets', namespace: 'night-assets' }));
+    b.onLoad({ filter: /.*/, namespace: 'night-assets' }, () => {
+      const sampleDir = path.join(root, 'src', 'shared', 'night', 'sample', 'moth-meadow');
+      const doc = readFileSync(path.join(root, '.kiro', 'steering', 'night-game-api.md'), 'utf8')
+        .replace(/\r\n/g, '\n')
+        .replace(/^---\n[\s\S]*?\n---\n/, '')
+        .trimStart();
+      const lines = [
+        `export const SAMPLE_MANIFEST = ${JSON.stringify(readFileSync(path.join(sampleDir, 'manifest.json'), 'utf8').replace(/\r\n/g, '\n'))};`,
+        `export const SAMPLE_SOURCE = ${JSON.stringify(readFileSync(path.join(sampleDir, 'game.js'), 'utf8').replace(/\r\n/g, '\n'))};`,
+        `export const GAME_API_DOC = ${JSON.stringify(doc)};`,
+      ];
+      return { contents: lines.join('\n'), loader: 'js', watchFiles: [] };
+    });
+  },
+};
 // Extension host bundle. VS Code provides the vscode module, so it stays external.
 // Each mode adds its own minify setting.
 const extensionOptions = {
@@ -37,6 +59,7 @@ const extensionOptions = {
   external: ['vscode'],
   metafile: true,
   define: { __BUILD_ID__: BUILD_ID },
+  plugins: [nightAssetsPlugin],
 };
 
 // Hook bridge: the Bridge_Script that Kiro runs for each hook event. It bundles only Node
@@ -52,6 +75,30 @@ const bridgeOptions = {
   target: 'node18',
 };
 
+// Run_Check child: the process that drives an agent-written game in node:vm (Night Workshop). Node built-ins only.
+const runCheckOptions = {
+  absWorkingDir: root,
+  entryPoints: ['src/extension/night/runCheckChild.ts'],
+  outfile: 'dist/night-runcheck.cjs',
+  bundle: true,
+  format: 'cjs',
+  platform: 'node',
+  target: 'node18',
+  minify: false,
+};
+
+// Builds the Run_Check child and checks the Sample_Game with it. A sample that fails stops the build, so the
+// browser preview and the pages demo never ship a game the validator rejects.
+async function buildRunCheckAndCheckSample() {
+  await build(runCheckOptions);
+  const sampleDir = path.join(root, 'src', 'shared', 'night', 'sample', 'moth-meadow');
+  const result = spawnSync(process.execPath, [path.join(root, 'dist', 'night-runcheck.cjs'), '--cli', sampleDir], {
+    encoding: 'utf8',
+  });
+  if (result.status !== 0) {
+    throw new Error(`Kiro Familiars build: the Sample_Game fails the validator:\n${result.stdout}${result.stderr}`);
+  }
+}
 // Webview bundle: one IIFE. Font files go to assets/. Each mode adds its own
 // minify setting and the React define.
 const webviewOptions = {
@@ -67,6 +114,7 @@ const webviewOptions = {
   loader: { '.woff2': 'file' },
   assetNames: 'assets/[name]',
   metafile: true,
+  plugins: [nightAssetsPlugin],
 };
 
 // Panel template. The copy loader writes it unchanged, and the Extension fills
@@ -97,6 +145,7 @@ const previewOptions = {
   jsx: 'automatic',
   loader: { '.woff2': 'file' },
   assetNames: 'assets/[name]',
+  plugins: [nightAssetsPlugin],
 };
 
 // OFL licence copies for the bundled fonts. Each entry copies the LICENSE file of one
@@ -218,6 +267,8 @@ async function runBuild() {
   // Clear the previous output, so no stale file stays in dist/.
   rmSync(path.join(root, 'dist'), { recursive: true, force: true });
 
+  await buildRunCheckAndCheckSample();
+
   const extensionResult = await build({ ...extensionOptions, minify: true });
 
   await build({ ...bridgeOptions, minify: true });
@@ -242,6 +293,7 @@ async function runWatch() {
 
   const extensionContext = await context({ ...extensionOptions, minify: false });
   const bridgeContext = await context({ ...bridgeOptions, minify: false });
+  await build(runCheckOptions);
   const webviewContext = await context({
     ...webviewOptions,
     minify: false,
@@ -263,6 +315,7 @@ async function runPreview() {
   const previewDir = path.join(root, 'dist', 'preview');
   rmSync(previewDir, { recursive: true, force: true });
 
+  await buildRunCheckAndCheckSample();
   await buildPreviewBundle(previewDir, false);
 
   const template = readFileSync(path.join(root, 'src', 'webview', 'index.html'), 'utf8');
@@ -301,10 +354,31 @@ async function runPages() {
   const pagesDir = path.join(root, 'dist', 'pages');
   rmSync(pagesDir, { recursive: true, force: true });
 
+  await buildRunCheckAndCheckSample();
   await buildPreviewBundle(pagesDir, true);
 
   mkdirSync(pagesDir, { recursive: true });
-  copyFileSync(path.join(root, 'src', 'preview', 'pages.html'), path.join(pagesDir, 'index.html'));
+  // The page has a static CSP and no nonce, so the sealed frame of the Sample_Game is allowed by the SHA-256 hash of
+  // its two inline scripts. The hashes come from the same code that builds the frame in the browser.
+  const frame = await build({
+    absWorkingDir: root,
+    entryPoints: ['src/shared/night/frame.ts'],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node',
+    target: 'node18',
+    plugins: [nightAssetsPlugin],
+  });
+  const frameModule = { exports: {} };
+  new Function('module', 'exports', frame.outputFiles[0].text)(frameModule, frameModule.exports);
+  const sampleSource = readFileSync(path.join(root, 'src', 'shared', 'night', 'sample', 'moth-meadow', 'game.js'), 'utf8').replace(/\r\n/g, '\n');
+  const { scriptHashes } = frameModule.exports.buildFrameHtml({ title: 'Moth Meadow', source: sampleSource, auth: { kind: 'hash' } });
+  const pageHtml = readFileSync(path.join(root, 'src', 'preview', 'pages.html'), 'utf8').replace(
+    '{{FRAME_HASHES}}',
+    () => scriptHashes.map((h) => `'sha256-${h}'`).join(' '),
+  );
+  writeFileSync(path.join(pagesDir, 'index.html'), pageHtml);
   copyFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), path.join(pagesDir, 'THIRD_PARTY_NOTICES.txt'));
   copyOflLicences(path.join(pagesDir, 'assets'));
 }
@@ -316,6 +390,7 @@ async function runTests() {
 
   // The bridge test spawns this file, so it is built before the test list is checked.
   await build({ ...bridgeOptions, minify: false });
+  await build(runCheckOptions);
 
   // List tests/*.test.ts without recursion. A missing tests/ folder has no test files.
   const testsDir = path.join(root, 'tests');
@@ -340,16 +415,19 @@ async function runTests() {
     format: 'cjs',
     target: 'node18',
     minify: false,
+    plugins: [nightAssetsPlugin],
   });
 }
 
 async function main() {
   const flags = new Set(process.argv.slice(2));
-  const modes = ['--watch', '--tests', '--preview', '--pages'].filter((flag) => flags.has(flag));
+  const modes = ['--watch', '--tests', '--preview', '--pages', '--validator'].filter((flag) => flags.has(flag));
   if (modes.length > 1) {
-    throw new Error('Pass one of --watch, --tests, --preview or --pages.');
+    throw new Error('Pass one of --watch, --tests, --preview, --pages or --validator.');
   }
-  if (flags.has('--tests')) {
+  if (flags.has('--validator')) {
+    await build(runCheckOptions);
+  } else if (flags.has('--tests')) {
     await runTests();
   } else if (flags.has('--watch')) {
     await runWatch();

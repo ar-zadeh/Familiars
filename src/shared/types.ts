@@ -1,6 +1,7 @@
 // Plain data models shared by the studio core, the extension host and the browser preview.
 // No vscode, DOM or node: imports belong in this folder.
 
+import type { NightSnapshot } from './night/types';
 import type { ReviewInfo } from './review';
 import type { SpecFileKind, SpecModel } from './specModel';
 import type { TodoTask } from './todo';
@@ -184,6 +185,8 @@ export interface Session {
   mug?: boolean;
   /** Set on the one Session that stands for a crew run. */
   crew?: CrewRunInfo;
+  /** True on the Night Workshop's session: it has no review, no Undo and no calling card. */
+  night?: true;
   /** The agent's whole final answer, as markdown. The last log entry is only its first line. */
   report?: string;
   /** The reviewer's verdict, read from its report. Set only on a reviewer's session. */
@@ -233,6 +236,8 @@ export interface Crew {
   runs: number;
   /** The crew's default model. '' or unset uses the defaultModel setting. */
   model?: string;
+  /** True on The Night Workshop crew: its roles, order and scope are fixed, and it cannot be retired while the workshop is on. */
+  night?: true;
 }
 
 export type StageStatus = 'waiting' | 'working' | 'done' | 'snag' | 'skipped';
@@ -388,6 +393,8 @@ export interface Snapshot {
   crews: Crew[];
   /** The user's own to-do list. */
   todos: TodoTask[];
+  /** The Night Workshop: settings, state, games and the parcel. Metadata only: no game text. */
+  night: NightSnapshot;
   /** Set while the quill animates on the Lectern. */
   specsQuill?: { spec: string; file: SpecFileKind; until: number };
   /** The models kiro-cli lists, cached from the last check. */

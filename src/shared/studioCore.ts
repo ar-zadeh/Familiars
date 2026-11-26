@@ -4,6 +4,9 @@
 
 import { demoSpecName, startDemo, startDemoMember } from './demoRunner';
 import { startCrewRun } from './crewRun';
+import { NightController } from './night/controller';
+import type { NightPorts } from './night/controller';
+import type { NightHost } from './night/nightRun';
 import type { CrewHooks, CrewRunScope, MemberLauncher, MemberRunHandle, MemberRunHooks, MemberRunRequest } from './crewRun';
 import { approvalAction } from './hookEvents';
 import { QUESTION_CONTEXT_MAX, cleanOptions, cleanQuestionText, plainTextQuestion, tail } from './questionText';
@@ -299,6 +302,12 @@ export interface Adapter {
   hooksOutdated?(): boolean;
   /** Writes one fake spec file into the host's in-memory specs. Only the browser preview has it. */
   writeDemoSpecFile?(spec: string, file: SpecFileKind, text: string): void;
+  /** Reads user-level saved data (not per workspace) for a versioned key. Hosts without it keep nothing. */
+  loadGlobal?(key: string): unknown;
+  /** Saves user-level data under a versioned key. */
+  saveGlobal?(key: string, value: unknown): void;
+  /** The Night Workshop's host: settings, store, turns and validator. A host without it has no Night Workshop. */
+  night?: NightHost;
 }
 
 /**
@@ -457,6 +466,7 @@ export const KEYS = {
   models: 'kiroFamiliars.v1.models',
   onboarding: 'kiroFamiliars.v1.onboarding',
   todos: 'kiroFamiliars.v1.todos',
+  nightConsent: 'kiroFamiliars.v1.nightConsent',
 } as const;
 
 const DEFAULT_ONBOARDING: Onboarding = { dismissed: false, demoTried: false };
@@ -659,6 +669,10 @@ export class StudioCore {
   /** How each run last ended, by session id. Only a run that ended well may tick tasks.md. */
   private readonly outcomes = new Map<string, 'ok' | 'stopped' | 'failed'>();
   private checking: Promise<void> | undefined;
+  /** The Night Workshop: its state, schedule and run. All effects go through Adapter.night. */
+  private readonly night: NightController;
+  /** The hooks of the Night session that is running, by session id. */
+  private readonly nightHooks = new Map<string, CrewHooks>();
   /** When each session last finished, for the return-to-code time. */
   private readonly doneAt = new Map<string, number>();
   /** Bumped for each review read of a session, so only the newest result is used. */
@@ -700,9 +714,11 @@ export class StudioCore {
     };
     this.stats = emptyStats(adapter.now());
     this.loadSaved();
+    this.night = new NightController(this.nightPorts());
     adapter.onHookEvent?.((event) => this.applyHookEvent(event));
     this.unwatchSpecs = adapter.onSpecsChanged?.(() => this.scheduleRescan());
     this.runAsync(() => this.rescanSpecs());
+    this.runAsync(() => this.night.init());
   }
 
   /** The complete state. Each call returns a fresh copy, so callers cannot change the core. */
@@ -728,6 +744,7 @@ export class StudioCore {
       specs: this.currentSpecs(),
       crews: this.crews,
       todos: this.todos,
+      night: this.night.snapshot(),
       specsQuill: this.specsQuill,
       version: buildId(),
       models: this.models,
@@ -1320,6 +1337,17 @@ export class StudioCore {
         return;
       case 'todo:import':
         this.importTodos(message.text, message.replace === true);
+        return;
+      case 'night:switch':
+      case 'night:settings':
+      case 'night:consent':
+      case 'night:run-now':
+      case 'night:play':
+      case 'night:keep':
+      case 'night:discard':
+      case 'night:notes':
+      case 'night:card-later':
+        this.night.handle(message);
         return;
       case 'rooms:assign-folders':
         this.assignFolders(message.folders);
@@ -2377,6 +2405,7 @@ export class StudioCore {
     this.unwatchSpecs = undefined;
     this.cancelSpecRescan?.();
     this.cancelSpecRescan = undefined;
+    this.night.dispose();
   }
 
   /**
@@ -2575,7 +2604,18 @@ export class StudioCore {
       throw new UserError(problem);
     }
     if (previous !== undefined) {
-      const crew = crewFromDraft(draft, previous.id, previous);
+      let crew = crewFromDraft(draft, previous.id, previous);
+      if (previous.night === true) {
+        // The Night Workshop keeps its roles, order, persona, scope and name: only crow names and standing orders change.
+        crew = {
+          ...previous,
+          members: previous.members.map((m, i) => ({
+            ...m,
+            name: crew.members[i]?.name || m.name,
+            orders: crew.members[i]?.orders ?? m.orders,
+          })),
+        };
+      }
       this.crews = this.crews.map((c) => (c.id === previous.id ? crew : c));
     } else {
       this.crewIdCount += 1;
@@ -2586,13 +2626,108 @@ export class StudioCore {
 
   /** Removes a crew. A running session holds its own copy, so it finishes. */
   private retireCrew(crewId: string): void {
-    if (!this.crews.some((c) => c.id === crewId)) {
+    const target = this.crews.find((c) => c.id === crewId);
+    if (target === undefined) {
       throw new UserError('That crew is gone.');
+    }
+    if (target.night === true && this.night.enabled()) {
+      throw new UserError('Turn the Night Workshop off first.');
     }
     this.crews = this.crews.filter((c) => c.id !== crewId);
     this.saveCrews();
   }
 
+  /** What the Night Workshop controller may ask of the core, and nothing else. */
+  private nightPorts(): NightPorts {
+    const adapter = this.adapter;
+    return {
+      host: adapter.night,
+      loadGlobal: (key) => adapter.loadGlobal?.(key),
+      saveGlobal: (key, value) => adapter.saveGlobal?.(key, value),
+      now: () => adapter.now(),
+      setTimer: (fn, ms) => adapter.setTimer(fn, ms),
+      kiroReady: () => this.kiroCli.available,
+      maxSlots: () => this.config().maxFocusSlots,
+      workingCount: () => this.sessions.filter((s) => s.roomId !== null && isStillWorking(s.state)).length,
+      models: () => this.models,
+      crews: {
+        all: () => this.crews,
+        set: (next) => {
+          this.crews = next;
+          this.saveCrews();
+        },
+      },
+      openSession: ({ task, demo, crew, stop }) => {
+        const session = this.createSession(ROOKERY_ID, task, demo ? 'demo' : 'kiro-cli');
+        session.night = true;
+        session.crew = {
+          crewId: crew.id,
+          crewName: crew.name,
+          scopeLabel: 'the Night Workshop workbench',
+          scopeRoomId: 'night-workbench',
+          stages: crew.members.map((member) => ({ name: member.name, role: member.role, status: 'waiting' as const, note: '' })),
+          current: -1,
+          report: '',
+          startedAt: adapter.now(),
+        };
+        const hooks = this.crewHooksFor(session.id);
+        this.nightHooks.set(session.id, hooks);
+        this.handles.set(session.id, { answer: () => undefined, cancel: stop });
+        this.emit();
+        return { sessionId: session.id, hooks };
+      },
+      endSession: (sessionId, how, line) => {
+        const hooks = this.nightHooks.get(sessionId);
+        this.nightHooks.delete(sessionId);
+        this.handles.delete(sessionId);
+        const session = this.sessions.find((s) => s.id === sessionId);
+        if (session === undefined) {
+          return;
+        }
+        if (how === 'cancelled') {
+          this.removeSession(sessionId);
+          return;
+        }
+        if (how === 'failed') {
+          hooks?.fail(line);
+          this.outcomes.set(sessionId, 'failed');
+          return;
+        }
+        // Shipped: nothing to review or sign off. The crew celebrates and leaves.
+        this.outcomes.set(sessionId, 'ok');
+        this.leaving.add(sessionId);
+        this.changeSession(sessionId, (s) => {
+          this.pushLog(s, line);
+          this.setState(s, 'celebrating', line);
+        });
+        adapter.setTimer(() => {
+          if (!this.sessions.some((s) => s.id === sessionId)) {
+            return;
+          }
+          this.changeSession(sessionId, (s) => this.setState(s, 'departing', 'Leaving'));
+          adapter.setTimer(() => {
+            this.removeSession(sessionId);
+            this.emit();
+          }, DEPART_MS);
+        }, CELEBRATE_MS);
+      },
+      removeGameSlice: (id) => {
+        if (Object.prototype.hasOwnProperty.call(this.games, id)) {
+          const next = { ...this.games };
+          delete next[id];
+          this.games = next;
+          this.saveGames();
+        }
+      },
+      toast: (text) => this.toast(text),
+      emit: () => this.emit(),
+      post: (message) => adapter.post(message),
+      run: (work) => this.runAsync(work),
+      refuse: (message) => {
+        throw new UserError(message);
+      },
+    };
+  }
   /**
    * Sends one task to a crew. Order: find the crew, check the orders, resolve the Scope, apply the
    * Rule of 4, choose the engine, create the session and start the run. Nothing changes until the
@@ -2602,6 +2737,9 @@ export class StudioCore {
     const crew = this.crews.find((candidate) => candidate.id === message.crewId);
     if (crew === undefined) {
       throw new UserError('That crew is gone.');
+    }
+    if (crew.night === true) {
+      throw new UserError('The Night Workshop runs from the game shelf.');
     }
     const orders = typeof message.orders === 'string' ? message.orders.trim() : '';
     if (orders === '') {
@@ -2817,8 +2955,17 @@ export class StudioCore {
     if (!isPlainObject(patch)) {
       throw new UserError('That game change is not valid.');
     }
+    let data: Record<string, unknown> = patch;
+    if (game.startsWith('night-')) {
+      // A night game saves one string, and only for a game on the shelf.
+      const saved = (patch as Record<string, unknown>).saved;
+      if (!this.night.hasGame(game) || typeof saved !== 'string' || saved.length > 65536 || new TextEncoder().encode(saved).length > 16384) {
+        throw new UserError('That game change is not valid.');
+      }
+      data = { saved };
+    }
     const current = Object.prototype.hasOwnProperty.call(this.games, game) ? this.games[game] : {};
-    this.games = { ...this.games, [game]: { ...current, ...patch } };
+    this.games = { ...this.games, [game]: { ...current, ...data } };
     this.saveGames();
   }
 
@@ -2972,7 +3119,8 @@ export class StudioCore {
    */
   private cardsForChange(session: Session, before: SessionState): void {
     const after = session.state;
-    if (after === before) {
+    if (after === before || session.night === true) {
+      // The Night Workshop raises no calling card and rings no bell (the Parcel_Card is separate).
       return;
     }
     if (before === 'waiting-approval') {
@@ -3229,6 +3377,9 @@ export class StudioCore {
 
   /** Runs when a session has just finished or hit a snag: reads what it changed. */
   private settled(session: Session): void {
+    if (session.night === true) {
+      return;
+    }
     if (session.state === 'done') {
       this.doneAt.set(session.id, this.adapter.now());
     }

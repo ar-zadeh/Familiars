@@ -26,7 +26,8 @@ import { Ledger } from './Ledger';
 import { Todo } from './Todo';
 import { GameOverlay, MINIGAMES_SLICE, readCurtain, type CurtainInfo } from './GameOverlay';
 import { GameShelf } from './GameShelf';
-import { GAMES, gameById } from '../games/registry';
+import { GAMES, resolveGame } from '../games/registry';
+import { publishNight } from './nightBus';
 import { NewRoomDialog } from './NewRoomDialog';
 import { TaskBoard, type BoardPrefill } from './TaskBoard';
 import { Toasts, type ToastItem } from './Toasts';
@@ -185,6 +186,11 @@ export function App() {
     const stop = onMessage((message: HostToWebview) => {
       if (message.type === 'folder:picked') {
         // The new-room dialog listens for this itself.
+        return;
+      }
+      if (message.type === 'night:game' || message.type === 'night:notes') {
+        // One-off data for the open night game or the notes view; never part of the snapshot.
+        publishNight(message);
         return;
       }
       if (message.type === 'state:snapshot') {
@@ -371,7 +377,7 @@ export function App() {
       // The agent behind the curtain is gone after a reload, so the curtain goes too.
       const alive = saved.info !== null && snapshot.sessions.some((session) => session.id === saved.info?.sessionId);
       if (alive) {
-        openLayer({ kind: 'game', gameId: gameById(saved.game)?.id ?? GAMES[0].id });
+        openLayer({ kind: 'game', gameId: resolveGame(snapshot, saved.game)?.id ?? GAMES[0].id });
       } else {
         send({ type: 'minigame:patch', game: MINIGAMES_SLICE, patch: { autoPause: false, paused: null } });
       }
@@ -474,7 +480,7 @@ export function App() {
         </p>
       ) : null}
 
-      {snapshot ? <CallingCards snapshot={snapshot} onVisit={visitCard} onOpenSpec={openBook} /> : null}
+      {snapshot ? <CallingCards snapshot={snapshot} onVisit={visitCard} onOpenSpec={openBook} onPlayNight={openGame} /> : null}
 
       {snapshot && dossier && dossier.kind === 'dossier' ? (
         <div className="dossier-slot" style={{ right: debugWidth }}>
@@ -519,7 +525,7 @@ export function App() {
 
       {newRoom ? <NewRoomDialog workspaceName={snapshot?.workspaceName ?? ''} onClose={() => closeKind('new-room')} /> : null}
 
-      <GameShelf onOpen={openGame} />
+      <GameShelf onOpen={openGame} unopened={snapshot?.night.parcels.length ?? 0} />
 
       {snapshot && gameLayer && gameLayer.kind === 'game' ? (
         <GameOverlay

@@ -24,7 +24,8 @@
     "package": "node scripts/package-vsix.mjs",
     "check": "node scripts/quiet-check.mjs",
     "preview": "node scripts/preview-server.mjs",
-    "pages": "node esbuild.config.mjs --pages"
+    "pages": "node esbuild.config.mjs --pages",
+    "validate-game": "node scripts/validate-game.mjs"
   },
   "activationEvents": [
     "onStartupFinished",
@@ -146,6 +147,52 @@
           "type": "string",
           "default": "auto",
           "description": "The model a new note asks kiro-cli for (its --model id, for example claude-sonnet-5.5). auto lets Kiro choose. Each note, follow-up, reviewer and crew member can still pick its own."
+        },
+        "kiroFamiliars.nightWorkshop.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "The Night Workshop: a Kiro crew that makes one new calm lounge game a night while Kiro is open. Off by default. Turning it on from the game shelf shows a consent card first; setting this to true here starts nothing until you accept that card."
+        },
+        "kiroFamiliars.nightWorkshop.hour": {
+          "type": "integer",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 23,
+          "scope": "application",
+          "description": "The local hour (0 to 23) at which the Night Workshop runs, at most once a night, only while Kiro is open."
+        },
+        "kiroFamiliars.nightWorkshop.creditCap": {
+          "type": "number",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 50,
+          "scope": "application",
+          "description": "Most Kiro credits the Night Workshop may use in one night. The run stops when the cap is reached."
+        },
+        "kiroFamiliars.nightWorkshop.models.scout": {
+          "type": "string",
+          "default": "claude-haiku-5.5",
+          "scope": "application",
+          "description": "The kiro-cli model id the Night Workshop's scout (the designer) uses. An id Kiro does not list falls back to auto."
+        },
+        "kiroFamiliars.nightWorkshop.models.builder": {
+          "type": "string",
+          "default": "claude-sonnet-5.5",
+          "scope": "application",
+          "description": "The kiro-cli model id the Night Workshop's builder uses. An id Kiro does not list falls back to auto."
+        },
+        "kiroFamiliars.nightWorkshop.models.tester": {
+          "type": "string",
+          "default": "claude-haiku-5.5",
+          "scope": "application",
+          "description": "The kiro-cli model id the Night Workshop's tester uses. An id Kiro does not list falls back to auto."
+        },
+        "kiroFamiliars.nightWorkshop.models.reviewer": {
+          "type": "string",
+          "default": "claude-haiku-5.5",
+          "scope": "application",
+          "description": "The kiro-cli model id the Night Workshop's reviewer uses. An id Kiro does not list falls back to auto."
         }
       }
     }

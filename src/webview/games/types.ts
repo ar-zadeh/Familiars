@@ -13,6 +13,8 @@ export interface GameProps {
   snapshot: Snapshot;
   /** True while the freeze curtain is down. A game takes no input then. */
   frozen: boolean;
+  /** Opens another game in the overlay (the Night Workshop section uses it for Play). */
+  onOpen?: (gameId: string) => void;
   /** A brewed mug goes to an agent's laptop. The overlay closes the game and shows it in the house. */
   onDeliver: (sessionId: string, flavour: string) => void;
 }
@@ -32,8 +34,8 @@ export interface GameDef {
   wide?: boolean;
   /** The round icon on the shelf. */
   icon: ComponentType<IconProps>;
-  /** Index into STATION_SLOTS (engine/geometry.ts): where the game's table stands in the atrium. */
-  station: number;
+  /** Index into STATION_SLOTS (engine/geometry.ts): where the game's table stands in the atrium. A game with none has no table (the Night Workshop and its games). */
+  station?: number;
   /** Plays when the game opens. */
   sound: SoundName;
   component: ComponentType<GameProps>;

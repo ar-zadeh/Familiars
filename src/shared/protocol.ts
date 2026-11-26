@@ -2,6 +2,7 @@
 // Plain TypeScript: no vscode, no DOM, no node: imports.
 
 import type { CrewDraft } from './crew';
+import type { NightRole } from './night/types';
 import type { GateAction } from './specFlow';
 import type { SpecFileKind } from './specModel';
 import type { TodoStatus } from './todo';
@@ -123,7 +124,19 @@ export type WebviewToHost =
   /** Removes the finished top-level tasks. */
   | { type: 'todo:clear-done' }
   /** Adds the tasks of a pasted tasks.md, or replaces the list with them. */
-  | { type: 'todo:import'; text: string; replace?: boolean };
+  | { type: 'todo:import'; text: string; replace?: boolean }
+  /** Night Workshop. The switch only opens the consent card; the card is the only way on. */
+  | { type: 'night:switch'; on: boolean }
+  | { type: 'night:settings'; hour?: number; creditCap?: number; models?: Partial<Record<NightRole, string>> }
+  | { type: 'night:consent'; accept: boolean }
+  | { type: 'night:run-now' }
+  /** Asks the host to check a night game and send its text with night:game. */
+  | { type: 'night:play'; id: string }
+  | { type: 'night:keep'; id: string }
+  | { type: 'night:discard'; id: string }
+  /** Asks for the notes of a game; the host answers with night:notes. */
+  | { type: 'night:notes'; id: string }
+  | { type: 'night:card-later'; id: string };
 
 /** Messages the host sends to the webview. */
 export type HostToWebview =
@@ -135,7 +148,11 @@ export type HostToWebview =
   | { type: 'effect:open-dossier'; sessionId: string }
   | { type: 'effect:toast'; text: string }
   /** The folder the user chose in the native picker, for a dialog that asked for one. */
-  | { type: 'folder:picked'; purpose: 'new-room-parent'; path: string };
+  | { type: 'folder:picked'; purpose: 'new-room-parent'; path: string }
+  /** The text of one night game, sent only in answer to night:play, after the host's checks. Never in the snapshot. */
+  | { type: 'night:game'; id: string; manifest: string; source: string }
+  /** The notes of one night game, for the "Read the crew's notes" view. */
+  | { type: 'night:notes'; id: string; morning: string; design: string; report: string; validation: string };
 
 /** Every type in WebviewToHost. The Record forces this table to list each one. */
 const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
@@ -195,6 +212,15 @@ const WEBVIEW_MESSAGE_TYPES: Record<WebviewToHost['type'], true> = {
   'todo:indent': true,
   'todo:clear-done': true,
   'todo:import': true,
+  'night:switch': true,
+  'night:settings': true,
+  'night:consent': true,
+  'night:run-now': true,
+  'night:play': true,
+  'night:keep': true,
+  'night:discard': true,
+  'night:notes': true,
+  'night:card-later': true,
 };
 
 /**

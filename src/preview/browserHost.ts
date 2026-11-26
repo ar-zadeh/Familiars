@@ -3,6 +3,7 @@
 // when there is no VS Code API. This file is the preview entry, so it starts the host when it loads.
 
 import { startDemo } from '../shared/demoRunner';
+import { createDemoNightHost } from './nightDemoHost';
 import { DEMO_MODELS } from '../shared/models';
 import type { HostToWebview } from '../shared/protocol';
 import type { SpecFileKind, SpecSourceFiles } from '../shared/specModel';
@@ -181,6 +182,21 @@ function createPreviewAdapter(target: Window): Adapter {
     save(key: string, value: unknown): void {
       saved.set(key, structuredClone(value));
     },
+    // User-level data lives in the same map: the preview has one user and one workspace.
+    loadGlobal(key: string): unknown {
+      return saved.has(key) ? structuredClone(saved.get(key)) : undefined;
+    },
+    saveGlobal(key: string, value: unknown): void {
+      saved.set(key, structuredClone(value));
+    },
+    // No kiro-cli here: Run one now flies the crew as a scripted demo and ships the sample game.
+    night: createDemoNightHost({
+      scheduleEnabled: !PAGES_DEMO,
+      setTimer: (fn, ms) => {
+        const id = target.setTimeout(fn, ms);
+        return () => target.clearTimeout(id);
+      },
+    }),
     async listFolders() {
       return { rootName: SAMPLE_ROOT_NAME, rootPath: SAMPLE_ROOT_PATH, folders: [...SAMPLE_FOLDERS] };
     },

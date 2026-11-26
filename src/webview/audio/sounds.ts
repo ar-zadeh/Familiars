@@ -18,6 +18,7 @@ export type SoundName =
   | 'circuit-open'
   | 'match-open'
   | 'sweeper-open'
+  | 'night-open'
   | 'wood-tap'
   | 'chalk-pin'
   | 'hood-shimmer'
@@ -236,6 +237,11 @@ function voice(name: SoundName, s: Stage, out: AudioNode, t: number): void {
     case 'sweeper-open':
       tone(s, out, t, { hz: 110, length: 0.9, gain: 0.06, wave: 'sine' });
       hiss(s, out, t, { filter: 'lowpass', hz: 900, q: 0.5, length: 0.4, gain: 0.02, attack: 0.1 });
+      return;
+    case 'night-open':
+      tone(s, out, t, { hz: 392, length: 1.0, gain: 0.05, wave: 'sine' });
+      tone(s, out, t + 0.2, { hz: 587.33, length: 1.2, gain: 0.04, wave: 'sine' });
+      hiss(s, out, t, { filter: 'lowpass', hz: 700, q: 0.5, length: 0.5, gain: 0.012, attack: 0.15 });
       return;
     case 'sand-hush':
       hiss(s, out, t, { filter: 'bandpass', hz: 500, endHz: 260, q: 0.8, length: 1.1, gain: 0.035, attack: 0.35 });

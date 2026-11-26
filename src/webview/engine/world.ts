@@ -55,6 +55,7 @@ import {
   wispPosition,
 } from './dynamic';
 import {
+  PARCEL_SPOTS,
   PLAYER_START,
   SLOTS,
   WORLD_H,
@@ -73,6 +74,7 @@ import { hitTest, nearestInRange, staticInteractables, type Interactable, type I
 import { StaticLayers, roomSpecs } from './layers';
 import { CLOSED_LECTERN, drawClosedNotice, lecternView, type LecternView } from './furnitureLayer';
 import { LightPool, applyLighting, disposeLighting } from './lighting';
+import { drawParcel } from './parcel';
 import { lightSpots, moonShafts, type LightSpot, type MoonShaft } from './lightSpots';
 import { NavGrid } from './nav';
 import { Particles } from './particles';
@@ -153,6 +155,8 @@ export class World {
   private lectern: LecternView = CLOSED_LECTERN;
   /** True while the user's to-do list has an unfinished task: the scroll's candle burns. */
   private todoLit = false;
+  /** Ids of the games whose parcels wait in the atrium (at most three). */
+  private parcels: string[] = [];
   private open: boolean[] = [false, false, false, false];
   private rooms: Room[] = [];
   private readonly navWorld: NavWorld = buildNavWorld();
@@ -386,6 +390,7 @@ export class World {
     this.maxFocus = snapshot.config.maxFocusSlots;
     this.lectern = lecternView(snapshot.specs, activeSpecFolders(snapshot), undefined);
     this.todoLit = snapshot.todos.some((task) => task.status !== 'done');
+    this.parcels = snapshot.night.parcels.slice(0, PARCEL_SPOTS.length);
     this.applyRooms(snapshot.rooms);
     this.applySessions(snapshot);
     this.rookery.sync(snapshot, this.reduced);
@@ -486,7 +491,7 @@ export class World {
     this.open = SLOTS.map((slot) => this.specs[slot] !== null);
     this.ensureLayers();
 
-    this.statics = staticInteractables(rooms);
+    this.statics = staticInteractables(rooms, PARCEL_SPOTS.slice(0, this.parcels.length));
     this.lights = lightSpots(this.open, this.lectern.doneFraction, this.todoLit);
     this.shafts = moonShafts();
     this.staticDrawables = this.buildStaticDrawables();
@@ -1192,6 +1197,10 @@ export class World {
       list.push({ y: actor.pos.y, draw: (c) => this.drawActor(c, actor) });
     }
     list.push({ y: this.player.pos.y, draw: (c) => this.drawPlayer(c) });
+    for (let i = 0; i < this.parcels.length; i += 1) {
+      const spot = PARCEL_SPOTS[i];
+      if (spot !== undefined) list.push({ y: spot.y, draw: (c) => drawParcel(c, spot, this.time, this.reduced) });
+    }
   }
 
   /** How far down a seated familiar is drawn: only the north side of the table sinks behind it. */
@@ -1206,6 +1215,11 @@ export class World {
     pool.reset();
     const still = this.reduced;
     this.rookery.gatherLights(pool, still);
+    // A parcel from the night crew glows a little at its seal.
+    for (let i = 0; i < this.parcels.length; i += 1) {
+      const spot = PARCEL_SPOTS[i];
+      if (spot !== undefined) pool.add(spot.x, spot.y - 8, 40, '#f2b45a', still ? 0.6 : 0.55 + 0.1 * Math.sin(this.time * 1.6 + i), 0.4);
+    }
 
     for (const actor of this.actors.values()) {
       if (actor.fade <= 0.02) continue;

@@ -311,6 +311,13 @@ export function stationBlock(slot: StationSlot): Rect {
   return { x: slot.pos.x - 15, y: slot.pos.y - 12, w: 30, h: 18 };
 }
 
+/** Where the parcels from the night crew wait: the south-west corner of the atrium, by the Ledger. At most three. */
+export const PARCEL_SPOTS: readonly Vec[] = [
+  { x: 540, y: 464 },
+  { x: 562, y: 470 },
+  { x: 548, y: 450 },
+];
+
 /** The player's start, in the middle of the atrium. */
 export const PLAYER_START: Vec = { x: 700, y: 360 };
 
