@@ -331,6 +331,7 @@ const DEFAULT_CONFIG: Config = {
   maxFocusSlots: 4,
   soundEnabled: true,
   reducedMotion: false,
+  brighterHouse: false,
   approvalGate: true,
   demoAsksPermission: false,
   defaultModel: AUTO_MODEL,
@@ -338,6 +339,7 @@ const DEFAULT_CONFIG: Config = {
 
 const DEFAULT_PREFERENCES: Preferences = {
   reducedMotion: false,
+  brighterHouse: false,
   soundEnabled: true,
   ambience: 'hearth',
 };
@@ -570,6 +572,7 @@ function resolveConfig(raw: Partial<Config>): Config {
         : DEFAULT_CONFIG.maxFocusSlots,
     soundEnabled: raw.soundEnabled ?? DEFAULT_CONFIG.soundEnabled,
     reducedMotion: raw.reducedMotion ?? DEFAULT_CONFIG.reducedMotion,
+    brighterHouse: raw.brighterHouse ?? DEFAULT_CONFIG.brighterHouse,
     approvalGate: raw.approvalGate ?? DEFAULT_CONFIG.approvalGate,
     demoAsksPermission: raw.demoAsksPermission ?? DEFAULT_CONFIG.demoAsksPermission,
     defaultModel: cleanModelId(raw.defaultModel) || DEFAULT_CONFIG.defaultModel,
@@ -2453,6 +2456,9 @@ export class StudioCore {
       if (typeof savedPrefs.reducedMotion === 'boolean') {
         this.prefOverrides.reducedMotion = savedPrefs.reducedMotion;
       }
+      if (typeof savedPrefs.brighterHouse === 'boolean') {
+        this.prefOverrides.brighterHouse = savedPrefs.brighterHouse;
+      }
       if (typeof savedPrefs.soundEnabled === 'boolean') {
         this.prefOverrides.soundEnabled = savedPrefs.soundEnabled;
       }
@@ -2919,6 +2925,7 @@ export class StudioCore {
     const config = this.config();
     return {
       reducedMotion: this.prefOverrides.reducedMotion ?? config.reducedMotion,
+      brighterHouse: this.prefOverrides.brighterHouse ?? config.brighterHouse,
       soundEnabled: this.prefOverrides.soundEnabled ?? config.soundEnabled,
       ambience: this.prefOverrides.ambience ?? DEFAULT_PREFERENCES.ambience,
       reducedMotionSet: this.prefOverrides.reducedMotion !== undefined,
@@ -2994,8 +3001,11 @@ export class StudioCore {
 
   /** Sets the preferences that the message carries. A value of the wrong kind is refused. */
   private setPrefs(message: Extract<WebviewToHost, { type: 'prefs:set' }>): void {
-    const { reducedMotion, soundEnabled, ambience } = message;
+    const { reducedMotion, brighterHouse, soundEnabled, ambience } = message;
     if (reducedMotion !== undefined && typeof reducedMotion !== 'boolean') {
+      throw new UserError('That setting is not valid.');
+    }
+    if (brighterHouse !== undefined && typeof brighterHouse !== 'boolean') {
       throw new UserError('That setting is not valid.');
     }
     if (soundEnabled !== undefined && typeof soundEnabled !== 'boolean') {
@@ -3007,6 +3017,7 @@ export class StudioCore {
     this.prefOverrides = {
       ...this.prefOverrides,
       ...(reducedMotion !== undefined ? { reducedMotion } : {}),
+      ...(brighterHouse !== undefined ? { brighterHouse } : {}),
       ...(soundEnabled !== undefined ? { soundEnabled } : {}),
       ...(ambience !== undefined ? { ambience } : {}),
     };

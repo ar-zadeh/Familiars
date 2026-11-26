@@ -208,6 +208,7 @@ export class World {
 
   private time = 0;
   private mist = 0;
+  private bright = false;
   private mistTarget = 0;
   /** True while the ambience is rain. Streaks run down the north windows. */
   private rain = false;
@@ -387,6 +388,7 @@ export class World {
   setSnapshot(snapshot: Snapshot): void {
     this.snapshot = snapshot;
     this.reduced = snapshot.prefs.reducedMotion;
+    this.bright = snapshot.prefs.brighterHouse;
     this.maxFocus = snapshot.config.maxFocusSlots;
     this.lectern = lecternView(snapshot.specs, activeSpecFolders(snapshot), undefined);
     this.todoLit = snapshot.todos.some((task) => task.status !== 'done');
@@ -1055,7 +1057,7 @@ export class World {
     layers.drawFades(ctx, t);
 
     // 5. Mist, flames and particles.
-    drawMist(ctx, t, this.mist, still);
+    drawMist(ctx, t, this.bright ? this.mist * 0.35 : this.mist, still);
     drawLights(ctx, this.lights, this.roomStatuses, lively);
     this.particles.draw(ctx);
 
@@ -1070,6 +1072,7 @@ export class World {
       shafts: this.shafts,
       dynamic: this.lightPool,
       reduced: still,
+      bright: this.bright,
     });
 
     // 7. Labels, drawn last and unlit so they stay readable.

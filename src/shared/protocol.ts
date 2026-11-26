@@ -98,7 +98,7 @@ export type WebviewToHost =
   | { type: 'onboarding:dismiss' }
   | { type: 'hooks:connect' }
   | { type: 'hooks:remove' }
-  | { type: 'prefs:set'; reducedMotion?: boolean; soundEnabled?: boolean; ambience?: Ambience }
+  | { type: 'prefs:set'; reducedMotion?: boolean; brighterHouse?: boolean; soundEnabled?: boolean; ambience?: Ambience }
   | { type: 'minigame:patch'; game: string; patch: Record<string, unknown> }
   /** Adds seconds of wait time spent in a game while an agent worked. The core keeps at most 30 per message. */
   | { type: 'focus:protect'; seconds: number }

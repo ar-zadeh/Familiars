@@ -72,6 +72,8 @@ export interface LightingFrame {
   dynamic: LightPool;
   /** Reduced motion: no flicker, fog drift or dust. */
   reduced: boolean;
+  /** Brighter house: a well-lit evening instead of night. Read every frame, so it applies at once. */
+  bright: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -87,6 +89,30 @@ const FOG_COLOUR = '#a9b4dc';
 const WHITE_MIX = 0.3;
 const SPRITE_SIZE = 128;
 
+/**
+ * The Brighter house option: the same house on a well-lit evening. The ambient floor rises, the
+ * vignette, fog, grain and bloom come down, and the lights keep their colours. Candlelit Ink stays
+ * warm, so the floor is a warm dusk and not grey.
+ */
+interface Tuning {
+  ambient: string;
+  moonOutdoor: string;
+  /** Multiplies the opacity of the fog banks. */
+  fog: number;
+  /** Multiplies the opacity of the bloom halos. */
+  bloom: number;
+  /** Opacity of the paper grain. */
+  grain: number;
+  /**
+   * True: a room's status light tints the floor (source-over) and does not add to it. Added to a
+   * bright floor, green and rose clip to white and stop telling the rooms apart.
+   */
+  tintStatus: boolean;
+}
+
+const NIGHT: Tuning = { ambient: AMBIENT_INDOOR, moonOutdoor: MOON_OUTDOOR, fog: 1, bloom: 0.5, grain: 1, tintStatus: false };
+const BRIGHT: Tuning = { ambient: 'rgb(150,132,138)', moonOutdoor: 'rgb(38,54,96)', fog: 0.35, bloom: 0.3, grain: 0.45, tintStatus: true };
+
 // ---------------------------------------------------------------------------------------------
 // Offscreen resources, made once
 // ---------------------------------------------------------------------------------------------
@@ -96,6 +122,7 @@ let lightCtx: CanvasRenderingContext2D | null = null;
 let shaftSprite: HTMLCanvasElement | null = null;
 let fogSprite: HTMLCanvasElement | null = null;
 let vignetteSprite: HTMLCanvasElement | null = null;
+let vignetteBrightSprite: HTMLCanvasElement | null = null;
 let grainTile: HTMLCanvasElement | null = null;
 let grainPattern: CanvasPattern | null = null;
 const lightSprites = new Map<string, HTMLCanvasElement>();
@@ -199,19 +226,28 @@ function getFogSprite(): HTMLCanvasElement {
   return fogSprite;
 }
 
-function getVignette(): HTMLCanvasElement {
-  if (!vignetteSprite) {
+function getVignette(bright: boolean): HTMLCanvasElement {
+  const existing = bright ? vignetteBrightSprite : vignetteSprite;
+  if (existing) {
+    return existing;
+  }
+  {
     const made = makeCanvas(96, 96);
-    vignetteSprite = made ? made.canvas : document.createElement('canvas');
+    const sprite = made ? made.canvas : document.createElement('canvas');
+    if (bright) {
+      vignetteBrightSprite = sprite;
+    } else {
+      vignetteSprite = sprite;
+    }
     if (made) {
       const gradient = made.ctx.createRadialGradient(48, 48, 22, 48, 48, 68);
       gradient.addColorStop(0, 'rgba(7,6,10,0)');
-      gradient.addColorStop(1, 'rgba(7,6,10,0.66)');
+      gradient.addColorStop(1, bright ? 'rgba(7,6,10,0.14)' : 'rgba(7,6,10,0.66)');
       made.ctx.fillStyle = gradient;
       made.ctx.fillRect(0, 0, 96, 96);
     }
+    return sprite;
   }
-  return vignetteSprite;
 }
 
 /** A small tile of paper noise, light and dark specks, made once and tiled over the screen. */
@@ -257,7 +293,7 @@ function ensureLightMap(canvasW: number, canvasH: number): CanvasRenderingContex
 
 /** Frees every offscreen canvas. The next frame makes them again. */
 export function disposeLighting(): void {
-  for (const sprite of [lightCanvas, shaftSprite, fogSprite, vignetteSprite, grainTile]) {
+  for (const sprite of [lightCanvas, shaftSprite, fogSprite, vignetteSprite, vignetteBrightSprite, grainTile]) {
     if (sprite) {
       sprite.width = 0;
       sprite.height = 0;
@@ -274,6 +310,7 @@ export function disposeLighting(): void {
   shaftSprite = null;
   fogSprite = null;
   vignetteSprite = null;
+  vignetteBrightSprite = null;
   grainTile = null;
   grainPattern = null;
   bloomQueue.reset();
@@ -329,7 +366,7 @@ const FOG: ReadonlyArray<readonly [number, number, number, number, number, numbe
   [1000, 25, 360, 70, 3, 4.4],
 ];
 
-function drawFog(ctx: Ctx, t: number, vx0: number, vy0: number, vx1: number, vy1: number): void {
+function drawFog(ctx: Ctx, t: number, strength: number, vx0: number, vy0: number, vx1: number, vy1: number): void {
   const sprite = getFogSprite();
   ctx.save();
   ctx.beginPath();
@@ -341,7 +378,7 @@ function drawFog(ctx: Ctx, t: number, vx0: number, vy0: number, vx1: number, vy1
     if (x + w / 2 < vx0 || x - w / 2 > vx1 || y + h / 2 < vy0 || y - h / 2 > vy1) {
       continue;
     }
-    ctx.globalAlpha = 0.3 * (0.75 + 0.25 * Math.sin(t * 0.15 + phase));
+    ctx.globalAlpha = 0.3 * strength * (0.75 + 0.25 * Math.sin(t * 0.15 + phase));
     ctx.drawImage(sprite, x - w / 2, y - h / 2, w, h);
   }
   ctx.restore();
@@ -374,11 +411,13 @@ export function applyLighting(frame: LightingFrame): void {
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
 
+  const tuning = frame.bright ? BRIGHT : NIGHT;
+
   // 1. Fog.
-  drawFog(ctx, t, vx0, vy0, vx1, vy1);
+  drawFog(ctx, t, tuning.fog, vx0, vy0, vx1, vy1);
 
   // 2. The light map.
-  paintLightMap(lm, frame, m, t, animate, vx0, vy0, vx1, vy1);
+  paintLightMap(lm, frame, tuning, m, t, animate, vx0, vy0, vx1, vy1);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'multiply';
   ctx.drawImage(lightCanvas as HTMLCanvasElement, 0, 0, canvas.width, canvas.height);
@@ -389,7 +428,7 @@ export function applyLighting(frame: LightingFrame): void {
   for (let i = 0; i < bloomQueue.count; i += 1) {
     const b = bloomQueue.items[i];
     const r = Math.max(16, b.radius * 0.28);
-    ctx.globalAlpha = Math.min(1, b.intensity * b.bloom * 0.5);
+    ctx.globalAlpha = Math.min(1, b.intensity * b.bloom * tuning.bloom);
     ctx.drawImage(bloomSprite(b.colour), b.x - r, b.y - r, r * 2, r * 2);
   }
   ctx.globalAlpha = 1;
@@ -403,11 +442,13 @@ export function applyLighting(frame: LightingFrame): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
-  ctx.drawImage(getVignette(), 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(getVignette(frame.bright), 0, 0, canvas.width, canvas.height);
   const grain = getGrain(ctx);
   if (grain) {
+    ctx.globalAlpha = tuning.grain;
     ctx.fillStyle = grain;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }
@@ -425,12 +466,23 @@ function plot(
   vy0: number,
   vx1: number,
   vy1: number,
+  tint = false,
 ): void {
   if (intensity <= 0.01 || x + radius < vx0 || x - radius > vx1 || y + radius < vy0 || y - radius > vy1) {
     return;
   }
-  lm.globalAlpha = Math.min(1, intensity);
+  if (tint) {
+    // A wider pool, so the colour of the room reads across the floor.
+    radius *= 1.35;
+    lm.globalCompositeOperation = 'source-over';
+    lm.globalAlpha = Math.min(0.85, intensity * 0.85);
+  } else {
+    lm.globalAlpha = Math.min(1, intensity);
+  }
   lm.drawImage(lightSprite(colour), x - radius, y - radius, radius * 2, radius * 2);
+  if (tint) {
+    lm.globalCompositeOperation = 'lighter';
+  }
   if (bloom > 0 && x > vx0 && x < vx1 && y > vy0 && y < vy1) {
     bloomQueue.add(x, y, radius, colour, intensity, bloom);
   }
@@ -439,6 +491,7 @@ function plot(
 function paintLightMap(
   lm: CanvasRenderingContext2D,
   frame: LightingFrame,
+  tuning: Tuning,
   m: DOMMatrix,
   t: number,
   animate: boolean,
@@ -454,7 +507,7 @@ function paintLightMap(
   lm.setTransform(1, 0, 0, 1, 0, 0);
   lm.globalCompositeOperation = 'source-over';
   lm.globalAlpha = 1;
-  lm.fillStyle = AMBIENT_INDOOR;
+  lm.fillStyle = tuning.ambient;
   lm.fillRect(0, 0, canvas.width, canvas.height);
 
   // The light map is half the size of the canvas, drawn with the same view.
@@ -462,7 +515,7 @@ function paintLightMap(
   lm.globalCompositeOperation = 'lighter';
 
   // Moonlight on the garden, and a paler pool over the graveyard.
-  lm.fillStyle = MOON_OUTDOOR;
+  lm.fillStyle = tuning.moonOutdoor;
   lm.beginPath();
   outdoorsPath(lm);
   lm.fill('evenodd');
@@ -484,6 +537,7 @@ function paintLightMap(
     const s = lights[i];
     let colour = s.colour ?? '#f2b45a';
     let intensity = s.intensity;
+    let tint = false;
     if (s.tier === 'room' && s.slot !== undefined) {
       const status = frame.roomStatus[s.slot];
       if (status === 'idle') {
@@ -491,6 +545,7 @@ function paintLightMap(
       }
       if (s.colour === null) {
         colour = STATUS_COLOURS[status];
+        tint = tuning.tintStatus;
       }
       if (s.kind === 'door-lantern' && status === 'approval') {
         intensity *= animate ? 0.65 + 0.35 * Math.sin(t * 4) : 0.85;
@@ -509,7 +564,7 @@ function paintLightMap(
       intensity *= wobble(t, seed, s.flicker);
       radius *= 1 + 0.04 * Math.sin(t * 7.3 + seed * 1.7) * (s.flicker * 6);
     }
-    plot(lm, s.pos.x, s.pos.y, radius, colour, intensity, s.bloom, vx0, vy0, vx1, vy1);
+    plot(lm, s.pos.x, s.pos.y, radius, colour, intensity, s.bloom, vx0, vy0, vx1, vy1, tint);
   }
 
   // Lights that move.

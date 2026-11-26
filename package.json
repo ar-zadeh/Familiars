@@ -132,6 +132,11 @@
           "default": false,
           "description": "Turns down most animation. The Reduced motion item in the top bar menu overrides it for this workspace, and the operating system setting applies when neither is set."
         },
+        "kiroFamiliars.brighterHouse": {
+          "type": "boolean",
+          "default": false,
+          "description": "Lights the house up for people who find it too dark, on a dim screen or in a bright room. The Brighter house item in the top bar menu overrides it for this workspace."
+        },
         "kiroFamiliars.approvalGate": {
           "type": "boolean",
           "default": true,

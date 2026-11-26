@@ -68,7 +68,7 @@ const DEFAULT_STATS: FocusStats = {
   undos: 0,
 };
 
-const DEFAULT_PREFS: Preferences = { reducedMotion: false, soundEnabled: true, ambience: 'hearth' };
+const DEFAULT_PREFS: Preferences = { reducedMotion: false, brighterHouse: false, soundEnabled: true, ambience: 'hearth' };
 
 const DEFAULT_CONFIG: Config = {
   kiroCliPath: 'kiro-cli',
@@ -77,6 +77,7 @@ const DEFAULT_CONFIG: Config = {
   maxFocusSlots: 4,
   soundEnabled: true,
   reducedMotion: false,
+  brighterHouse: false,
   approvalGate: true,
   demoAsksPermission: false,
   defaultModel: 'auto',
@@ -101,6 +102,7 @@ function prefs(raw: unknown): Preferences {
   const ambience = r.ambience === 'off' || r.ambience === 'hearth' || r.ambience === 'rain' ? r.ambience : DEFAULT_PREFS.ambience;
   const out: Preferences = {
     reducedMotion: flag(r.reducedMotion, DEFAULT_PREFS.reducedMotion),
+    brighterHouse: flag(r.brighterHouse, DEFAULT_PREFS.brighterHouse),
     soundEnabled: flag(r.soundEnabled, DEFAULT_PREFS.soundEnabled),
     ambience,
   };
@@ -117,6 +119,7 @@ function config(raw: unknown): Config {
     maxFocusSlots: count(r.maxFocusSlots, DEFAULT_CONFIG.maxFocusSlots),
     soundEnabled: flag(r.soundEnabled, DEFAULT_CONFIG.soundEnabled),
     reducedMotion: flag(r.reducedMotion, DEFAULT_CONFIG.reducedMotion),
+    brighterHouse: flag(r.brighterHouse, DEFAULT_CONFIG.brighterHouse),
     approvalGate: flag(r.approvalGate, DEFAULT_CONFIG.approvalGate),
     demoAsksPermission: flag(r.demoAsksPermission, DEFAULT_CONFIG.demoAsksPermission),
     defaultModel: text(r.defaultModel, DEFAULT_CONFIG.defaultModel) || DEFAULT_CONFIG.defaultModel,

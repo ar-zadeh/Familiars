@@ -159,6 +159,19 @@ export function Welcome({ snapshot, onClose }: WelcomeProps) {
       </ol>
 
       <footer className="welcome-foot">
+        <p className="welcome-dark">
+          {snapshot.prefs.brighterHouse ? (
+            <>Brighter house is on. Change it in the &#8943; menu.</>
+          ) : (
+            <>
+              Too dark?{' '}
+              <button type="button" className="link-button" onClick={() => send({ type: 'prefs:set', brighterHouse: true })}>
+                Turn on Brighter house
+              </button>{' '}
+              in the &#8943; menu.
+            </>
+          )}
+        </p>
         <button
           type="button"
           className="button-ghost"

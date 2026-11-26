@@ -63,6 +63,7 @@ function readConfig(): Partial<Config> {
     maxFocusSlots: typeof slots === 'number' ? slots : undefined,
     soundEnabled: flag('soundEnabled'),
     reducedMotion: flag('reducedMotion'),
+    brighterHouse: flag('brighterHouse'),
     approvalGate: flag('approvalGate'),
     demoAsksPermission: flag('demoAsksPermission'),
     defaultModel: text('defaultModel'),

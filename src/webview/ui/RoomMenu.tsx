@@ -153,6 +153,19 @@ export function RoomMenu({ snapshot, onNewRoomFolder, onCrews, onWelcome }: Room
                 <span>Reduced motion</span>
                 <span className="menu-item-hint">{snapshot.prefs.reducedMotion ? 'on' : 'off'}</span>
               </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={snapshot.prefs.brighterHouse}
+                className="menu-item"
+                onClick={() => {
+                  send({ type: 'prefs:set', brighterHouse: !snapshot.prefs.brighterHouse });
+                  close();
+                }}
+              >
+                <span>Brighter house</span>
+                <span className="menu-item-hint">{snapshot.prefs.brighterHouse ? 'on' : 'off'}</span>
+              </button>
             </>
           ) : view.name === 'assign' ? (
             <>

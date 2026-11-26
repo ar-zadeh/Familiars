@@ -286,6 +286,8 @@ export type GameStateMap = Record<string, Record<string, unknown>>;
 
 export interface Preferences {
   reducedMotion: boolean;
+  /** Lights the whole house up for people who find it too dark. */
+  brighterHouse: boolean;
   soundEnabled: boolean;
   ambience: Ambience;
   /** True when the user chose reducedMotion in the studio. Otherwise it comes from the setting, and the OS preference may apply. */
@@ -300,6 +302,7 @@ export interface Config {
   maxFocusSlots: number;
   soundEnabled: boolean;
   reducedMotion: boolean;
+  brighterHouse: boolean;
   approvalGate: boolean;
   /** Whether demo agents pause to ask for a fake approval. Off by default, so a recording never stalls. */
   demoAsksPermission: boolean;
